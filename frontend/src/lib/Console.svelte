@@ -818,7 +818,7 @@
 
   function sectionResources(screen: string, identity: User | null): WorkspaceResource[] {
     const resources: Partial<Record<string, WorkspaceResource[]>> = {
-      home: ['insights'], pipeline: ['insights'], team: ['accounts'], catalog: ['catalog', 'agent-settings'],
+      pipeline: ['insights'], team: ['accounts'], catalog: ['catalog', 'agent-settings'],
       test: ['widget', 'profile'], website: ['widget', 'profile'], integrations: ['widget'],
       agent: ['agent-settings'], offers: ['offers','catalog'], faqs: ['faq'], delivery: ['delivery'],
       profile: ['profile','agent-settings'], branches: ['branches']
@@ -883,6 +883,10 @@
     requestedWorkspaceSection = screen;
     workspaceBusy = true;
     workspaceError = '';
+    if (screen === 'home' && activeLoad.identity?.permissions?.includes('analytics.read')) {
+      // Home has its own loading and retry UI for the activity report.
+      void loadWorkspaceResource('insights', tenant, activeLoad).catch(() => {});
+    }
     try { await loadTenantWorkspace(tenant, activeLoad, screen); }
     catch { if (isCurrentWorkspace(activeLoad) && sequence === workspaceLoadSequence) workspaceError = 'You are signed in, but this page could not load. Check your connection and try again.'; }
     finally { if (isCurrentWorkspace(activeLoad) && sequence === workspaceLoadSequence) workspaceBusy = false; }
@@ -898,7 +902,10 @@
     const activeLoad = beginWorkspaceLoad();
     // Company navigation is independent of the current page and must not delay it.
     void loadTenants(activeLoad);
-    await loadWorkspaceSection(initialWorkspaceSection(), activeLoad);
+    // Authentication is complete. Show navigation while the selected page loads.
+    const pageReady = loadWorkspaceSection(initialWorkspaceSection(), activeLoad);
+    loading = false;
+    await pageReady;
   }
 
   async function loadTenants(activeLoad = workspaceRequest()) {

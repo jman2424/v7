@@ -41,7 +41,7 @@ globalThis.harness = {
     insights.leads = [{lead_id:'old',name:null,phone:null,status:'Open',updated_utc:''}]; },
   state: () => ({user, csrf, tenant, mfa, loginError, signingIn, loading, passwordCleared: password === '', catalog,
     profile, accounts, insights, tenants, providers,
-    workspaceError: typeof workspaceError === 'undefined' ? '' : workspaceError}),
+    insightsAvailable, activityStatus, workspaceError: typeof workspaceError === 'undefined' ? '' : workspaceError}),
 };`;
 const identity = {email:'synthetic@example.test', roles:['business_staff'], tenant:'SHOP', permissions:[]};
 if (scenario === 'owner-workspace') {
@@ -251,8 +251,9 @@ vm.runInContext(ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTar
       assert.deepEqual(navigations,['/console/home?tenant=SHOP&view=overview']);
     } else {
       assert.equal(h.state().tenants.length, 0);
-      assert.ok(h.state().workspaceError);
-      assert.ok(!h.state().workspaceError.includes('private-provider-detail'));
+      assert.equal(h.state().workspaceError, '');
+      assert.equal(h.state().insightsAvailable, false);
+      assert.ok(h.state().activityStatus && !h.state().activityStatus.includes('private-provider-detail'));
       assert.deepEqual(fullDocumentNavigations,[]);assert.deepEqual(navigations,['/console/home?tenant=SHOP&view=overview']);
     }
   } else {

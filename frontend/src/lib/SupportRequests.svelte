@@ -43,7 +43,7 @@
 <section id={setupChannel?setupChannel+"-managed-setup":"billing-support"} class="support" aria-label={setupChannel?channelName+" setup":"Setup and billing support"}>
   <h2>{setupChannel?'Ask Vertex Seven to connect '+channelName:'Setup and billing support'}</h2>
   {#if setupChannel}
-    <p>{setupChannel==='phone'?'Keep your published number and forward calls to your V7 line, or request a new line for customers to call directly.':'Request a WhatsApp sender for this business. You may need to confirm ownership of the number with Meta.'} Your request goes to the V7 team. Any number rental or usage charges are confirmed separately.</p>
+    <p>{setupChannel==='phone'?'Keep your published number and forward calls to your V7 line, or request a new line for customers to call directly.':'Request a WhatsApp sender for this business. You may need to confirm ownership of the number with Meta.'}  {setupChannel==='whatsapp'?(provider==='meta'?'For Meta, have the business owner verify the number and share the phone number ID with V7.':'For Twilio, register the WhatsApp sender and share the approved sender number with V7.'):'Once your V7 line is assigned, call it before enabling forwarding on your existing number.'} Track the setup request and the team’s reply here. Any number rental or usage charges are confirmed separately.</p>
   {:else}
   <p>Ask for setup assistance, help with a payment or account access. Never include passwords, card details or customer records.</p>
   <p>For an urgent access problem, email <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a> with your business name and request reference.</p>{/if}

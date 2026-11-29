@@ -389,6 +389,28 @@ def _option_summary(row, question):
     return '. Catalogue options — ' + '; '.join(shown) + suffix
 
 
+def published_email_facts(sources, knowledge, question):
+    """Build the reply from complete public facts selected by the grounded answer."""
+    if not 1 <= len(sources) <= 3:
+        return ''
+    lines = []
+    for key in sources:
+        row = knowledge.get(key)
+        if (not isinstance(row, dict) or row.get('public') is False or row.get('active') is False
+                or row.get('requires_manual_review')):
+            return ''
+        if key.startswith(('faq:', 'matched_faq:', 'policy:')) and row.get('answer_complete') is not False:
+            line = row.get('answer')
+        elif key.startswith(('offering:', 'product:')) and re.search(r'\b(price|cost|how much|pricing|prices)\b', question, re.I):
+            line = _offering_summary(row, product=key.startswith('product:'), question=question)
+        else:
+            return ''
+        if not isinstance(line, str) or not line.strip() or len(line) > 2000:
+            return ''
+        lines.append(line.strip())
+    return '\n\n'.join(dict.fromkeys(lines))
+
+
 def public_catalogue_email(answer, sources, knowledge, question):
     """Recognise answers composed entirely of the published catalogue summaries."""
     if not sources or len(sources) > 3:

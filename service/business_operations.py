@@ -240,6 +240,7 @@ def decide(tenant, operation_id, version, decision, *, reply=None):
         payload.pop('phone_reply_verified', None)
         if decision == 'approve':
             payload['reply_approval'] = 'owner'
+            payload['approved_at'] = time.time()
         db.execute('UPDATE business_operations SET state=?,reply=?,payload=?,updated=?,version=version+1 WHERE tenant=? AND id=? AND version=?',
                    (state, text.strip(), _encoded_payload(payload), time.time(), tenant, operation_id, version))
     return get(tenant, operation_id)

@@ -73,7 +73,7 @@
     <div class="cards">
       <article><header class="card-heading"><h3>MCP connection</h3>{#if !settings.configured}<span class="badge">{$t("Coming soon")}</span>{/if}</header><p>Connect an MCP-compatible app to your business stats, catalogue, offers, roles, health and errors.</p>
         <label>Server URL<input readonly value={settings.mcp_url} placeholder="Available after server setup" /></label><button type="button" disabled={!settings.mcp_url} on:click={()=>copy(settings!.mcp_url)}>Copy MCP URL</button>
-        <ol><li>Add a remote MCP server in your app and paste this URL.</li><li>Choose OAuth and use a registered client ID below. Ask the operator to register your app’s exact callback URL if needed.</li><li>Sign in through the console as the business owner, then approve read access and optional write access.</li></ol>
+        <ol><li>Add a remote MCP server in your app and paste this URL.</li><li>Choose OAuth and use a registered client ID below. Ask the operator to register your app’s exact callback URL if needed.</li><li>Sign in as the business owner and approve the permissions your app needs.</li><li>In the connected app, ask for your business catalogue. Confirm that the results belong to the workspace you selected.</li></ol>
       </article>
       <article><header class="card-heading"><h3>REST API connection</h3>{#if !settings.configured}<span class="badge">{$t("Coming soon")}</span>{/if}</header><p>Use the same OAuth connection for authenticated HTTP requests.</p>
         <label>API base URL<input readonly value={settings.api_url} placeholder="Available after server setup" /></label><button type="button" disabled={!settings.api_url} on:click={()=>copy(settings!.api_url)}>Copy API URL</button>
@@ -85,7 +85,7 @@
         <p><a href={apiPrefix+'/api/v1/openapi.json'}>Open the REST API reference</a></p>
         {#if example}
           <label>Example request<textarea readonly value={example} rows="3"></textarea></label>
-          <button type="button" on:click={()=>copy(example)}>Copy example</button>
+          <button type="button" on:click={()=>copy(example)}>Copy example</button><p>Run the example with your access token. A successful response confirms read access. If sign-in fails before you get a token, check that the callback URL matches the registered URL exactly.</p>
         {/if}
         <p>Start with <code>/health</code>, <code>/statistics</code>, <code>/catalog</code> or <code>/offerings</code>. Writes require <code>business:write</code>, the corresponding business permission and the latest document revision.</p>
       </article>

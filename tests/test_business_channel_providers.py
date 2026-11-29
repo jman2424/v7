@@ -327,7 +327,7 @@ def test_existing_inbox_product_is_explicitly_bound_and_remains_reviewed(client,
     monkeypatch.setattr(email,'_request',request)
     fake_answer(monkeypatch,configured)
     channel_worker.process_one(configured,'EXAMPLE')
-    assert operations.get('EXAMPLE',queued.json['reference'])['state']=='needs_review'
+    assert operations.get('EXAMPLE',queued.json['reference'])['payload']['reply_approval']=='automatic_receipt'
     assert calls==[('GET','/inboxes/'+inbox+'/threads/'+thread+'/emails/'+EMAIL_ID)]
     event['data']['email']['to']=['other@example.com']
     assert post().json['ignored']
@@ -371,8 +371,14 @@ def test_bound_resend_forwarding_address_routes_and_replies_in_thread(client, co
     fake_answer(monkeypatch, configured)
     channel_worker.process_one(configured,'EXAMPLE')
     job = operations.get('EXAMPLE', first['reference'])
-    assert job['state'] == 'needs_review' and job['reply']
-    assert email.send_reply(job, job['reply']) == 'sent'
+    assert job['state'] == 'approved' and job['payload']['reply_approval'] == 'automatic_receipt'
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    job = operations.get('EXAMPLE', first['reference'])
+    assert job['state'] == 'needs_review' and job['error_code'] == 'email_receipt_sent'
+    assert calls[-1][2]['idempotency_key'] == 'v7-reply-receipt-'+job['id']
+    # A later owner-approved reply has a separate idempotency key.
+    operations.decide('EXAMPLE', job['id'], job['version'], 'approve')
+    assert channel_worker.process_one(configured, 'EXAMPLE')
     assert calls[-1][1] == f'/inboxes/{inbox}/threads/{thread}/emails/{EMAIL_ID}/reply'
     assert calls[-1][2]['idempotency_key'] == 'v7-reply-'+job['id']
     monkeypatch.setattr(channel_routes, '_stored', lambda: [('EXAMPLE', doc), ('OTHER', doc)])
@@ -413,8 +419,12 @@ def test_inbox_automatic_public_answer_then_handoff(client, configured, monkeypa
         identifier = deliver(i)
         assert channel_worker.process_one(configured, 'EXAMPLE')
         job = operations.get('EXAMPLE', identifier)
-        assert (job['state'], job['error_code']) == ('needs_review', 'email_human_followup')
-    assert len(sends) == 1
+        if i == 5:
+            assert channel_worker.process_one(configured, 'EXAMPLE')
+            assert operations.get('EXAMPLE', identifier)['error_code'] == 'email_receipt_sent'
+        else:
+            assert (job['state'], job['error_code']) == ('needs_review', 'email_human_followup')
+    assert len(sends) == 2 and 'passed to the team' in sends[1]
 
 
 def test_inbox_loop_limit_and_tenant_isolation(configured):
@@ -427,3 +437,17 @@ def test_inbox_loop_limit_and_tenant_isolation(configured):
     request = {'tenant': 'EXAMPLE', 'conversation_id': 'thread-one', 'id': 'next'}
     assert operations.email_thread_hold(request) == 'email_thread_limit'
     assert operations.email_thread_hold({**request, 'tenant': 'OTHER'}) == ''
+
+
+def test_owner_approval_of_old_unsent_message_gets_fresh_send_window(client, configured, monkeypatch):
+    identifier = intake(client).json['reference']
+    job = operations.claim('EXAMPLE')
+    operations.finish('EXAMPLE', identifier, job['lease'], 'needs_review', reply='A reviewed answer.')
+    with operations.connection('EXAMPLE', write=True) as db:
+        db.execute('UPDATE business_operations SET created=? WHERE tenant=? AND id=?',
+                   (time.time()-2*86400, 'EXAMPLE', identifier))
+    draft = operations.get('EXAMPLE', identifier)
+    operations.decide('EXAMPLE', identifier, draft['version'], 'approve')
+    monkeypatch.setattr(email, 'send_reply', lambda job, text: 'accepted')
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    assert operations.get('EXAMPLE', identifier)['state'] == 'completed'

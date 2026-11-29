@@ -306,6 +306,7 @@ class MessageHandler:
         email_needs_human = (isinstance(reply.get('agent'), dict)
                              and reply['agent'].get('_response_kind') in {'refusal', 'clarification'})
         public_catalogue = validated_text and reply['agent'].pop('_public_catalogue_email', False) is True
+        published_facts = reply['agent'].pop('_published_email_facts', '') if validated_text else ''
         cited_faq = reply['agent'].pop('_email_faq_question', None) if validated_text else None
         reply = self._validate_reply(reply, user_text, ctx, sess)
         reply = self.sales_agent.guide(reply, user_text=user_text, session=sess)
@@ -349,6 +350,8 @@ class MessageHandler:
                 and reply.get('intent') == 'grounded_answer'
                 and reply.get('reply') == readable_reply(consultation_estimate(validated_text))):
             reply['_validated_channel_answer'] = True
+            if ctx.channel == 'email' and published_facts:
+                reply['_published_email_facts'] = current_promotion_reply(ctx.tenant, published_facts)
             if ctx.channel == 'email' and public_catalogue:
                 reply['_public_catalogue_email'] = True
             if ctx.channel == 'email' and isinstance(cited_faq, str):

@@ -1178,7 +1178,8 @@ class MessageHandlerV7:
         if (channel == 'email' and agent_state.get('_validated_grounded') is True
                 and agent_state.get('_response_kind') == 'answer'):
             sources = agent_state.get('sources') or []
-            from service.grounded_statements import public_catalogue_email
+            from service.grounded_statements import public_catalogue_email, published_email_facts
+            agent_state['_published_email_facts'] = published_email_facts(sources, knowledge, question)
             agent_state['_public_catalogue_email'] = public_catalogue_email(text, sources, knowledge, question)
             if len(sources) == 1 and sources[0].startswith(('faq:', 'matched_faq:')):
                 row = knowledge.get(sources[0]) or {}
