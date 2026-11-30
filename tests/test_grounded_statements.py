@@ -458,3 +458,18 @@ def test_unconnected_refund_has_a_server_owned_capability_fact(monkeypatch):
         agent=_state('cancel'))
     assert answer == fact and state.get('requested_action') is None
     assert source in diagnostics['source_ids']
+
+
+
+def test_email_overview_selects_one_faq_and_preserves_conditions():
+    from service.grounded_statements import published_email_facts
+
+    question = 'What is V7 Agents?'
+    intro = 'V7 Agents answers questions on your website. It uses your published FAQs.'
+    knowledge = {
+        'faq:setup': {'question': 'How do I install V7 Agents?', 'answer': 'Copy the widget snippet.'},
+        'faq:intro': {'question': question, 'answer': intro + ' You can customise branding in your workspace.'},
+    }
+    assert published_email_facts(list(knowledge), knowledge, question) == intro
+    knowledge['faq:intro']['answer'] += ' It works only on approved sites.'
+    assert published_email_facts(list(knowledge), knowledge, question) == knowledge['faq:intro']['answer']

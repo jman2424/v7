@@ -89,7 +89,9 @@ def _answer(container, job, text, *, phone_preview=False):
                 if isinstance(public, str) and public.strip() and (
                         question_key(row.get('q') or row.get('question') or '') in {key, cited_key}
                         or (routine and public.strip() == answer.strip())):
-                    return render_queued_reply({'reply': public, '_validated_channel_answer': True}, channel, targets)
+                    from service.grounded_statements import brief_email_overview
+                    short = brief_email_overview(text, [{'question':row.get('q') or row.get('question'), 'answer':public}])
+                    return render_queued_reply({'reply': short or public, '_validated_channel_answer': True}, channel, targets)
         return answer, False
     return answer, routine
 
@@ -187,6 +189,8 @@ def process_one(container, tenant, *, lane='all'):
         automatic = (enabled and current['mode'] == latest['mode'] == payload.get('mode_at_intake') == 'automatic'
                      and routine and channels.bindings(channel).get(payload['recipient']) == tenant)
         if channel == 'email':
+            from service.reply_formatting import readable_reply
+            answer = readable_reply(answer)
             eligible = (payload.get('single_recipient') and payload.get('reply_in_thread')
                         if payload.get('inbox_id') else payload['sender_domain_authenticated'])
             hold = operations.email_thread_hold(job)

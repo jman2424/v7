@@ -385,20 +385,26 @@ def test_bound_resend_forwarding_address_routes_and_replies_in_thread(client, co
     assert inbox not in channels.inbox_bindings()
 
 
-def test_inbox_automatic_public_answer_then_handoff(client, configured, monkeypatch):
+@pytest.mark.parametrize('question, published, expected', [
+    ('When do you open?', 'We open at nine.', 'We open at nine.'),
+    ('What is V7 Agents?', 'V7 Agents answers customer questions on your website. '
+     'It uses your saved products and FAQs. Your workspace also lets you customise your branding.',
+     'V7 Agents answers customer questions on your website. It uses your saved products and FAQs.'),
+])
+def test_inbox_automatic_public_answer_then_handoff(client, configured, monkeypatch, question, published, expected):
     inbox = '00000000-0000-4000-8000-000000000002'
     thread = '00000000-0000-4000-8000-000000000003'
     monkeypatch.setenv('V7_EMAIL_INBOX_ROUTES_JSON', json.dumps({inbox: 'business@example.com'}))
     fake_answer(monkeypatch, configured)
     configured.for_tenant('EXAMPLE').handler.h_v7._optional_faq_rows = lambda: [
-        {'q': 'When do you open?', 'a': 'We open at nine.'}]
+        {'q': question, 'a': published}]
     sends = []
     def provider(method, path, **kwargs):
         if method == 'POST':
             sends.append(kwargs['data']['text'])
             return {'id': 'accepted'}
         identifier = path.rsplit('/', 1)[-1]
-        body = 'Can you fix my order?' if identifier.endswith('5') else 'When do you open?'
+        body = 'Can you fix my order?' if identifier.endswith('5') else question
         return received(id=identifier, direction='inbound', text=body)
     monkeypatch.setattr(email, '_request', provider)
     def deliver(sequence):
@@ -413,7 +419,8 @@ def test_inbox_automatic_public_answer_then_handoff(client, configured, monkeypa
     for _ in range(2):
         assert channel_worker.process_one(configured, 'EXAMPLE')
     assert operations.get('EXAMPLE', first)['state'] == 'completed'
-    assert len(sends) == 1 and 'We open at nine.' in sends[0]
+    assert len(sends) == 1 and expected in sends[0]
+    assert 'customise your branding' not in sends[0]
     assert deliver(4) == first and not channel_worker.process_one(configured, 'EXAMPLE')
     for i in (5, 6):
         identifier = deliver(i)
