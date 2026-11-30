@@ -298,3 +298,29 @@ def test_public_catalogue_email_excludes_generated_and_private_text():
     assert public_catalogue_email(answer, [key], {key: row}, 'Price?')
     assert not public_catalogue_email(answer + ' Your balance is 20.', [key], {key: row}, 'Price?')
     assert not public_catalogue_email(answer, [key], {key: {**row, 'public': False}}, 'Price?')
+
+
+@pytest.mark.parametrize('channel', ['web', 'whatsapp', 'email', 'phone'])
+@pytest.mark.parametrize(('question', 'expected'), [
+    ('What is your phone number?', 'Our phone number is +44 20 7946 0123.'),
+    ('What is your email address?', 'Our email address is team@example.com.'),
+])
+def test_public_contact_replies_need_no_model_or_navigation_lookup(app, configured, monkeypatch, channel, question, expected):
+    runtime, calls = shared_brain(configured, monkeypatch)
+    configured.storage.write_json('EXAMPLE', 'store_info.json', {
+        'phone': '+44 20 7946 0123', 'email': 'team@example.com', 'website': 'https://example.com',
+    })
+    def unexpected_targets(*args):
+        pytest.fail('Plain contact reply loaded navigation targets')
+    monkeypatch.setattr('service.channel_intelligence.navigation_targets', unexpected_targets)
+    with app.app_context():
+        if channel in {'email', 'phone'}:
+            body, safe = channel_worker._answer(configured, {
+                'tenant': 'EXAMPLE', 'channel': channel, 'conversation_id': 'first-turn',
+                'payload': {'inbox_id': 'inbox' if channel == 'email' else None, 'text': question},
+            }, question)
+            assert safe
+        else:
+            body = runtime.handler.handle(question, tenant='EXAMPLE', channel=channel, session_id='first-turn')['reply']
+    assert body == expected
+    assert not calls

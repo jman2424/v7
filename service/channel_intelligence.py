@@ -69,7 +69,7 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
     verified = result.get('_validated_channel_answer') is True
     selection = agent.get('navigation_ids')
     selected = [key for key in selection if isinstance(key, str)] if isinstance(selection, list) else []
-    if verified and (channel == 'email' or selected or _LINK.search(answer)):
+    if verified and (selected or _LINK.search(answer)):
         from service.website_destinations import buttonize_reply
 
         targets = load_targets()

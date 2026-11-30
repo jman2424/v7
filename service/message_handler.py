@@ -303,6 +303,8 @@ class MessageHandler:
                           and reply.get('intent') == 'grounded_answer'
                           and isinstance(reply.get('agent'), dict)
                           and reply['agent'].get('_validated_grounded') is True else None)
+        contact_detail = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'store_info'
+                          and (reply.get('facts') or {}).get('source') == 'public_contact_detail' else None)
         email_needs_human = (isinstance(reply.get('agent'), dict)
                              and reply['agent'].get('_response_kind') in {'refusal', 'clarification'})
         public_catalogue = validated_text and reply['agent'].pop('_public_catalogue_email', False) is True
@@ -346,6 +348,11 @@ class MessageHandler:
         if ctx.channel == 'email' and email_needs_human:
             reply['_email_needs_human'] = True
         reply.pop('_validated_channel_answer', None)
+        if (dispatch_ctx.channel in {'email', 'phone'} and contact_detail and reply.get('reply') == contact_detail
+                and reply.get('intent') == 'store_info'):
+            reply['_validated_channel_answer'] = True
+            if ctx.channel == 'email':
+                reply['_published_email_facts'] = contact_detail
         if (dispatch_ctx.channel in {'email', 'phone'} and isinstance(validated_text, str)
                 and reply.get('intent') == 'grounded_answer'
                 and reply.get('reply') == readable_reply(consultation_estimate(validated_text))):

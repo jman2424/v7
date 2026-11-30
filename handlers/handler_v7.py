@@ -418,6 +418,13 @@ class MessageHandlerV7:
                     reply=self._handoff_reply(), intent='human_handoff', plan=None,
                     facts={}, entities={}, items=[])
 
+            # A standalone request for one public contact detail needs no retrieval.
+            if channel in {'web', 'test', 'whatsapp', 'phone', 'email'} and not sess.get('conversation_history'):
+                contact_detail = self._single_contact_detail(user_text)
+                if contact_detail:
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=contact_detail,
+                        intent='store_info', plan=None, facts={'source': 'public_contact_detail'}, entities={}, items=[])
+
             # Current billing plans must not be compared as retail SKUs (where
             # a setup fee and a subscription can share a plan-name keyword).
             from service.platform_offer_knowledge import public_plan_context, automatic_plan_answer, public_destinations
@@ -1384,14 +1391,16 @@ class MessageHandlerV7:
             return response
         from service.website_destinations import buttonize_reply
         from service.channel_intelligence import navigation_targets
-        targets = navigation_targets(self, self.tenant_key)
         if channel == 'whatsapp':
             from service.channel_intelligence import append_message_links
             agent = response.get('agent')
-            response['reply'] = append_message_links(response['reply'], targets,
-                agent.get('navigation_ids') if isinstance(agent, dict) else [])
+            selected = agent.get('navigation_ids') if isinstance(agent, dict) else []
+            if selected:
+                response['reply'] = append_message_links(response['reply'], navigation_targets(self, self.tenant_key), selected)
             return response
-        text, actions = buttonize_reply(response['reply'], targets, response.get('actions'))
+        if 'http' not in response['reply'] and not response.get('actions'):
+            return response
+        text, actions = buttonize_reply(response['reply'], navigation_targets(self, self.tenant_key), response.get('actions'))
         response['reply'] = text
         if actions:
             response['actions'] = actions
@@ -1573,6 +1582,23 @@ class MessageHandlerV7:
                 return "You can follow us here:\n\n" + "\n".join(links)
 
         return self.directory_answer(text, include_description=True)
+
+    def _single_contact_detail(self, question):
+        from service.faq_integrity import question_key
+        key = question_key(question).replace("’", "'")
+        match = re.fullmatch(r"(?:(?:what is|what's|can i have) your |your )?"
+                             r"(phone number|telephone number|email address)", key)
+        if not match:
+            return None
+        if match[1] == 'email address':
+            email = self.business_profile.get('email')
+            if isinstance(email, str) and re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", email.strip()):
+                return f"Our email address is {email.strip()}."
+        else:
+            phone = self.business_profile.get('phone')
+            if isinstance(phone, str) and re.fullmatch(r"\+?[\d ()-]{5,30}", phone.strip()):
+                return f"Our phone number is {phone.strip()}."
+        return None
 
     def directory_answer(self, user_text: str, *, include_description: bool = False) -> Optional[str]:
         """Answer from the public branch and contact directory."""
