@@ -184,7 +184,7 @@ class MessageHandler:
         with turn_scope(channel, (metadata or {}).get('request_id', ''), session_id, tenant), \
                 collect(tenant, channel, session_id), \
                 snapshot(storage, tenant) if storage is not None else nullcontext(), \
-                turn(session_id) if turn else nullcontext():
+                turn(session_id, channel=channel) if turn else nullcontext():
             return self._handle_turn(user_text, tenant=tenant, session_id=session_id,
                                      channel=channel, metadata=metadata)
 

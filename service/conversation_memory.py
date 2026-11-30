@@ -27,10 +27,20 @@ def validated(value):
     return result
 
 
-def profile(storage, tenant):
+WHATSAPP_DEFAULTS = {'history_messages': 16, 'history_tokens': 3072, 'retention_minutes': 90}
+
+
+def _settings(raw, channel):
+    defaults = WHATSAPP_DEFAULTS if channel == 'whatsapp' else {}
+    overrides = raw.get('memory', {})
+    config = validated(overrides)
+    return {**config, **{key: value for key, value in defaults.items() if key not in overrides}}
+
+
+def profile(storage, tenant, channel=None):
     from service.model_settings import document
     raw = document(storage, tenant)
-    return validated(raw.get('memory', {})), raw.get('memory_generation', 'initial')
+    return _settings(raw, channel), raw.get('memory_generation', 'initial')
 
 
 def bounded_history(rows, settings=None):
@@ -83,7 +93,7 @@ def status(storage, tenant, raw=None):
     model = model_settings.parameter_status(storage, tenant, raw)['model']
     prices = usage_pricing.snapshot()
     rate = prices.rates.get(model)
-    maximum = config['history_tokens'] if config['enabled'] else 0
+    maximum = max(config['history_tokens'], _settings(raw, 'whatsapp')['history_tokens']) if config['enabled'] else 0
     return {'settings': config, 'revision': model_settings.revision(raw), 'limits': LIMITS,
             'model': model, 'scope': 'conversation', 'storage': 'postgres' if session_store._using_postgres() else 'sqlite',
             'cost': {'price_version': prices.version, 'input_usd_per_million': rate[0] / 1000 if rate else None,
@@ -150,7 +160,7 @@ class ConversationMemory:
     def _write(self, active):
         if not active['pending']:
             return
-        current, generation = profile(self.storage, self.tenant)
+        current, generation = profile(self.storage, self.tenant, active['channel'])
         if not current['enabled'] or generation != active['generation']:
             return
         now = time.time()
@@ -185,12 +195,12 @@ class ConversationMemory:
                           (self.tenant, now, self.tenant, now))
 
     @contextmanager
-    def turn(self, session_id):
+    def turn(self, session_id, *, channel=None):
         from service.chat_diagnostics import phase
         with phase('memory_read'):
-            settings, generation = profile(self.storage, self.tenant)
+            settings, generation = profile(self.storage, self.tenant, channel)
             sid = self._identity(session_id)
-            active = {'sid': sid, 'generation': generation, 'settings': settings, 'pending': {},
+            active = {'sid': sid, 'channel': channel, 'generation': generation, 'settings': settings, 'pending': {},
                       'values': self._read(sid, generation, settings) if settings['enabled'] else {}}
         token = self._active.set(active)
         try:

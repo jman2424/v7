@@ -217,7 +217,7 @@ def _end_call(response, language, key):
     return _xml(response)
 
 
-def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=False):
+def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
     language, mode = config['language'], config['mode']
     if not job or job['state'] == 'expired':
         return _end_call(response, language, 'unavailable')
@@ -243,6 +243,9 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=
 
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
+        if turn < _MAX_CALL_TURNS and job['reply'].rstrip().endswith(('?', '؟', '？')):
+            _gather(response, call, turn+1, language, job['reply'], call_mode='automatic')
+            return _xml(response)
         response.say(job['reply'], language=language)
         if turn < _MAX_CALL_TURNS:
             _gather(response, call, turn+1, language,
@@ -252,11 +255,11 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=
         return _end_call(response, language, 'end')
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
-        if announce:
+        if polls == 2:
             response.say(phone_copy(language, 'waiting'), language=language)
         delay = min(1 if polls < 3 else 2, max(1, math.ceil(remaining)))
         response.pause(length=delay)
-        token = call.proof(job=job['id'], turn=turn, poll=polls if announce else polls+1)
+        token = call.proof(job=job['id'], turn=turn, poll=polls+1)
         response.redirect('/channels/phone/poll?token='+token, method='POST')
         return _xml(response)
 
@@ -344,7 +347,7 @@ def phone_turn():
         channel_worker.wake()
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
         return _hand_over(response, call, turn, config, call_mode)
-    return _reply_to_phone_job(response, call, job, turn, config, announce=True)
+    return _reply_to_phone_job(response, call, job, turn, config)
 
 
 def _automatic_transfer(config, call):
