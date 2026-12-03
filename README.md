@@ -374,13 +374,13 @@ are unchanged. See [security and recovery](docs/operations/security.md).
 
 The `/console/subscription` page shows Starter at GBP 99/month, Business at GBP 199/month and Scale at GBP
 349/month, before VAT. Starter includes website chat, Business adds email and
-Scale adds WhatsApp and calls. One-time assistance (GBP 149, 299 or 599) is an
-optional add-on. Plans come
-with plan-specific conversations, messages, AI-cost budgets, locations and staff
-allowances. When an allowance runs out, the affected service pauses and durable
-in-app alerts notify owners and platform administrators. No extra usage is charged
-automatically. Existing contracts retain their financial terms and legacy API
-billing still requires explicit platform approval.
+WhatsApp is planned for Scale, which is coming soon. Optional one-time setup
+assistance is GBP 100 before any applicable VAT. Plan tiers set location and staff
+limits. AI processing uses separately purchased prepaid credit; no credit is
+included and monthly conversation and message counters are not quotas. Paid
+requests pause when there is insufficient credit. Optional automatic recharge
+requires explicit authorisation and platform availability. Existing contracts
+retain their financial terms.
 
 Only platform administrators create tenants and see the all-company subscription
 list. Owners see their own billing; staff need explicit view_costs and/or

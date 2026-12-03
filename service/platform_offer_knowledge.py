@@ -18,7 +18,7 @@ def setup_support() -> str:
     from service.platform_promotions import public_flags
     flags = public_flags()
     text = ('Your workspace includes the embed snippet and step-by-step guidance; your team or website developer adds and tests it. '
-            'Optional one-time assistance costs £100 before applicable tax or an accepted discount. It covers help importing authorised business data, fixing AI answers and improving responses, and guidance for phone, email and WhatsApp setup where included in your plan. Public website imports require your authorisation and review. '
+            'Optional one-time assistance costs £100 before applicable tax or an accepted discount. It covers help importing authorised business data, fixing AI answers and improving responses, and guidance for email and WhatsApp setup where included in your plan. Public website imports require your authorisation and review. '
             'A business that sets itself up does not need it. '
             'Website editing, installation by Vertex Seven, custom development and third-party integrations '
             'are not included as a done-for-you implementation service. ')
@@ -221,7 +221,7 @@ def public_plan_context(tenant):
                    **{key: plan[key] for key in ('locations', 'staff_accounts', 'analytics', 'api_access', 'onboarding')}}
                   for plan in public_plans()],
         'usage': 'AI processing credit is separately prepaid; none is included. There is no fixed message allowance. Usage depends on the selected model and tokens.',
-        'whatsapp': 'WhatsApp and calls are included only in Scale; email starts at Business. WhatsApp requires provider setup. Business phone numbers and Meta/provider messaging fees are separate costs.',
+        'whatsapp': 'WhatsApp is planned for Scale, which is not open for new subscriptions. Email starts at Business. WhatsApp requires provider setup. Business phone numbers and Meta/provider messaging fees are separate costs.',
         'implementation_support': setup_support(),
         'vat_percent': vat_percent(),
     }

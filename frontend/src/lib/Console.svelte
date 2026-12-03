@@ -54,7 +54,7 @@
   sections.home='Home';sections.phone='Phone';sections.email='Email';sections.cookies='Cookie Preferences';
   sections['billing-overview']='Billing';sections.spending='AI Spending';
   const pageDescriptions: Record<string, string> = {
-    operations: 'Manage email and phone handling, review replies and confirm business actions.',
+    operations: 'Review replies and confirm business actions.',
     platform: 'A clear view of your businesses, activity and setup.',
     companies: 'Manage business workspaces and onboarding.',
     pipeline: 'Prioritise leads and keep your next steps clear.',
@@ -350,7 +350,7 @@
   const sectionKeywords:Record<string,string>={
     profile:'business profile company details settings', statistics:'insights stats analytics reports performance metrics dashboard',
     'whatsapp-qr':'whatsapp setup whats app set up connect number qr code',phone:'calls telephone voice setup',email:'inbox mail setup',
-    operations:'business hub email phone calls inbox approvals drafts workflows actions',
+    operations:'business hub email inbox approvals drafts workflows actions',
     budget:'AI funds balance spending alerts automatic recharge credit',
     'provider-funding':'provider finance reserve OpenAI costs margins',
     subscription:'billing plans payment invoices line items free assistance VAT taxes discounts cancel change plan refunds renewal',usage:'API AI models memory tokens credit costs',
@@ -1803,7 +1803,7 @@
       <ul class="intro-points">
         <li><NavigationIcon section="website"/><span>{$t('Website chat')}</span></li>
         <li><NavigationIcon section="conversations"/><span>WhatsApp</span></li>
-        <li><NavigationIcon section="integrations"/><span>{$t('Email and phone')}</span></li>
+        <li><NavigationIcon section="integrations"/><span>{$t('Email assistant')}</span></li>
       </ul>
     </section>
     <div class="login-content">
@@ -2083,7 +2083,7 @@
       <div class="content-grid">
         {#if section === 'integrations'}
       {#key tenant}{#await import('./ConnectionSettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConnectionSettings}<svelte:component this={loadedConnectionSettings.default} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
-      <section class="surface"><div class="surface-body"><h2>Looking for a customer channel?</h2><p>Set up your website, WhatsApp, email and phone together in Channels. Keep API and business app connections here.</p><a href={sectionHref(base,'website',tenant)}>Open Channels →</a></div></section>
+      <section class="surface"><div class="surface-body"><h2>Looking for a customer channel?</h2><p>Manage your website, WhatsApp and email in Channels. Keep API and business app connections here.</p><a href={sectionHref(base,'website',tenant)}>Open Channels →</a></div></section>
       {/if}
       </div>
 

@@ -9,12 +9,12 @@ def public_pricing() -> Solution:
         'description': 'Compare V7 Agents Starter, Business and Scale plans, optional one-time assistance fees, separate AI credit and WhatsApp costs. Choose a website chatbot plan for your business.',
         'label': 'Pricing',
         'h1': 'V7 Agents pricing, with every cost explained',
-        'intro': 'Compare the platform subscription, optional one-time assistance and separate AI processing costs before choosing a plan. Every plan includes the website agent. Business adds the email assistant and Scale adds WhatsApp and calls; the plans also differ in locations, team size and service level.',
+        'intro': 'Compare the platform subscription, optional one-time assistance and separate AI processing costs before choosing a plan. Every plan includes the website agent. Business adds the email assistant. WhatsApp is planned for Scale, which is coming soon. The plans also differ in locations, team size and service level.',
         'audience': 'GBP pricing for businesses choosing an AI sales assistant. No AI credit is included in the subscription.',
         'sections': [
             {'heading': 'Which plan should you choose?', 'paragraphs': [
                 'Start with the comparison above: count the branches or service areas you need to configure and the staff who need workspace access, then check which customer channels are included. The business owner is separate from the staff allowance. A higher plan does not automatically connect a shop, booking system or other external service.',
-                'All plans include business analytics and API access, subject to account permissions. Channel access, locations and staff allowances distinguish the packages.',
+                'All plans include business analytics, subject to account permissions. Channel access, locations and staff allowances distinguish the packages.',
             ]},
             {'heading': 'How much does AI processing cost?', 'paragraphs': [
                 _prepaid_processing(),
@@ -65,7 +65,7 @@ BUYING_GUIDE: Solution = {
         ]},
         {'heading': '5. Compare the complete cost', 'paragraphs': [
             'Compare the subscription and any optional assistance separately from usage. Ask whether usage is billed by messages, conversations or model tokens, whether context counts, which model is used and whether one customer turn can trigger several paid calls. Ask for the exact behaviour when the budget runs out.',
-            'For V7, AI processing uses separately purchased prepaid credit, with no fixed message cap; automatic recharge requires explicit authorisation and platform availability. Website and WhatsApp share the credit balance. Phone numbers and WhatsApp provider fees are separate. Compare real conversations of different lengths rather than assuming that every message costs the same.',
+            'For V7, AI processing uses separately purchased prepaid credit, with no fixed message cap; automatic recharge requires explicit authorisation and platform availability. Website and WhatsApp share the credit balance. WhatsApp numbers and provider fees are separate. Compare real conversations of different lengths rather than assuming that every message costs the same.',
         ]},
         {'heading': '6. Check the customer and team experience', 'paragraphs': [
             'Test the live widget on a phone and with a keyboard. Check that text remains readable, links have clear labels, buttons open the intended destination and error messages explain the next step. Verify that your team can update an answer without changing application code.',
