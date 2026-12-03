@@ -829,7 +829,11 @@
     "Guide email and WhatsApp setup where included in your plan": "Guide email and WhatsApp setup where included in your plan",
     "Website and WhatsApp activity counts do not limit messages. Paid AI uses prepaid credit according to the model and tokens consumed. Credit carries forward. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "Website and WhatsApp activity counts do not limit messages. Paid AI uses prepaid credit according to the model and tokens consumed. Credit carries forward. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.",
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.",
-    "WhatsApp requires Scale, which is not open for new subscriptions.": "WhatsApp requires Scale, which is not open for new subscriptions."
+    "WhatsApp requires Scale, which is not open for new subscriptions.": "WhatsApp requires Scale, which is not open for new subscriptions.",
+    "Answer common customer questions": "Answer common customer questions",
+    "with your own business information.": "with your own business information.",
+    "Add your services, prices and policies. Review customer chats and follow up when someone needs your team.": "Add your services, prices and policies. Review customer chats and follow up when someone needs your team.",
+    "Customer enquiries": "Customer enquiries"
   },
   "es": {
     "Choose the provider for your setup request.": "Elige el proveedor para tu solicitud.",
@@ -1661,7 +1665,11 @@
     "Guide email and WhatsApp setup where included in your plan": "Orientación para configurar el correo y WhatsApp cuando tu plan los incluya",
     "Website and WhatsApp activity counts do not limit messages. Paid AI uses prepaid credit according to the model and tokens consumed. Credit carries forward. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "Los recuentos de actividad web y de WhatsApp no limitan los mensajes. La IA de pago usa crédito prepago según el modelo y los tokens consumidos. El crédito no caduca al final del mes. No hay cargos automáticos por exceso de uso. La recarga opcional es independiente y requiere autorización y disponibilidad en la plataforma.",
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "Los límites del sitio web cuentan sesiones distintas. Al llegar al límite, se pausan las sesiones nuevas y continúan las existentes. Las respuestas de IA de pago usan crédito prepago separado. Un saldo bajo o insuficiente genera un aviso para el administrador; las respuestas con información guardada siguen disponibles. No hay cargos automáticos por exceso de uso. La recarga opcional es independiente y requiere autorización y disponibilidad en la plataforma.",
-    "WhatsApp requires Scale, which is not open for new subscriptions.": "WhatsApp requiere el plan Scale, que no admite nuevas suscripciones."
+    "WhatsApp requires Scale, which is not open for new subscriptions.": "WhatsApp requiere el plan Scale, que no admite nuevas suscripciones.",
+    "Answer common customer questions": "Responde a las preguntas habituales de tus clientes",
+    "with your own business information.": "con la información de tu negocio.",
+    "Add your services, prices and policies. Review customer chats and follow up when someone needs your team.": "Añade tus servicios, precios y políticas. Revisa las conversaciones y haz el seguimiento cuando alguien necesite a tu equipo.",
+    "Customer enquiries": "Consultas de clientes"
   },
   "fr": {
     "Choose the provider for your setup request.": "Choisissez le fournisseur pour votre demande.",
@@ -2493,7 +2501,11 @@
     "Guide email and WhatsApp setup where included in your plan": "Aide à la configuration des e-mails et de WhatsApp si votre offre les inclut",
     "Website and WhatsApp activity counts do not limit messages. Paid AI uses prepaid credit according to the model and tokens consumed. Credit carries forward. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "Les compteurs d’activité du site et de WhatsApp ne limitent pas les messages. L’IA payante utilise du crédit prépayé selon le modèle et les jetons consommés. Le crédit restant est reporté. Il n’y a pas de frais automatiques de dépassement. La recharge facultative est distincte et nécessite une autorisation et sa disponibilité sur la plateforme.",
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "Les limites du site comptent les sessions distinctes. À la limite, les nouvelles sessions sont suspendues et les sessions en cours continuent. Les réponses d’IA payantes utilisent un crédit prépayé distinct. Un solde faible ou insuffisant déclenche une alerte pour l’administrateur ; les réponses fondées sur les informations enregistrées restent disponibles. Il n’y a pas de frais automatiques de dépassement. La recharge facultative est distincte et nécessite une autorisation et sa disponibilité sur la plateforme.",
-    "WhatsApp requires Scale, which is not open for new subscriptions.": "WhatsApp nécessite l’offre Scale, qui n’est pas ouverte aux nouvelles souscriptions."
+    "WhatsApp requires Scale, which is not open for new subscriptions.": "WhatsApp nécessite l’offre Scale, qui n’est pas ouverte aux nouvelles souscriptions.",
+    "Answer common customer questions": "Répondez aux questions courantes de vos clients",
+    "with your own business information.": "avec les informations de votre entreprise.",
+    "Add your services, prices and policies. Review customer chats and follow up when someone needs your team.": "Ajoutez vos services, vos tarifs et vos règles. Consultez les conversations et assurez le suivi quand votre équipe doit intervenir.",
+    "Customer enquiries": "Demandes des clients"
   },
   "ar": {
     "Choose the provider for your setup request.": "اختر مزود الخدمة لطلبك.",
@@ -3325,6 +3337,10 @@
     "Guide email and WhatsApp setup where included in your plan": "إرشادات لإعداد البريد الإلكتروني وواتساب إذا كانت خطتك تشملهما",
     "Website and WhatsApp activity counts do not limit messages. Paid AI uses prepaid credit according to the model and tokens consumed. Credit carries forward. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "لا تحد عدادات نشاط الموقع وواتساب من عدد الرسائل. يستخدم الذكاء الاصطناعي المدفوع رصيداً مسبق الدفع بحسب النموذج والرموز المستهلكة. يُرحّل الرصيد المتبقي. لا تُفرض رسوم تجاوز تلقائية. الشحن الاختياري منفصل ويتطلب تفويضاً وتوفّر الميزة على المنصة.",
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic usage overage charges. Optional recharge is separate and requires authorisation and platform availability.": "تُحسب حدود الموقع على أساس جلسات المحادثة المنفصلة. عند بلوغ الحد تتوقف الجلسات الجديدة وتستمر الجلسات القائمة. تستخدم ردود الذكاء الاصطناعي المدفوعة رصيداً منفصلاً مسبق الدفع. يُنبه المسؤول عند انخفاض الرصيد أو عدم كفايته وتبقى الردود المعتمدة على المعرفة المحفوظة متاحة. لا تُفرض رسوم تجاوز تلقائية. الشحن الاختياري منفصل ويتطلب تفويضاً وتوفّر الميزة على المنصة.",
-    "WhatsApp requires Scale, which is not open for new subscriptions.": "يتطلب واتساب خطة Scale، وهي غير متاحة للاشتراكات الجديدة."
+    "WhatsApp requires Scale, which is not open for new subscriptions.": "يتطلب واتساب خطة Scale، وهي غير متاحة للاشتراكات الجديدة.",
+    "Answer common customer questions": "أجب عن الأسئلة الشائعة للعملاء",
+    "with your own business information.": "باستخدام معلومات نشاطك التجاري.",
+    "Add your services, prices and policies. Review customer chats and follow up when someone needs your team.": "أضف خدماتك وأسعارك وسياساتك. راجع محادثات العملاء وتابعها عندما يحتاج أحدهم إلى مساعدة فريقك.",
+    "Customer enquiries": "استفسارات العملاء"
   }
 }

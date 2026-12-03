@@ -1,26 +1,33 @@
 """Public brand facts; no account, tenant or provider-login information."""
 from service.public_site_content import Solution
-from service.plan_catalog import VAT_PERCENT, vat_percent, public_plans
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, VAT_PERCENT, vat_percent, public_plans
 
 
 def _plan_prices() -> str:
     if not vat_percent():
         return '; '.join(f"{plan['name']} £{plan['monthly_pence'] // 100}/month, with £{plan['setup_pence'] // 100} optional one-time assistance"
+                         + (" (coming soon)" if not plan['purchasable'] else "")
                          for plan in public_plans())
     return "; ".join(
         f"{plan['name']} £{plan['monthly_pence'] // 100}/month before VAT "
         f"(£{plan['monthly_pence'] * (100 + VAT_PERCENT) / 10000:.2f}/month including {VAT_PERCENT}% VAT, where applicable), "
         f"with £{plan['setup_pence'] // 100} optional one-time assistance before VAT "
         f"(£{plan['setup_pence'] * (100 + VAT_PERCENT) / 10000:.2f} including {VAT_PERCENT}% VAT, where applicable)"
+        + (" (coming soon)" if not plan['purchasable'] else "")
         for plan in public_plans()
     )
 
 
 def _prepaid_processing() -> str:
-    if not vat_percent():
-        return 'AI processing credit is purchased separately: pay £10, £25 or £50 for the same amount of credit. No AI credit is included in the monthly subscription.'
-    return "AI processing credit is purchased separately: £10, £25 or £50 before VAT (£12, £30 or £60 including 20% VAT, where applicable). No AI credit is included in the monthly subscription."
+    def values(multiplier=100):
+        amounts = [f'£{pence * multiplier / 10000:.2f}'.removesuffix('.00') for pence in PUBLIC_AI_TOPUP_PENCE]
+        return ', '.join(amounts[:-1]) + ' or ' + amounts[-1]
 
+    if not vat_percent():
+        return f'AI processing credit is purchased separately: pay {values()} for the same amount of credit. No AI credit is included in the monthly subscription.'
+    return (f'AI processing credit is purchased separately: {values()} before VAT '
+            f'({values(100 + VAT_PERCENT)} including {VAT_PERCENT}% VAT, where applicable). '
+            'No AI credit is included in the monthly subscription.')
 
 
 SETUP_GUIDE: Solution = {
@@ -97,7 +104,7 @@ ABOUT: Solution = {
     ],
     "steps": [
         {"title": "Explore the product", "description": "Read the public solution pages and sample conversation on the homepage. No account is needed to explore them."},
-        {"title": "Arrange onboarding", "description": "Create a business workspace with verified email when registration is available, or arrange access with the platform operator. Joining an existing business requires owner approval. Business management requires an authorised account."},
+        {"title": "Arrange onboarding", "description": "Apply with a verified email. We review your business before you can pay. If approved, choose an available plan in your workspace. Joining an existing business requires its owner’s approval."},
         {"title": "Configure and launch", "description": "Add current business knowledge, test typical enquiries and embed the widget on your approved website."},
     ],
     "caution": "Vertex Seven is an online-only business. This page describes the public V7 Agents product; it does not expose company workspaces, customer conversations or account information. The service needs onboarding and a working provider configuration.",

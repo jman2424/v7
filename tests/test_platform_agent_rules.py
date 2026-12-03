@@ -208,3 +208,69 @@ def test_subscription_report_previews_free_setup_without_spending(client,monkeyp
     welcome(monkeypatch)
     assert subscriptions.report('EXAMPLE',include_api=False)['referral_setup_percent']==50
     assert referrals.reserve('EXAMPLE','implementation','first_setup')['percent']==50
+
+
+def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client, monkeypatch):
+    from handlers.handler_v7 import MessageHandlerV7
+    from service.ai_budget import customer_pack_options
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'VERTEX')
+    monkeypatch.setenv('V7_VAT_REGISTERED', 'true')
+    with client.application.app_context():
+        handler = MessageHandlerV7(SimpleNamespace())
+        handler.tenant_key = 'VERTEX'
+
+        def unexpected(*args, **kwargs):
+            raise AssertionError('Buyer terms must not use a model or stale FAQ')
+
+        monkeypatch.setattr(handler, '_grounded_answer', unexpected)
+        def ask(text, session=None):
+            response = handler.handle(text, SimpleNamespace(tenant='VERTEX', channel='web'), session or {})
+            assert response['facts']['source'] == 'current_platform_plans'
+            return response['reply']
+
+        channels = ask('Which channels are included? Does Starter come with WhatsApp or phone calls?')
+        assert 'Starter includes website chat' in channels and 'Business includes website chat and email' in channels
+        assert 'WhatsApp is planned for Scale, which is not open for new subscriptions' in channels
+        assert 'Phone handling is not offered' in channels
+        credit = ask('What are the prepaid AI credit packs?')
+        assert '£10, £25 and £50' in credit and 'No AI credit is included' in credit
+        assert '£5,' not in credit and '£20' not in credit
+        assert [pack['credit_pence'] for pack in customer_pack_options()] == [1000, 2500, 5000]
+        total = ask('What would I pay in the first month with Starter and a £10 prepaid AI credit pack?')
+        assert '£99/month' in total and '£109' in total and 'before any applicable tax' in total
+        assert 'not a checkout quote' in total and 'doesn’t include installation' in total
+        assert '£100' in total and 'optional' in total
+        plumbing = ask('I run a small plumbing business. Can I buy phone or WhatsApp today, '
+                       'and what would I actually pay in my first month for just website chat?')
+        assert 'Starter is £99/month' in plumbing and '£109' in plumbing
+        assert '£209' not in plumbing and 'Phone handling is not offered' in plumbing
+        also = ask('What is the total first month with £25 AI credit?', {
+            'conversation_history': [{'role': 'user', 'content': 'What about the Business plan?'}],
+        })
+        assert 'Business is £199/month' in also and '£224' in also
+        assert 'Scale is not open for new subscriptions' in ask('How much to pay for Scale in the first month?')
+        setup = ask('Does your setup assistance install the widget for me?')
+        assert '£100' in setup and 'your team or website developer' in setup
+        assert platform_offer_knowledge.automatic_buyer_answer('Is WhatsApp included?', None) is None
+        assert not platform_offer_knowledge.automatic_buyer_answer(
+            'How do I connect WhatsApp?', platform_offer_knowledge.public_plan_context('VERTEX'))
+
+
+def test_widget_buyer_answer_overrides_stale_saved_faq(client, monkeypatch):
+    from service.tenant_service import TenantService
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    container = client.application.container
+    container.settings = replace(container.settings, PLATFORM_MARKETING_TENANT='VERTEX')
+    TenantService(container.storage).create_tenant('VERTEX', 'Vertex Seven')
+    question = 'Which channels are included and how much is the first month with the £10 prepaid AI credit pack?'
+    container.storage.write_json('VERTEX', 'faq.json', [{
+        'q': question,
+        'a': 'The first month is only £99 total. WhatsApp is included every month; buy credits in £5 or £20 packs.',
+    }])
+    container.invalidate_tenant('VERTEX')
+    result = client.post('/chat_api', json={'tenant': 'VERTEX', 'message': question})
+    assert result.status_code == 200
+    answer = result.json['reply']
+    assert '£109' in answer and '£10, £25 and £50' in answer
+    assert 'not open for new subscriptions' in answer and 'Phone handling is not offered' in answer
+    assert 'WhatsApp is included every month' not in answer

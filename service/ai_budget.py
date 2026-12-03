@@ -5,12 +5,21 @@ import os
 import time
 
 from service import ai_budget_store as store, session_store, subscriptions, usage_wallet
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE
 
 RECHARGE_PENCE = 500
 RECHARGE_THRESHOLD_PENCE = 200
 CAPS = {2500, 5000, 10000}
 ALERTS = {200, 500, 1000}
-INITIAL_PACKS = {'', 'gbp_10', 'gbp_25', 'gbp_50'}
+_CUSTOMER_PACK_IDS = tuple(f'gbp_{pence // 100}' for pence in PUBLIC_AI_TOPUP_PENCE)
+INITIAL_PACKS = {'', *_CUSTOMER_PACK_IDS}
+
+
+def customer_pack_options():
+    """Current self-service AI Budget packs, not the legacy payment options."""
+    from service.usage_payments import packs
+    options = {row['id']: row for row in packs()}
+    return [options[key] for key in _CUSTOMER_PACK_IDS]
 
 
 class BudgetError(ValueError):
@@ -159,7 +168,7 @@ def customer_report(tenant, *, page=1):
             or raw.get('unknown_reservations') or any(row.get('code')=='financial_review_required' for row in raw.get('alerts',[]))),
         'configured':usage_payments.payments_ready(), 'internal':subscriptions.internal_business(tenant),
         'processing_available':health(tenant,cached=True)['status'] not in {'funding_exhausted','usage_limit'},
-        'packs':[next(row for row in usage_payments.packs() if row['id']==key) for key in ('gbp_10','gbp_25','gbp_50')],
+        'packs':customer_pack_options(),
         'transactions':entries,'page':page,'has_next':page*20<total,
         'automatic_recharge':{'enabled':bool(current['recharge_enabled']), 'amount_pence':500,
             'threshold_pence':200,'cap_pence':current['recharge_cap_pence'],'cap_choices':sorted(CAPS),

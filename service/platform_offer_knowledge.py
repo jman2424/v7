@@ -10,15 +10,26 @@ from typing import Any
 from flask import current_app
 
 from service import referrals, subscriptions
-from service.plan_catalog import public_plans, vat_percent
+from service.plan_catalog import SETUP_ASSISTANCE_PENCE, public_plans, vat_percent
 from service.website_destinations import validate
+
+
+def _money(pence: int) -> str:
+    return f'£{Decimal(pence) / 100:.2f}'.removesuffix('.00')
+
+
+def _public_channel_summary(plans: list) -> str:
+    live = [f"{plan['name']} includes {plan['channel_summary'].lower()}"
+            for plan in plans if plan['purchasable']]
+    return ('. '.join(live) + '. WhatsApp is planned for Scale, which is not open for new subscriptions. '
+            'Phone handling is not offered on the public plans.')
 
 
 def setup_support() -> str:
     from service.platform_promotions import public_flags
     flags = public_flags()
     text = ('Your workspace includes the embed snippet and step-by-step guidance; your team or website developer adds and tests it. '
-            'Optional one-time assistance costs £100 before applicable tax or an accepted discount. It covers help importing authorised business data, fixing AI answers and improving responses, and guidance for email and WhatsApp setup where included in your plan. Public website imports require your authorisation and review. '
+            f'Optional one-time assistance costs {_money(SETUP_ASSISTANCE_PENCE)} before applicable tax or an accepted discount. It covers help importing authorised business data, fixing AI answers and improving responses, and guidance for email and WhatsApp setup where included in your plan. Public website imports require your authorisation and review. '
             'A business that sets itself up does not need it. '
             'Website editing, installation by Vertex Seven, custom development and third-party integrations '
             'are not included as a done-for-you implementation service. ')
@@ -214,14 +225,19 @@ def public_plan_context(tenant):
     """Current, allowlisted entitlements; legacy unenforced counters are omitted."""
     if not tenant or not subscriptions.internal_business(tenant):
         return None
+    from service.ai_budget import customer_pack_options
+    plans = public_plans()
     return {
-        'authority': 'Current platform billing catalogue; do not infer features from plan names.',
+        'authority': 'Current platform billing catalogue; use these terms over any older FAQ, imported page, or conversation history.',
         'plans': [{'id': plan['id'], 'name': plan['name'],
                    'channels': plan['channel_summary'], 'purchasable': plan['purchasable'],
-                   **{key: plan[key] for key in ('locations', 'staff_accounts', 'analytics', 'api_access', 'onboarding')}}
-                  for plan in public_plans()],
+                   'monthly_pence': plan['monthly_pence'], 'setup_pence': plan['setup_pence'],
+                   **{key: plan[key] for key in ('locations', 'staff_accounts', 'analytics', 'onboarding')}}
+                  for plan in plans],
+        'channel_availability': _public_channel_summary(plans),
+        'credit_pack_values': [_money(pack['credit_pence']) for pack in customer_pack_options()],
         'usage': 'AI processing credit is separately prepaid; none is included. There is no fixed message allowance. Usage depends on the selected model and tokens.',
-        'whatsapp': 'WhatsApp is planned for Scale, which is not open for new subscriptions. Email starts at Business. WhatsApp requires provider setup. Business phone numbers and Meta/provider messaging fees are separate costs.',
+        'whatsapp': 'WhatsApp is planned for Scale, which is not open for new subscriptions. Email starts at Business. WhatsApp requires provider setup. The WhatsApp number and provider messaging fees are separate costs.',
         'implementation_support': setup_support(),
         'vat_percent': vat_percent(),
     }
@@ -240,6 +256,86 @@ def automatic_offer_answer(question, knowledge):
             f"The referrer earns {knowledge['percent']}% off its next subscription month and {knowledge['sponsor_setup_percent']}% off any unpaid assistance after the first subscription payment is verified. "
             'AI credit is separate. Existing assistance payments are not refunded and discounts do not stack. '
             'Sign in to Account & security or Subscription to share or accept a referral.')
+
+
+def automatic_buyer_answer(question: str, knowledge: dict | None, history=None) -> str | None:
+    """Use public tariff facts, not saved FAQ text or an estimated model quote."""
+    if not knowledge or re.search(r'\b(?:cancel\w*|refund\w*|referr?al|refer|discount\w*|coupon\w*|promo(?:tion)?\w*|codes?)\b',
+                                  question, re.I):
+        return None
+    channel = bool(re.search(r'\b(?:whats\s*app|channels?|phone (?:handling|calls?|receptionist|support)|'
+                             r'(?:ai|voice) receptionist|call handling)\b', question, re.I)
+                   or (re.search(r'\b(?:include\w*|included with)\b', question, re.I)
+                       and re.search(r'\b(?:starter|business plan|scale|plans?)\b', question, re.I)))
+    if channel and re.search(r'\b(?:connect|configure|integrate|link|error|webhook|troubleshoot|broken|'
+                             r'how (?:do|can) i (?:set up|add))\b', question, re.I):
+        channel = False
+    credit = bool(re.search(r'\b(?:ai (?:usage |processing )?(?:credit|spending|budget)|'
+                            r'(?:prepaid|processing|usage) credit|credit (?:pack|top.?up)|top.?ups?|is ai included)\w*\b',
+                            question, re.I))
+    first = bool(re.search(r'\b(?:first month|upfront|up front|to get started|initial (?:payment|cost)|'
+                           r'startup cost)\b', question, re.I)
+                 and (credit or re.search(r'\b(?:first month|cost|total|pay|charge\w*|price|how much|payment)\b',
+                                          question, re.I)))
+    setup = bool(re.search(r'\b(?:setup assistance|setup help|guided setup|(?:do you|does v7|will you) '
+                           r'(?:install|set up))\b', question, re.I))
+    if not any((channel, credit, first, setup)):
+        return None
+    if setup and not any((channel, credit, first)):
+        return knowledge['implementation_support']
+    from service.ai_budget import customer_pack_options
+    plans = public_plans()
+    packs = customer_pack_options()
+    prior = ' '.join(row['content'] for row in (history or [])[-4:] if isinstance(row, dict)
+                     and row.get('role') == 'user' and isinstance(row.get('content'), str))
+    def named_plan(text):
+        return next((plan for plan in plans if re.search(r'\b'+re.escape(plan['name'])+r'\b',
+                                                       text, re.I)), None)
+    # "I run a small business" describes the buyer, not a request for Business.
+    def explicit_plan(text):
+        if re.search(r'\bstarter\b', text, re.I):
+            return named_plan('Starter')
+        for name in ('Business', 'Scale'):
+            label = re.escape(name)
+            if (re.fullmatch(r'\s*'+label+r'\s*[?.!]?\s*', text, re.I)
+                    or re.search(r'\b'+label+r'\s+(?:plan|tier|package)\b', text, re.I)
+                    or re.search(r'\b(?:for|on|with|about|choose|buy|select)\s+'+label+r'(?=\s*(?:[?.!,]|$)|\s+(?:in|per|monthly)\b)', text, re.I)):
+                return named_plan(name)
+        return None
+
+    plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
+    lines = []
+    if first:
+        if not plan['purchasable']:
+            lines.append(f"{plan['name']} is not open for new subscriptions, so there isn’t a current first-month price to pay.")
+        else:
+            requested = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
+            valid = {Decimal(pack['credit_pence']) / 100: pack for pack in packs}
+            picked = next((valid[Decimal(value)] for value in requested if Decimal(value) in valid), packs[0])
+            monthly, credit_pence = plan['monthly_pence'], picked['credit_pence']
+            lines.append(f"{plan['name']} is {_money(monthly)}/month before applicable tax. "
+                         f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
+                         f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
+                         "and without optional setup assistance. This is an example, not a checkout quote.")
+    if channel:
+        lines.append(knowledge['channel_availability'])
+    if credit or first:
+        lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '
+                     + ', '.join(_money(pack['credit_pence']) for pack in packs[:-1]) + ' and '
+                     + _money(packs[-1]['credit_pence'])
+                     + ' before applicable tax. How long the credit lasts depends on model and token usage.')
+    if first or setup:
+        lines.append(f"Optional one-time guided setup costs {_money(plan['setup_pence'])} before applicable tax "
+                     "or an accepted discount; it isn’t required and doesn’t include installation. "
+                     "Your team or web developer installs the widget.")
+        from service.platform_promotions import public_flags
+        if not public_flags()['assistance_enabled']:
+            lines.append('New guided setup purchases are currently paused.')
+        elif first and setup and plan['purchasable']:
+            lines.append(f'If you also choose guided setup, those three items come to '
+                         f'{_money(monthly + credit_pence + plan["setup_pence"])} before any applicable '
+                         'tax or an accepted discount.')
+    return '\n\n'.join(lines)
 
 
 def automatic_plan_answer(question, knowledge, history=None):

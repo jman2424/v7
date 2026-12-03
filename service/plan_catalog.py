@@ -2,6 +2,8 @@
 
 VAT_PERCENT = 20
 SETUP_ASSISTANCE_PENCE = 10000
+# Packs displayed for new purchases; historical checkout identifiers remain valid.
+PUBLIC_AI_TOPUP_PENCE = (1000, 2500, 5000)
 
 
 def vat_percent():

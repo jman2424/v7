@@ -45,8 +45,8 @@
     ]} | tojson }}</script>
   <meta name="theme-color" content="#12352a">
   {% include 'platform_favicons.html' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261111') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261111') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/home.css', v='20261113') }}">
-  <script defer src="{{ url_for('static', filename='js/ui-i18n.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261111') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261203surface') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/home.css', v='20261113') }}">
+  <script defer src="{{ url_for('static', filename='js/ui-i18n.js', v='20261203surface') }}"></script>
   <script defer src="{{ url_for('static', filename='js/home-i18n.js', v='20261102') }}"></script>
   <script id="v7-public-analytics-config" type="application/json" nonce="{{ g.csp_nonce }}">{{ {'measurement_id': ga4_measurement_id, 'csrf': session.get('_csrf', '')} | tojson }}</script>
   <script defer src="{{ url_for('static', filename='js/public-analytics.js', v='20261117') }}"></script>
@@ -118,6 +118,10 @@
     </section>
     <section class="section wrap" id="how-it-works"><div class="section-heading"><div><h2>From your business<br>to your website.</h2></div><p>Set up your knowledge, test the experience and share it with customers.</p></div><ol class="steps"><li><span>01</span><h3>Set up your business</h3><p>When registration is available, verify your email and submit a business application. Approval is required before starting a paid subscription. Add the products and information your customers need.</p></li><li><span>02</span><h3>Test your agent</h3><p>Set your branding and tone. Test questions about products and policies, then refine the information behind the answers.</p></li><li><span>03</span><h3>Publish your widget</h3><p>Embed chat on your website. Review conversations, follow up on leads and keep your knowledge up to date.</p></li></ol></section>
     <section class="section use-cases wrap" id="use-cases"><h2>Different businesses.<br>Familiar questions.</h2><div class="use-grid"><article><h3>Retail & online stores</h3><p>“Which product is right for me?”</p><span>Help shoppers explore products and understand delivery options.</span></article><article><h3>Local & multi-branch businesses</h3><p>“Where can I find you?”</p><span>Make branch locations, opening hours and store information easier to find.</span></article><article><h3>Businesses with repeat enquiries</h3><p>“How does this work?”</p><span>Use your FAQs to answer common questions and share your contact paths.</span></article></div></section>
+    <section class="section wrap" aria-labelledby="enquiry-example">
+      <div class="section-heading"><div><h2 id="enquiry-example">From a question to a quote request.</h2></div><p>An example of what a website chat can do once your business turns on quote requests.</p></div>
+      <div class="use-grid"><article><h3>1. A customer asks</h3><p>“Do you repair boilers in Stratford?”</p><span>The assistant checks the service areas and services the business has saved.</span></article><article><h3>2. They leave a request</h3><p>If the area is covered, the assistant can show the quote form. The customer adds their contact details and explains the problem.</p></article><article><h3>3. Your team follows up</h3><p>The request appears in your workspace. Your team checks the details and contacts the customer. Nothing is booked or charged automatically.</p></article></div>
+    </section>
     <div class="wrap">{% include 'public_buying_links.html' %}</div>
     <section class="section wrap faq-layout" id="questions"><div><h2>What you need<br>to know.</h2><p>How access, setup and integrations work.</p></div><div class="faq-list">
       <details open><summary>What is V7 Agents?</summary><p>V7 Agents is an AI sales assistant platform by Vertex Seven. It combines your business information with conversational assistance to help customers explore products, ask questions and decide what to do next.</p></details>

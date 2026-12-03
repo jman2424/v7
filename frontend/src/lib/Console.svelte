@@ -1787,10 +1787,11 @@
 <svelte:head>
   <title>{$t(pageTitle)} · V7</title>
   <meta name="description" content="Manage your business, customer channels and assistant from your secure Vertex Seven workspace." />
-  <link rel="icon" type="image/svg+xml" href="/static/img/logo.svg?v=20261019svg" />
-  <link rel="icon" type="image/png" sizes="96x96" href="/static/img/favicon-96.png?v=20261019svg" />
-  <link rel="shortcut icon" href="/favicon.ico?v=20261019svg" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png?v=20261019svg" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/img/logo.svg?v=20261019svg" />
+  <link rel="shortcut icon" type="image/vnd.microsoft.icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/static/img/favicon-96.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/img/favicon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png" />
 </svelte:head>
 
 {#if loading}
@@ -1798,11 +1799,11 @@
 {:else if !user}
   <main class="login-shell">
     <section class="login-intro" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">{$t('Every customer question,')} <span>{$t('answered from your own business.')}</span></h2>
-      <p>{$t('Your products, prices and policies in one workspace. Your assistant answers from them, and you see every conversation.')}</p>
+      <h2 id="welcome-title">{$t('Answer common customer questions')} <span>{$t('with your own business information.')}</span></h2>
+      <p>{$t('Add your services, prices and policies. Review customer chats and follow up when someone needs your team.')}</p>
       <ul class="intro-points">
         <li><NavigationIcon section="website"/><span>{$t('Website chat')}</span></li>
-        <li><NavigationIcon section="conversations"/><span>WhatsApp</span></li>
+        <li><NavigationIcon section="conversations"/><span>{$t('Customer enquiries')}</span></li>
         <li><NavigationIcon section="integrations"/><span>{$t('Email assistant')}</span></li>
       </ul>
     </section>

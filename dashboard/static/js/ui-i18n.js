@@ -68,9 +68,13 @@
     closePreferences();
   };
   const banner = document.getElementById('site-cookie-banner');
+  const publicWidget = document.getElementById('public-site-widget');
   let preferenceOpener = null;
   const setBannerOpen = open => {
-    if (banner) banner.hidden = !open;
+    if (banner) {
+      banner.hidden = !open;
+      if (publicWidget) publicWidget.hidden = open;
+    }
     if (open) {
       const languageInput = banner?.querySelector('[data-consent-language]');
       const analyticsInput = banner?.querySelector('[data-consent-analytics]');
@@ -95,6 +99,14 @@
     banner?.querySelector('[data-close-cookie-preferences]')?.focus();
   }));
   document.querySelectorAll('[data-close-cookie-preferences]').forEach(button => button.addEventListener('click', closePreferences));
+  document.querySelectorAll('[data-open-assistant]').forEach(control => control.addEventListener('click', () => {
+    // An explicit demo launch dismisses the overlapping panel without making a
+    // preference decision. The launcher will open and focus the widget next.
+    if (banner && !banner.hidden && publicWidget?.querySelector('button')) {
+      preferenceOpener = null;
+      setBannerOpen(false);
+    }
+  }));
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && banner && !banner.hidden) closePreferences(); });
   document.querySelectorAll('[data-preferences]').forEach(button => button.addEventListener('click', () => choose(button.dataset.preferences)));
   // Legacy "all" only granted language storage, never analytics.

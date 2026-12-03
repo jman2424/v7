@@ -427,8 +427,13 @@ class MessageHandlerV7:
 
             # Current billing plans must not be compared as retail SKUs (where
             # a setup fee and a subscription can share a plan-name keyword).
-            from service.platform_offer_knowledge import public_plan_context, automatic_plan_answer, public_destinations
-            plan_answer = automatic_plan_answer(user_text, public_plan_context(self.tenant_key), sess.get('conversation_history'))
+            from service.platform_offer_knowledge import (
+                automatic_buyer_answer, automatic_plan_answer, public_destinations, public_plan_context,
+            )
+            platform_terms = public_plan_context(self.tenant_key)
+            platform_history = sess.get('conversation_history')
+            plan_answer = (automatic_buyer_answer(user_text, platform_terms, platform_history)
+                           or automatic_plan_answer(user_text, platform_terms, platform_history))
             if plan_answer:
                 from flask import current_app
                 pricing_url = current_app.container.settings.BASE_URL.rstrip('/') + '/#pricing'

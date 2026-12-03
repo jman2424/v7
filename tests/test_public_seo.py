@@ -178,7 +178,7 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
     assert "explicit saved-card authorisation" in visible
     assert "calendar month in UTC" in visible
     assert "Message usage is measured by AI processing cost in GBP" in visible
-    assert "does not include Meta, Twilio or phone number charges" in visible
+    assert "does not include WhatsApp provider charges or number rental" in visible
     assert "WhatsApp phone numbers are not included" in visible
     assert "WhatsApp phone number Not included Not included Not included" in visible
     assert "Staff limits cover active staff accounts in addition to the business owner" in visible
@@ -596,3 +596,37 @@ def test_public_routes_do_not_advertise_phone_handling(seo_client):
     assert all('phone' not in plan['channels'] for plan in public_plans())
     assert 'phone' in get_plan('scale')['channels']  # Do not interrupt grandfathered private voice.
     assert not get_plan('scale')['purchasable']
+
+
+@pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£109.00'), ('true', '£130.80')])
+@pytest.mark.parametrize('path', ['/', '/pricing'])
+def test_starter_first_month_example_includes_smallest_ai_pack(seo_client, monkeypatch, vat_on, first_month, path):
+    monkeypatch.setenv('V7_VAT_REGISTERED', vat_on)
+    body = seo_client.get(path).text
+    assert 'What would I pay in my first month?' in body
+    assert 'AI replies use separate prepaid credit.' in body
+    assert first_month in body
+    assert 'it does not include installing it for you' in body
+
+
+@pytest.mark.parametrize('current', [None, {'rate': 0.75, 'date': '2025-01-01', 'stale': True}])
+def test_public_usage_rates_refresh_if_never_fetched_or_stale(seo_client, monkeypatch, current):
+    from service import usage_currency
+
+    monkeypatch.setattr(usage_currency, 'cached_gbp_rate', lambda: current)
+    monkeypatch.setattr(usage_currency, 'gbp_rate', lambda: {'rate': 0.8, 'date': '2026-12-02', 'stale': False})
+    body = seo_client.get('/ai-usage-pricing').text
+    assert 'Text processing' in body
+    assert '2026-12-02' in body
+    assert 'temporarily unavailable' not in body
+
+
+def test_public_usage_rates_do_not_show_unverified_rates(seo_client, monkeypatch):
+    from service import usage_currency
+
+    monkeypatch.setattr(usage_currency, 'cached_gbp_rate', lambda: None)
+    monkeypatch.setattr(usage_currency, 'gbp_rate', lambda: None)
+    body = seo_client.get('/ai-usage-pricing').text
+    assert 'Current GBP usage rates are temporarily unavailable' in body
+    assert 'wait for rates to be available before adding credit' in body
+    assert 'Text processing' not in body

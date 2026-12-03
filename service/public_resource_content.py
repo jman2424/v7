@@ -4,8 +4,8 @@ from service.public_site_content import Solution
 
 RESOURCE_PAGES: dict[str, Solution] = {
     '/integrations': {
-        'title': 'V7 Agent Integrations: Website, WhatsApp & API | Vertex Seven',
-        'description': 'Understand V7 website chat, WhatsApp setup, API and MCP access, enquiry forms and native bookings. Check what needs configuration before connecting a business system.',
+        'title': 'V7 Connections: Website Chat and Enquiry Forms | Vertex Seven',
+        'description': 'Understand V7 website chat, enquiry forms, bookings and the setup needed for additional connections. Check what needs configuration before connecting a business system.',
         'label': 'Integrations',
         'h1': 'Connect V7 to your business workflows',
         'intro': 'Start with the channel your customers use and the task you want to finish. V7 provides website chat, configurable enquiry flows and authorised management access. Each connection has its own setup and permissions; adding a website address does not connect every system your business uses.',
@@ -23,8 +23,8 @@ RESOURCE_PAGES: dict[str, Solution] = {
                 'When enabled by the business, the assistant can open quote, callback or consultation forms. A customer must submit the form successfully to create a request. Consultation slots come from the business configuration; a confirmed appointment requires a successful slot submission.',
                 'V7-native booking management can be enabled so customers use their private booking-management link to cancel or move an eligible consultation to an available configured slot. This changes the V7 booking, not an appointment in an external calendar. Keep the private link private and provide a staff contact for exceptions.',
             ]},
-            {'heading': 'API and MCP management access', 'paragraphs': [
-                'Authorised API and MCP clients can access the business records and operations their account is permitted to use. MCP exposes defined tools for reading business information and selected catalogue or offer updates. Write operations require write permission and the relevant current record revision.',
+            {'heading': 'Optional management connections', 'paragraphs': [
+                'If you need to connect another app to manage your business information, ask us before buying. API and ChatGPT/MCP setup depends on what is enabled for your business and the permissions you grant. It is not needed for website chat.',
                 'Management access is separate from customer-facing chat. A business owner connecting a management client does not give anonymous visitors access to private orders, account details or administrative tools. Review the actual permissions and available operations in your workspace.',
             ]},
             {'heading': 'External orders, refunds and calendars', 'paragraphs': [
@@ -60,7 +60,7 @@ RESOURCE_PAGES: dict[str, Solution] = {
                 'If two sources disagree, correct the conflict instead of expecting the assistant to guess. Test a clear factual question, a policy exception and something your information does not answer. The response should distinguish the supplied facts from missing details and offer a suitable contact path.',
             ]},
             {'heading': 'Use conversation memory for follow-ups', 'paragraphs': [
-                'Conversation memory helps the assistant use earlier messages in the same session. The API settings provide controls for enabling memory, history message count, context budget and memory duration. These settings bound what earlier context is available; they are not permanent customer identity or a substitute for managed company knowledge.',
+                'Conversation memory helps the assistant use earlier messages in the same session. Workspace settings let you choose how much previous conversation the assistant can use and for how long. These settings bound what earlier context is available; they are not permanent customer identity or a substitute for managed company knowledge.',
                 'Including more previous text can increase model input cost. Longer replies, the selected model and additional calls also affect usage. Review the usage ledger with realistic conversations before increasing context limits. Changing active memory duration does not delete separately retained conversation or audit records.',
             ]},
             {'heading': 'Keep a small launch checklist', 'paragraphs': [
