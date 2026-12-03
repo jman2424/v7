@@ -107,7 +107,7 @@ def test_cookie_policy_lists_session_storage_and_has_direct_preference_controls(
     assert "up to 24 hours" in response.text
     assert "does not delete server records" in response.text
     assert 'id="site-cookie-banner"' in response.text
-    assert 'src="/static/js/ui-i18n.js"' in response.text
+    assert 'src="/static/js/public-cookie-preferences.js"' in response.text
     assert "data-open-cookie-preferences" in response.text
     assert 'data-consent-analytics checked' not in response.text
     assert "v7-public-analytics-config" not in response.text

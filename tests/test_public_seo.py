@@ -168,17 +168,17 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
         assert f"Monthly price including {VAT_PERCENT}% VAT £{monthly_with_vat:.2f}" in offer["description"]
         assert f"optional assistance including VAT £{setup_with_vat:.2f}" in offer["description"]
         assert f"monthly subscription. Channels: {plan['channel_summary']}." in offer["description"]
-        assert "Phone numbers and separate WhatsApp provider charges are not included" in offer["description"]
+        assert "WhatsApp numbers and separate provider charges are not included" in offer["description"]
         assert "AI processing credit is purchased separately and shared across website and WhatsApp" in offer["description"]
-        assert "No automatic recharge is enabled" in offer["description"]
+        assert "Automatic recharge is off unless explicitly authorised and available" in offer["description"]
         assert offer["url"] == ORIGIN + "/#pricing"
         assert offer["seller"]["@id"] == ORIGIN + "/#organization"
-    assert "Exactly what your business gets" in visible
+    assert "Plan features and availability" in visible
     assert "Your AI Budget. Spending under your control." in visible
     assert "explicit saved-card authorisation" in visible
     assert "calendar month in UTC" in visible
     assert "Message usage is measured by AI processing cost in GBP" in visible
-    assert "does not include Meta, Twilio or phone number charges" in visible
+    assert "does not include WhatsApp provider charges or number rental" in visible
     assert "WhatsApp phone numbers are not included" in visible
     assert "WhatsApp phone number Not included Not included Not included" in visible
     assert "Staff limits cover active staff accounts in addition to the business owner" in visible
@@ -214,7 +214,7 @@ def test_about_prices_follow_shared_plan_catalog_without_old_addon_pricing(seo_c
         assert f"£{plan['setup_pence'] // 100} optional one-time assistance" in response.text
     assert "No AI credit is included in the monthly subscription" in response.text
     assert "automatic recharge is off unless explicitly authorised and available on the platform" in response.text
-    assert "Phone numbers are not included" in response.text
+    assert "WhatsApp numbers are not included" in response.text
     assert "are not covered by prepaid AI credit" in response.text
     assert "WhatsApp usage is measured by AI processing cost rather than a fixed number of messages" in response.text
     assert "optional WhatsApp add-on is a separate £200" not in response.text
@@ -278,7 +278,7 @@ def test_public_breadcrumb_schema_matches_visible_trail_and_safe_canonical(seo_c
 def test_public_buyer_can_enquire_without_signing_in(seo_client, path):
     page = PublicAnchors()
     page.feed(seo_client.get(path).text)
-    assert any(link['href'] == '/#contact' and 'Request a demo' in link['text'] for link in page.links)
+    assert any(link['href'] == '/contact' and 'Request a demo' in link['text'] for link in page.links)
     assert any(link['href'] == '/console/' and 'Open your workspace' in link['text'] for link in page.links)
     assert any(link['href'] == '/guides/getting-started' for link in page.links)
 
@@ -380,7 +380,7 @@ def test_resource_pages_are_public_linked_and_describe_distinct_workflows(seo_cl
     page = PublicAnchors()
     page.feed(response.text)
     assert not any(link['href'] == '/#demo' for link in page.links)
-    assert any(link['href'] == '/#contact' and 'Discuss your setup' in link['text'] for link in page.links)
+    assert any(link['href'] == '/contact' and 'Discuss your setup' in link['text'] for link in page.links)
     assert all(any(link['href'] == other for link in page.links)
                for other in RESOURCE_PAGES if other != path)
     schema = HomeStructuredData()
@@ -445,7 +445,7 @@ def test_faq_schema_matches_visible_answers_and_current_prices(seo_client, monke
         assert question['acceptedAnswer']['text'] in visible
     assert 'not VAT-registered' not in visible
     assert 'There is no fixed message allowance.' in visible
-    assert 'phone numbers are not supplied' in visible
+    assert 'A WhatsApp number is not supplied' in visible
     assert 'No AI credit is included' in visible
 
 
@@ -580,3 +580,53 @@ def test_root_favicon_is_the_same_public_ico_asset_without_public_session_cachin
     assert reserved == 0 and image_type == 1 and image_count >= 1
     assert "X-Robots-Tag" not in response.headers
     assert "public" not in response.headers.get("Cache-Control", "").lower()
+
+
+def test_public_routes_do_not_advertise_phone_handling(seo_client):
+    from service.plan_catalog import get_plan, public_plans
+
+    sitemap = ElementTree.fromstring(seo_client.get('/sitemap.xml').text)
+    public_urls = [node.text.removeprefix(ORIGIN) for node in sitemap.findall('.//{*}loc')]
+    for path in {*public_urls, '/contact', '/privacy', '/cookies', '/terms', '/acceptable-use', '/ai-usage-pricing'}:
+        page = seo_client.get(path)
+        assert page.status_code == 200, path
+        content = page.text.lower()
+        for withdrawn in ('ai phone receptionist', 'call handling', 'whatsapp and calls', 'phone assistant'):
+            assert withdrawn not in content, (path, withdrawn)
+    assert all('phone' not in plan['channels'] for plan in public_plans())
+    assert 'phone' in get_plan('scale')['channels']  # Do not interrupt grandfathered private voice.
+    assert not get_plan('scale')['purchasable']
+
+
+@pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£109.00'), ('true', '£130.80')])
+@pytest.mark.parametrize('path', ['/', '/pricing'])
+def test_starter_first_month_example_includes_smallest_ai_pack(seo_client, monkeypatch, vat_on, first_month, path):
+    monkeypatch.setenv('V7_VAT_REGISTERED', vat_on)
+    body = seo_client.get(path).text
+    assert 'What would I pay in my first month?' in body
+    assert 'AI replies use separate prepaid credit.' in body
+    assert first_month in body
+    assert 'it does not include installing it for you' in body
+
+
+@pytest.mark.parametrize('current', [None, {'rate': 0.75, 'date': '2025-01-01', 'stale': True}])
+def test_public_usage_rates_refresh_if_never_fetched_or_stale(seo_client, monkeypatch, current):
+    from service import usage_currency
+
+    monkeypatch.setattr(usage_currency, 'cached_gbp_rate', lambda: current)
+    monkeypatch.setattr(usage_currency, 'gbp_rate', lambda: {'rate': 0.8, 'date': '2026-12-02', 'stale': False})
+    body = seo_client.get('/ai-usage-pricing').text
+    assert 'Text processing' in body
+    assert '2026-12-02' in body
+    assert 'temporarily unavailable' not in body
+
+
+def test_public_usage_rates_do_not_show_unverified_rates(seo_client, monkeypatch):
+    from service import usage_currency
+
+    monkeypatch.setattr(usage_currency, 'cached_gbp_rate', lambda: None)
+    monkeypatch.setattr(usage_currency, 'gbp_rate', lambda: None)
+    body = seo_client.get('/ai-usage-pricing').text
+    assert 'Current GBP usage rates are temporarily unavailable' in body
+    assert 'wait for rates to be available before adding credit' in body
+    assert 'Text processing' not in body

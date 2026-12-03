@@ -127,7 +127,7 @@ table { font-variant-numeric: tabular-nums; }
 }
 .site-cookie-banner[hidden] { display: none; }
 #public-site-widget > div { z-index: 900 !important; }
-body:has(.site-cookie-banner:not([hidden])) #public-site-widget { visibility: hidden; }
+#public-site-widget[hidden] { display: none; }
 .site-cookie-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--v7-space-3); }
 .site-cookie-heading strong { font-family: var(--v7-font-display); font-size: var(--v7-text-lg); font-weight: 600; }
 .site-cookie-banner p { margin: 0; font-size: var(--v7-text-sm); line-height: 1.55; }
@@ -182,6 +182,21 @@ body:has(.site-cookie-banner:not([hidden])) #public-site-widget { visibility: hi
 .policy button, .policy-header button, .policy-footer button {
   padding: 0; border: 0; background: none; color: var(--v7-accent); text-decoration: underline;
 }
+.policy form[action="/contact"] { margin-block: var(--v7-space-5); }
+.policy form[action="/contact"] label { color: var(--v7-ink); font-weight: 650; }
+.policy form[action="/contact"] :is(input:not([type="hidden"]), textarea) {
+  display: block; inline-size: 100%; min-block-size: 2.75rem; margin-block-start: var(--v7-space-1);
+  padding: var(--v7-space-2) var(--v7-space-3); border: 1px solid var(--v7-control-line);
+  border-radius: var(--v7-radius-control); color: var(--v7-ink); background: var(--v7-surface); font-weight: 400;
+}
+.policy form[action="/contact"] textarea { resize: vertical; }
+.policy form[action="/contact"] small { color: var(--v7-muted); }
+.policy form[action="/contact"] button[type="submit"] {
+  min-block-size: 3rem; margin-block-start: var(--v7-space-3); padding: var(--v7-space-3) var(--v7-space-5);
+  border: 1px solid var(--v7-brand); border-radius: var(--v7-radius-control);
+  background: var(--v7-brand); color: var(--v7-on-brand); font-weight: 650; text-decoration: none;
+}
+.policy form[action="/contact"] button[type="submit"]:hover { background: var(--v7-accent); border-color: var(--v7-accent); }
 .table-wrap, .table-scroll { max-width: 100%; overflow-x: auto; }
 .policy table { width: 100%; border-collapse: collapse; font-size: var(--v7-text-sm); text-align: start; }
 .policy th, .policy td { padding: 0.625rem 0.75rem; border-block-end: 1px solid var(--v7-line); text-align: start; vertical-align: top; }

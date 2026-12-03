@@ -1,26 +1,33 @@
 """Public brand facts; no account, tenant or provider-login information."""
 from service.public_site_content import Solution
-from service.plan_catalog import VAT_PERCENT, vat_percent, public_plans
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, VAT_PERCENT, vat_percent, public_plans
 
 
 def _plan_prices() -> str:
     if not vat_percent():
         return '; '.join(f"{plan['name']} £{plan['monthly_pence'] // 100}/month, with £{plan['setup_pence'] // 100} optional one-time assistance"
+                         + (" (coming soon)" if not plan['purchasable'] else "")
                          for plan in public_plans())
     return "; ".join(
         f"{plan['name']} £{plan['monthly_pence'] // 100}/month before VAT "
         f"(£{plan['monthly_pence'] * (100 + VAT_PERCENT) / 10000:.2f}/month including {VAT_PERCENT}% VAT, where applicable), "
         f"with £{plan['setup_pence'] // 100} optional one-time assistance before VAT "
         f"(£{plan['setup_pence'] * (100 + VAT_PERCENT) / 10000:.2f} including {VAT_PERCENT}% VAT, where applicable)"
+        + (" (coming soon)" if not plan['purchasable'] else "")
         for plan in public_plans()
     )
 
 
 def _prepaid_processing() -> str:
-    if not vat_percent():
-        return 'AI processing credit is purchased separately: pay £10, £25 or £50 for the same amount of credit. No AI credit is included in the monthly subscription.'
-    return "AI processing credit is purchased separately: £10, £25 or £50 before VAT (£12, £30 or £60 including 20% VAT, where applicable). No AI credit is included in the monthly subscription."
+    def values(multiplier=100):
+        amounts = [f'£{pence * multiplier / 10000:.2f}'.removesuffix('.00') for pence in PUBLIC_AI_TOPUP_PENCE]
+        return ', '.join(amounts[:-1]) + ' or ' + amounts[-1]
 
+    if not vat_percent():
+        return f'AI processing credit is purchased separately: pay {values()} for the same amount of credit. No AI credit is included in the monthly subscription.'
+    return (f'AI processing credit is purchased separately: {values()} before VAT '
+            f'({values(100 + VAT_PERCENT)} including {VAT_PERCENT}% VAT, where applicable). '
+            'No AI credit is included in the monthly subscription.')
 
 
 SETUP_GUIDE: Solution = {
@@ -54,7 +61,7 @@ SETUP_GUIDE: Solution = {
         ]},
         {"heading": "Test before embedding on your website", "paragraphs": [
             "Use the widget section to test a known fact, missing information, an out-of-scope request and a request needing your team. Compare answers with your source material. Try follow-up questions, a changed product choice and a declined callback. Check the welcome message, brand colours, mobile layout and contact links. Select a supported model and check the prepaid AI credit balance when testing model-powered replies; saved-knowledge fallback is available when paid processing cannot run.",
-            "The workspace provides generated embed instructions and guidance; optional one-time assistance is a paid add-on. Your team or website developer installs the widget; website editing and custom development are separate. Configure the approved website origin. Test on the actual website before launch. Knowledge configuration does not automatically connect payments, inventory or booking systems. WhatsApp and call handling are included in the Scale plan and need their own provider setup. Phone numbers are not included; number rental and WhatsApp provider charges are separate and are not covered by prepaid AI credit.",
+            "The workspace provides generated embed instructions and guidance; optional one-time assistance is a paid add-on. Your team or website developer installs the widget; website editing and custom development are separate. Configure the approved website origin. Test on the actual website before launch. Knowledge configuration does not automatically connect payments, inventory or booking systems. WhatsApp is planned for Scale, which is not open for new subscriptions. It needs its own provider setup. WhatsApp numbers are not included; number rental and WhatsApp provider charges are separate and are not covered by prepaid AI credit.",
         ]},
         {"heading": "Review actual conversations after launch", "paragraphs": [
             "Review available conversation and enquiry records in your authorised workspace. Look for unanswered questions, unclear next steps and outdated facts, then update the relevant business information and retest.",
@@ -84,11 +91,11 @@ ABOUT: Solution = {
         ]},
         {"heading": "How does it fit different business models?", "paragraphs": [
             "A retailer can configure product information and delivery policies. A service business can explain its services and collect enquiries. A multi-branch company can supply branch details and opening hours. Each business supplies its own facts and chooses customer actions that its team can fulfil.",
-            "Quotes, callbacks, consultation slots and other customer actions depend on configuration. Listing a service does not automatically connect a booking system, payment service or shop inventory. WhatsApp and call handling are included in the Scale plan and need a configured Meta or Twilio provider connection. Phone numbers are not included; number rental and WhatsApp provider charges are separate.",
+            "Quotes, callbacks, consultation slots and other customer actions depend on configuration. Listing a service does not automatically connect a booking system, payment service or shop inventory. WhatsApp is planned for Scale, which is not open for new subscriptions. It requires a configured Meta or Twilio connection. WhatsApp numbers are not included; number rental and WhatsApp provider charges are separate.",
         ]},
         {"heading": "What does the platform cost?", "paragraphs": [
-            _plan_prices() + ". Prices are in GBP, with final payable totals also displayed. Every plan includes the website agent; Business adds the email assistant and Scale adds WhatsApp and calls. Messages are limited by prepaid AI credit rather than a fixed cap. " + _prepaid_processing() + " WhatsApp usage is measured by AI processing cost rather than a fixed number of messages. One-time assistance is an optional add-on, paid separately, and does not repeat with the monthly subscription.",
-            "Paid AI calls across website and WhatsApp pause when the available prepaid AI credit cannot safely cover a request or its cost is unknown; saved business knowledge remains available. Owners choose one-time prepaid top-ups; automatic recharge is off unless explicitly authorised and available on the platform; there are no automatic overage invoices. WhatsApp requires a configured provider connection. Phone numbers are not included: number rental and WhatsApp provider charges are separate and are not covered by prepaid AI credit. Review the homepage comparison and final checkout totals before purchasing.",
+            _plan_prices() + ". Prices are in GBP, with final payable totals also displayed. Every plan includes the website agent; Business adds the email assistant. WhatsApp is planned for Scale, which is coming soon. Messages are limited by prepaid AI credit rather than a fixed cap. " + _prepaid_processing() + " WhatsApp usage is measured by AI processing cost rather than a fixed number of messages. One-time assistance is an optional add-on, paid separately, and does not repeat with the monthly subscription.",
+            "Paid AI requests across website and WhatsApp pause when the available prepaid AI credit cannot safely cover a request or its cost is unknown; saved business knowledge remains available. Owners choose one-time prepaid top-ups; automatic recharge is off unless explicitly authorised and available on the platform; there are no automatic overage invoices. WhatsApp requires a configured provider connection. WhatsApp numbers are not included: number rental and WhatsApp provider charges are separate and are not covered by prepaid AI credit. Review the homepage comparison and final checkout totals before purchasing.",
         ]},
         {"heading": "What should a business test before launch?", "paragraphs": [
             "Try a known product or service question, a policy question, an enquiry needing your team, a request outside your business knowledge, and a question with missing details. Check that the answers match your source information and that the next step is something your business can actually provide.",
@@ -97,7 +104,7 @@ ABOUT: Solution = {
     ],
     "steps": [
         {"title": "Explore the product", "description": "Read the public solution pages and sample conversation on the homepage. No account is needed to explore them."},
-        {"title": "Arrange onboarding", "description": "Create a business workspace with verified email when registration is available, or arrange access with the platform operator. Joining an existing business requires owner approval. Business management requires an authorised account."},
+        {"title": "Arrange onboarding", "description": "Apply with a verified email. We review your business before you can pay. If approved, choose an available plan in your workspace. Joining an existing business requires its owner’s approval."},
         {"title": "Configure and launch", "description": "Add current business knowledge, test typical enquiries and embed the widget on your approved website."},
     ],
     "caution": "Vertex Seven is an online-only business. This page describes the public V7 Agents product; it does not expose company workspaces, customer conversations or account information. The service needs onboarding and a working provider configuration.",

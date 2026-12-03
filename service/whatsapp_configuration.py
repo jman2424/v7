@@ -204,7 +204,7 @@ def setup_status(container, tenant: str, *, include_costs: bool = False) -> dict
         blockers.append({"code": "tenant_inactive", "action": "Complete company activation."})
     from service.plan_catalog import includes_channel
     if billing["plan"] and not includes_channel(billing["plan"], "whatsapp"):
-        blockers.append({"code": "whatsapp_not_in_plan", "action": "WhatsApp and calls are part of the Scale plan."})
+        blockers.append({"code": "whatsapp_not_in_plan", "action": "WhatsApp requires Scale, which is not open for new subscriptions."})
     elif not subscribed:
         blockers.append({"code": "whatsapp_subscription_inactive", "action": "Activate WhatsApp access for this company."})
     if quota_paused:

@@ -2,6 +2,8 @@
 
 VAT_PERCENT = 20
 SETUP_ASSISTANCE_PENCE = 10000
+# Packs displayed for new purchases; historical checkout identifiers remain valid.
+PUBLIC_AI_TOPUP_PENCE = (1000, 2500, 5000)
 
 
 def vat_percent():
@@ -36,7 +38,7 @@ PLANS = {
         'ai_budget_pence': 0, 'locations': 15, 'staff': 15, 'staff_accounts': 15,
         'analytics': 'Advanced', 'api_access': 'Standard', 'onboarding': 'Self-service',
         'channels': ('web', 'email', 'whatsapp', 'phone'),
-        'channel_summary': 'Website chat, email, WhatsApp and calls',
+        'channel_summary': 'Website chat, email and WhatsApp',
     },
 }
 
@@ -80,4 +82,7 @@ def includes_channel(plan, channel):
 
 
 def public_plans():
-    return [get_plan(plan_id) for plan_id in PLANS]
+    # Preserve existing private voice entitlements, but never list voice as a public offer.
+    plans = [get_plan(plan_id) for plan_id in PLANS]
+    return [{**plan, 'channels': tuple(channel for channel in plan['channels'] if channel != 'phone')}
+            for plan in plans]

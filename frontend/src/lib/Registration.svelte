@@ -10,6 +10,7 @@
   let error = '', email = '', password = '', tenant = '', businessName = '', code = '';
   let kind = 'owner';
   let website = '', description = '', acceptedTerms = false;
+  let planInterest = '';
   let applicationPolicy:{intake_enabled:boolean;guidance:string;policy_version:string} ={intake_enabled:false, guidance:'', policy_version:''};
   let state:RequestState|null = null;
   let alive = true;
@@ -41,7 +42,11 @@
     } catch {if(alive)error='Signup status could not be loaded. Try again.';}
     finally {if(alive)busy=false;}
   }
-  onMount(refresh);
+  onMount(() => {
+    const plan = new URLSearchParams(window.location.search).get('plan');
+    planInterest = plan === 'starter' ? 'Starter' : plan === 'business' ? 'Business' : '';
+    void refresh();
+  });
   async function submit() {
     if(busy)return;
     busy=true;error='';
@@ -106,7 +111,8 @@
             <label>Business website (optional)<input disabled={busy} type="url" placeholder="https://example.com" bind:value={website} maxlength="2048"/></label>
             <label>What does your business do? {website?'(optional)':''}<textarea disabled={busy} bind:value={description} maxlength="2000" required={!website} rows="3"></textarea></label>
             <label><span><input disabled={busy} type="checkbox" bind:checked={acceptedTerms} required/> I agree to the <a href="/acceptable-use" target="_blank" rel="noopener noreferrer">Acceptable Use Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a>.</span></label>
-            <p>No payment now. After approval, choose a plan and complete secure checkout. AI usage credit is purchased separately.</p>
+            {#if planInterest}<p>You came from the <strong>{planInterest}</strong> plan. Applying does not buy or commit you to it.</p>{/if}
+            <p>No payment now. Verify your email and wait for us to review your business. If approved, choose a plan in your workspace. AI credit for paid replies is separate.</p>
           {:else}<p>Your verified request goes to this business’s owner. Approval grants staff access only, with no billing permissions by default.</p>{/if}
           <button disabled={busy} type="submit">{busy?'Sending…':kind==='owner'?'Apply and verify email':'Send verification code'}</button>
         {/if}

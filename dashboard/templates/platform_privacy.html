@@ -5,7 +5,7 @@
   <meta name="description" content="How Vertex Seven uses account, enquiry, conversation and billing information, and how to exercise your privacy rights.">
   {% include 'platform_favicons.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261111') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261111') }}">
-  <script defer src="{{ url_for('static', filename='js/ui-i18n.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/public-cookie-preferences.js') }}"></script>
   <script defer src="{{ url_for('static', filename='js/page-navigation.js', v='20261102') }}"></script>
 </head>
 <body>
@@ -32,11 +32,10 @@
     </ul><p>We receive information from you, authorised users of your business account, customer conversations, public business webpages you ask us to import, and payment, messaging or sign-in providers used for your requested service.</p></section>
     <section id="purposes"><h2>Why we use information and our lawful bases</h2>
       <p class="owner-text">{{ policy.settings.lawful_basis }}</p>
-      <p>Our legitimate interests include answering business enquiries, maintaining a reliable service, preventing fraud and abuse, investigating faults and protecting accounts. We consider the impact on individuals when relying on those interests. You may object to this processing. Consent for optional analytics or language storage can be withdrawn through <button type="button" data-open-cookie-preferences>Cookie preferences</button> without preventing essential account access.</p>
-      <p>Account and billing information is necessary to provide a requested account, subscription or payment service. If it is not supplied, we may be unable to provide that service. Optional analytics, saved language preferences and voice features are not required to use text chat.</p>
+      <p>Our legitimate interests include answering business enquiries, maintaining a reliable service, preventing fraud and abuse, investigating faults and protecting accounts. We consider the impact on individuals when relying on those interests. You may object to this processing. Consent for optional public website analytics can be withdrawn through <button type="button" data-open-cookie-preferences>Cookie preferences</button> without preventing essential account access.</p>
+      <p>Account and billing information is necessary to provide a requested account, subscription or payment service. If it is not supplied, we may be unable to provide that service. Optional analytics and voice features are not required to use text chat.</p>
       <p>Creating an account or contacting us is not consent to unrelated marketing. We do not sell personal information or use advertising cookies on this website.</p>
     </section>
-    {% include 'phone_privacy_notice.html' %}
     <section id="ai"><h2>AI, memory and voice</h2>
       <p>Businesses can separately set up a verified support email connection. When enabled, V7 uses incoming message text and relevant saved business information to prepare drafts or answer permitted routine questions, according to the business's chosen mode. Mail senders are not treated as authenticated account holders. Do not send passwords or authentication codes to an assistant.</p>
       <p>When enabled and funded, AI providers receive the message and the relevant conversation context and business information needed to answer it. A business can configure conversation-memory limits; a context window is not the same as deletion of the stored conversation or activity records.</p>

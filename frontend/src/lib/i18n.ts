@@ -17,8 +17,7 @@ export type Language = typeof languages[number]['id'];
   The console is English-only until every screen is translated: most component text is
   not in the dictionaries yet, so offering other languages produced half-translated
   screens. Set this to true to bring the picker back. The dictionaries, the `t` store
-  and right-to-left support are untouched. The public homepage has its own complete
-  translations and is not affected.
+  and right-to-left support are untouched. The public homepage is English-only and independent.
 */
 export const consoleLanguageChoice: boolean = false;
 export const language = writable<Language>('en');
@@ -67,7 +66,7 @@ export function setLanguage(value: string) {
 
 export function initialiseLanguage() {
   if (!consoleLanguageChoice) {
-    // Do not call setLanguage: it would overwrite the visitor's saved homepage language.
+    // Do not call setLanguage: it would overwrite the existing saved language.
     language.set('en');
     document.documentElement.lang = 'en';
     document.documentElement.dir = 'ltr';

@@ -58,7 +58,7 @@
   const stop = () => {
     window[disableKey] = true;
     active = false;
-    window.V7UI?.clearAnalyticsCookies();
+    window.V7PublicCookies?.clearAnalyticsCookies();
     // Do not issue a consent update ping after withdrawal in basic mode.
   };
   const recordPage = () => {

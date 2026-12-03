@@ -9,7 +9,7 @@ from service.public_brand_content import ABOUT, SETUP_GUIDE
 from service.public_faq_content import public_faq
 from service.public_buying_content import BUYING_GUIDE, public_pricing
 from service.public_resource_content import RESOURCE_PAGES
-from service.plan_catalog import public_plans, vat_percent
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, public_plans, vat_percent
 
 
 bp = Blueprint("public_seo", __name__)
@@ -155,13 +155,15 @@ def pricing_page():
     return render_template("solution.html", solution=public_pricing(), solutions=SOLUTIONS,
                            slug=None, brand_page=True, pricing_page=True, site_origin=site_origin,
                            subscription_plans=public_plans(), subscription_vat_percent=vat_percent(),
+                           public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
                            canonical_url=site_origin + "/pricing")
 
 
 @bp.get('/ai-usage-pricing')
 def ai_usage_pricing_page():
     from service.ai_budget_rates import public_rates
-    return render_template('ai_usage_pricing.html',rates=public_rates(),site_origin=_site_origin())
+    return render_template('ai_usage_pricing.html',rates=public_rates(), site_origin=_site_origin(),
+                           public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE)
 
 
 @bp.get("/guides/choosing-a-website-chatbot")
