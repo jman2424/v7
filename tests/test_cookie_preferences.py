@@ -21,17 +21,17 @@ const node=()=>({hidden:true,checked:false,dataset:{},style:{},attributes:{},eve
  addEventListener(name,callback){this.events[name]=callback;},
  setAttribute(name,value){this.attributes[name]=value;},focus(){this.focused=true;},
  getBoundingClientRect(){return {height:180};}});
-const banner=node(),opener=node(),close=node(),essential=node(),all=node(),languageChoice=node(),analyticsChoice=node(),demo=node(),launcher=node();
+const banner=node(),opener=node(),close=node(),essential=node(),all=node(),analyticsChoice=node(),demo=node(),launcher=node();
 const widget=scenario==='demo-unavailable'?null:{hidden:false,querySelector:()=>launcher};
 essential.dataset.preferences='essential';all.dataset.preferences='all';
 banner.querySelector=selector=>({'[data-close-cookie-preferences]':close,
- '[data-consent-language]':languageChoice,'[data-consent-analytics]':analyticsChoice}[selector]||null);
-const document={currentScript:{src:'https://synthetic.test/static/js/ui-i18n.js'},
+ '[data-consent-analytics]':analyticsChoice}[selector]||null);
+const document={currentScript:{src:'https://synthetic.test/static/js/public-cookie-preferences.js'},
  documentElement:{lang:'en',dir:'ltr'},body:{style:{paddingBottom:'24px'}},
  getElementById:id=>id==='site-cookie-banner'?banner:id==='public-site-widget'?widget:null,
  querySelectorAll(selector){return {
   '[data-open-cookie-preferences]':[opener],'[data-close-cookie-preferences]':[close],
-  '[data-preferences]':[essential,all],'[data-language-picker]':[],'[data-i18n]':[],
+  '[data-preferences]':[essential,all],
   '[data-open-assistant]':[demo]
  }[selector]||[];},
  addEventListener(name,callback){listeners.set(name,callback);}};
@@ -39,9 +39,9 @@ Object.defineProperty(document,'cookie',{get:()=>[...cookies].map(([k,v])=>k+'='
  set:value=>{const [pair,...attributes]=value.split('; '),[name,content]=pair.split('=');
   if(attributes.includes('Max-Age=0'))cookies.delete(name);else cookies.set(name,content);}});
 const context=vm.createContext({document,URL,navigator:{language:'en-GB'},location:{protocol:'https:'},
- window:{dispatchEvent(){}},Event:class{},CustomEvent:class{},fetch:async()=>({ok:false}),
+ window:{dispatchEvent(){}},Event:class{},CustomEvent:class{},fetch:()=>{throw new Error('unexpected translation request');},
  ResizeObserver:class{observe(){}}});
-vm.runInContext(fs.readFileSync('dashboard/static/js/ui-i18n.js','utf8'),context);
+vm.runInContext(fs.readFileSync('dashboard/static/js/public-cookie-preferences.js','utf8'),context);
 if(['saved','withdraw'].includes(scenario))assert.equal(banner.hidden,true);
 else assert.equal(banner.hidden,false);
 if(widget)assert.equal(widget.hidden,!banner.hidden);
@@ -66,20 +66,15 @@ if(scenario==='dismiss') {
  assert.equal(cookies.has('v7_analytics_consent'),false);
 } else if(scenario==='essential') {
  cookies.set('v7_language','fr');essential.events.click();assert.equal(banner.hidden,true);
- assert.equal(cookies.get('v7_preferences'),'essential');assert.equal(cookies.has('v7_language'),false);
+ assert.equal(cookies.has('v7_preferences'),false);assert.equal(cookies.get('v7_language'),'fr');
  assert.equal(cookies.get('v7_analytics_consent'),'v1%3Adenied');
-} else if(scenario==='optional') {
- languageChoice.checked=true;
- all.events.click();assert.equal(cookies.get('v7_preferences'),'all');assert.equal(cookies.get('v7_language'),'en');
- assert.equal(cookies.get('v7_analytics_consent'),'v1%3Adenied');
- opener.events.click();close.events.click();assert.equal(cookies.get('v7_preferences'),'all');
 } else if(scenario==='analytics') {
  analyticsChoice.checked=true;
- all.events.click();assert.equal(cookies.get('v7_preferences'),'essential');
+ all.events.click();assert.equal(cookies.has('v7_preferences'),false);
  assert.equal(cookies.has('v7_language'),false);
  assert.equal(cookies.get('v7_analytics_consent'),'v1%3Agranted');
 } else if(scenario==='legacy') {
- assert.equal(languageChoice.checked,true);assert.equal(analyticsChoice.checked,false);
+ assert.equal(analyticsChoice.checked,false);
  close.events.click();assert.equal(cookies.get('v7_preferences'),'all');
  assert.equal(cookies.has('v7_analytics_consent'),false);
 } else if(scenario==='withdraw') {
@@ -99,7 +94,7 @@ assert.equal(document.body.style.paddingBottom,'24px');
 
 
 @pytest.mark.parametrize('scenario', [
-    'dismiss', 'demo', 'demo-unavailable', 'essential', 'optional', 'saved', 'analytics', 'legacy', 'withdraw',
+    'dismiss', 'demo', 'demo-unavailable', 'essential', 'saved', 'analytics', 'legacy', 'withdraw',
 ])
 def test_home_cookie_preferences_preserve_consent_and_security(scenario):
     result = subprocess.run([NODE, '-e', SCRIPT, scenario], cwd=ROOT, text=True,

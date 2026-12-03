@@ -54,6 +54,12 @@ permission scopes or promises of additional implemented tools. Existing role and
 tenant permissions remain authoritative. No reviews or ratings are fabricated. Search engines
 may display only part of this information or choose not to show a rich result.
 
+## Public website language
+
+The public website is served in English and no longer loads translation assets or
+reads or writes the saved-language cookie. Workspace and customer chat language
+behavior is separate.
+
 ## Optional public analytics
 
 `GA4_MEASUREMENT_ID` configures the public GA4 web-stream identifier. It must
