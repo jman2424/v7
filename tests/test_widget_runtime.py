@@ -156,6 +156,8 @@ const context=vm.createContext({window,document,console,Blob,FormData,URL,AbortC
     if(scenario==='cross-tab-concurrent') return new Promise(resolve=>pending.push(resolve));
     if(scenario==='chat-paused') return {ok:false,status:429,json:async()=>({error:'website_allowance_paused'})};
     if(scenario==='chat-rate-limit') return {ok:false,status:429,json:async()=>({error:'rate_limited'})};
+    if(scenario==='chat-rate-limit-edge') return {ok:false,status:429,headers:{get:()=> 'text/html'},
+      json:async()=>{throw Error('PRIVATE_RATE_LIMIT_BODY');}};
     if(scenario==='chat-expired') return {ok:false,status:403,json:async()=>({error:'conversation_expired'})};
     if(scenario==='chat-cold-start') return {ok:false,status:503,headers:{get:name=>name==='Content-Type'?'text/html':null},json:async()=>{throw Error('Render loading page');}};
     if(scenario==='chat-provider-reference') return {ok:false,status:503,headers:{get:name=>name==='X-Request-ID'?'a'.repeat(24):'application/json'},json:async()=>({error:'agent_failure'})};
@@ -250,12 +252,14 @@ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05
     get('chat-input').value='A question';await get('chat-form').fire('submit');
     assert.equal(requests.filter(row=>row.url==='/chat_api').length,1,'Streaming failures never resend a paid question');
     const rows=get('chat-log').children;
-    assert.equal(rows.length,2,'Provisional content must be removed on completion or error');
-    const final=rows[1].children[0].children[0].textContent;
     if(scenario==='stream-success') {
+      assert.equal(rows.length,2,'A complete reply replaces its provisional content');
+      const final=rows[1].children[0].children[0].textContent;
       assert.equal(final,'Verified £25 estimate. <script>not HTML</script>');assert.equal(storedToken,'stream-token');
     } else {
-      assert.match(final,/could not be completed/);assert.equal(get('chat-input').value,'A question');
+      assert.equal(rows.length,1,'An interrupted stream leaves just the visitor message');
+      assert.match(get('chat-status').textContent,/reply was interrupted/);
+      assert.equal(get('chat-input').value,'A question');
       assert.ok(!JSON.stringify(browserState.get('transcript:EXAMPLE')).includes('Verified'));
     }
   } else if(scenario.startsWith('cross-tab')) {
@@ -372,8 +376,10 @@ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05
     get('chat-input').value='A new draft typed while waiting';
     pending[0]({ok:false,status:503,json:async()=>({error:'Internal diagnostic must not reach the customer'})});await response;
     assert.equal(get('chat-input').value,'A new draft typed while waiting','A failed reply must preserve the next draft');
-    assert.equal(get('chat-status').textContent,'');assert.equal(get('chat-send').disabled,false);
-    assert.equal(get('chat-log').children.at(-1).children[0].children[0].textContent,'The message could not be completed. Please try again.');
+    assert.match(get('chat-status').textContent,/temporarily unavailable/);
+    assert.doesNotMatch(get('chat-status').textContent,/Internal diagnostic/);
+    assert.equal(get('chat-send').disabled,false);
+    assert.equal(get('chat-log').children.length,1,'An error is a status, not an assistant reply');
   } else if(scenario==='pending-chat-focus') {
     get('chat-input').value='Original question';
     const response=get('chat-form').fire('submit');await flush();get('chat-action-name').focus();
@@ -386,20 +392,23 @@ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05
     assert.equal(get('chat-send').disabled,false);
   } else if(scenario.startsWith('chat-')) {
     get('chat-input').value='Original question';await get('chat-form').fire('submit');
-    const message=get('chat-log').children.at(-1).children[0].children[0].textContent;
+    const message=get('chat-status').textContent;
+    assert.doesNotMatch(message,/PRIVATE_|Render loading page/);
+    assert.equal(get('chat-log').children.length,1,'The error must not be saved as an assistant reply');
+    assert.equal(get('chat-log').children[0].children[0].children[0].textContent,'Original question');
     if(scenario==='chat-paused') assert.match(message,/contact the business directly/);
-    else if(scenario==='chat-rate-limit') assert.match(message,/wait a moment/);
+    else if(scenario.startsWith('chat-rate-limit')) assert.match(message,/wait a moment/);
     else if(scenario==='chat-expired') {assert.match(message,/session expired/);assert.equal(storedToken,'');}
-    else if(scenario==='chat-cold-start') assert.match(message,/temporarily unavailable or starting up/);
+    else if(scenario==='chat-cold-start') assert.match(message,/temporarily unavailable.*send your message again/);
     else if(scenario==='chat-provider-reference') assert.match(message,/Reference: a{24}/);
     else if(scenario==='chat-first-timeout') {
       assert.match(message,/took too long/);assert.equal(storedToken,'synthetic-only');
       const chat=requests.filter(item=>item.url==='/chat_api');assert.equal(chat.length,1);
       assert.equal(JSON.parse(chat[0].options.body).conversation_token,'synthetic-only');
     }
-    else assert.equal(message,'The message could not be completed. Please try again.');
+    else assert.match(message,/couldn't show a reply/);
     assert.equal(get('chat-input').value,'Original question');assert.equal(get('chat-send').disabled,false);
-    assert.equal(get('chat-status').textContent,'');assert.equal(utterances.length,0);
+    assert.equal(utterances.length,0);
   } else if(scenario==='escape-close') {
     await get('dictate').fire('click');assert.equal(get('dictate').getAttribute('aria-pressed'),'true');
     let prevented=false;
@@ -510,7 +519,7 @@ const contrast=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05
     "late-playback-hidden", "late-playback-closed", "late-playback-pagehide",
     "server-permission-race", "server-stop-race",
     "launcher-close-native", "server-launcher-close", "late-playback-launcher",
-    "pending-chat-draft", "pending-chat-focus", "chat-paused", "chat-rate-limit", "cross-tab", "cross-tab-concurrent", "cross-tab-blocked",
+    "pending-chat-draft", "pending-chat-focus", "chat-paused", "chat-rate-limit", "chat-rate-limit-edge", "cross-tab", "cross-tab-concurrent", "cross-tab-blocked",
     "chat-expired", "chat-malformed", "chat-cold-start", "chat-provider-reference", "chat-first-timeout", "actions-unavailable-chat", "escape-close",
     "server-audio-wav", "server-audio-too-long", "server-audio-invalid",
     "server-audio-decode-timeout", "server-audio-decode-cancel",
