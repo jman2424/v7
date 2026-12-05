@@ -541,7 +541,9 @@
     message_limit_reached: "You've reached today's message limit for this chat. Please try again tomorrow.",
     business_unavailable: "This assistant is currently unavailable. Please contact the business directly.",
     rate_limited: "Too many messages. Please wait a moment before trying again.",
-    service_unavailable: "The chat service is temporarily unavailable or starting up. Please wait a moment and try again."
+    service_unavailable: "Chat is temporarily unavailable. Wait a moment, then send your message again.",
+    interrupted_reply: "The reply was interrupted. Send your message again to try again.",
+    request_failed: "Chat couldn't show a reply. Send your message again to retry."
   };
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -638,7 +640,9 @@
       }
       catch (error) {
         if (error?.name === "AbortError") throw error;
-        throw new Error(response.status >= 500 ? 'service_unavailable' : 'request_failed');
+        if (response.status === 429) throw new Error("rate_limited");
+        if (response.status >= 500) throw new Error("service_unavailable");
+        throw new Error(contentType.includes("text/event-stream") ? "interrupted_reply" : "request_failed");
       }
       if (generation !== conversationGeneration) return;
       if (!response.ok) {
@@ -682,11 +686,11 @@
       if (generation !== conversationGeneration) return;
       if (progressRow) progressRow.remove();
       const message = error && error.name === "AbortError"
-        ? "The reply took too long. Please try again."
+        ? "The reply took too long. Send your message again to retry."
         : error instanceof Error && typeof error.reply === "string" ? error.reply
         : error instanceof Error && Object.prototype.hasOwnProperty.call(chatErrors, error.message)
-          ? chatErrors[error.message] : "The message could not be completed. Please try again.";
-      retryText = error?.message === "conversation_expired" ? '' : text;
+          ? chatErrors[error.message] : chatErrors.request_failed;
+      retryText = text;
       chatStatus.textContent = message + (reference ? ' Reference: ' + reference : '');
       // Keep a new draft typed while this reply was pending.
       if (!input.value) input.value = text;
