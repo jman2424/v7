@@ -43,7 +43,8 @@ def _start_time(value: str) -> datetime:
 
 def validate_actions_config(data: Any) -> dict[str, Any]:
     """Validate owner settings, including unique IDs and timezone-aware slots."""
-    if not isinstance(data, dict) or set(data) != _ACTIONS:
+    if (not isinstance(data, dict) or not _ACTIONS <= set(data)
+            or set(data) - _ACTIONS - {'team_support_url'}):
         raise ValueError("Expected consultation, quote and callback settings")
     consultation = data["consultation"]
     if (not isinstance(consultation, dict) or not {'enabled', 'slots'} <= set(consultation)
@@ -72,6 +73,19 @@ def validate_actions_config(data: Any) -> dict[str, Any]:
         settings = data[action]
         if not isinstance(settings, dict) or set(settings) != {"enabled"} or type(settings["enabled"]) is not bool:
             raise ValueError(f"Invalid {action} settings")
+    if 'team_support_url' in data:
+        url = data['team_support_url']
+        if not isinstance(url, str) or len(url) > 1024:
+            raise ValueError('Enter a public HTTPS team support link without query parameters.')
+        if url.strip():
+            from service.website_destinations import validate
+            try:
+                if any(character in url for character in ("?", "#", chr(92))):
+                    raise ValueError("Not a standalone public URL")
+                url = validate([{'id': 'team', 'label': 'Contact the team', 'url': url}])[0]['url']
+            except ValueError:
+                raise ValueError('Enter a public HTTPS team support link without query parameters.') from None
+        data = {**data, 'team_support_url': url.strip()}
     return data
 
 
@@ -86,6 +100,14 @@ def load_actions(storage: Any, tenant: str) -> dict[str, Any]:
         return validate_actions_config(data)
     except ValueError:
         raise ActionError("actions_unavailable", 503) from None
+
+
+def team_support_url(storage: Any, tenant: str) -> str:
+    """Return the tenant owner's public contact target, if configured."""
+    try:
+        return load_actions(storage, tenant).get('team_support_url', '')
+    except ActionError:
+        return ''
 
 
 def _database() -> sqlite3.Connection:
