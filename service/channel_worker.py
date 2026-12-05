@@ -15,7 +15,7 @@ import time
 from connectors import business_email
 from service import business_channels as channels, business_operations as operations
 from service.ai_disclosure import phone_copy
-from service.channel_intelligence import navigation_targets, render_queued_reply
+from service.channel_intelligence import navigation_targets, needs_team, render_queued_reply
 
 _lock, _stop = Lock(), Event()
 _wake_events = {lane: Event() for lane in ('phone', 'background')}
@@ -52,7 +52,7 @@ def _answer(container, job, text, *, phone_preview=False):
     prompt = phone_copy(language, 'website_pages') if channel == 'phone' else None
     answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt)
     if channel == 'phone':
-        return answer, routine and not result.get('_phone_needs_human') and len(answer) <= 1400 and result.get('intent') not in {'unknown', 'out_of_scope', 'human_handoff'}
+        return answer, routine and not result.get('_phone_needs_human') and len(answer) <= 1400 and not needs_team(result)
     if job.get('payload', {}).get('inbox_id'):
         from service.faq_integrity import question_key
         greeting = question_key(job['payload'].get('text') or '').rstrip('!.')
@@ -60,7 +60,7 @@ def _answer(container, job, text, *, phone_preview=False):
         greetings = {'hi', 'hello', 'hey', 'good morning', 'good afternoon'}
         if greeting in greetings and subject in greetings | {'', 'no subject', '(no subject)'}:
             return 'Hello! How can we help you?', True
-    if result.get('_email_needs_human') or result.get('intent') in {'unknown', 'out_of_scope', 'human_handoff', 'handoff', 'complaint', 'cancel', 'checkout', 'quote', 'book'}:
+    if result.get('_email_needs_human') or needs_team(result) or result.get('intent') in {'quote', 'book'}:
         return answer, False
     if job.get('payload', {}).get('inbox_id'):
         # Inbox does not attest to sender identity. Only send verbatim public

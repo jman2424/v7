@@ -8,7 +8,7 @@
   export let canEdit = false;
 
   type Slot = { id: string; label: string; start_at: string };
-  type Settings = { consultation: { enabled: boolean; slots: Slot[]; manage_bookings?: boolean }; quote: { enabled: boolean }; callback: { enabled: boolean } };
+  type Settings = { consultation: { enabled: boolean; slots: Slot[]; manage_bookings?: boolean }; quote: { enabled: boolean }; callback: { enabled: boolean }; team_support_url?: string };
   type Request = { reference: string; action: string; status: string; slot_label?: string; name: string; contact: string; details: string; created_at: string };
   let settings: Settings = { consultation: { enabled: false, slots: [] }, quote: { enabled: false }, callback: { enabled: false } };
   let requests: Request[] = [];
@@ -26,7 +26,8 @@
         fetch(`${apiPrefix}/admin/api/action-requests${query()}`, { credentials: 'same-origin' })
       ]);
       if (!setup.ok || !history.ok) throw new Error('Could not load customer action settings.');
-      settings = await setup.json() as Settings;
+      const saved = await setup.json() as Settings;
+      settings = { ...saved, team_support_url: saved.team_support_url || '' };
       requests = (await history.json() as { requests: Request[] }).requests || [];
     } catch (error) {
       failed = true;
@@ -75,7 +76,7 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not save customer actions.');
-      settings = data.settings as Settings;
+      settings = { ...data.settings, team_support_url: data.settings.team_support_url || '' };
       status = 'Saved. Enabled actions are available in the customer widget.';
     } catch (error) {
       failed = true;
@@ -109,6 +110,9 @@
       {/if}
       <label class="toggle"><input type="checkbox" bind:checked={settings.quote.enabled} />Request quotes</label>
       <label class="toggle"><input type="checkbox" bind:checked={settings.callback.enabled} />Request callbacks</label>
+      <div class="slots"><label>Team support link
+        <input type="url" bind:value={settings.team_support_url} placeholder="https://your-business.example/support" maxlength="1024" />
+      </label><p>Use your public support page or live chat link. Visitors can open it to reach your team when the assistant cannot help. V7 does not send the conversation to that website. Leave it blank to hide the link. Enable callbacks if your team can review and return them.</p></div>
       <div class="footer"><button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save next steps'}</button><span class:error={failed} role="status">{status}</span></div>
       </fieldset>
       {#if !canEdit}<p>You have viewing access. Ask your owner to update customer next steps.</p>{/if}

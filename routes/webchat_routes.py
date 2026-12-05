@@ -435,6 +435,27 @@ def _public_action_payload(result: Dict[str, Any], *, tenant: str = "", session_
 
 
 
+def _web_team_actions(storage, tenant, result, actions):
+    """Add the configured team route without submitting anything for the visitor."""
+    from service.channel_intelligence import needs_team
+    from service.conversion_actions import ActionError, team_support_url
+
+    if not needs_team(result):
+        return actions
+    url = team_support_url(storage, tenant)
+    if url:
+        return ([{'type': 'navigate', 'label': 'Contact the team', 'url': url}]
+                + [item for item in actions if item.get('url') != url])[:3]
+    if any(item['type'] == 'callback' for item in actions):
+        return actions
+    from service.agent_modules import effective_actions
+    try:
+        enabled = effective_actions(storage, tenant)['callback']['enabled']
+    except ActionError:
+        enabled = False
+    return ([{'type': 'callback', 'label': 'Request callback'}] + actions)[:3] if enabled else actions
+
+
 def _unavailable_notice(tenant, container=None):
     """The contact wording for an existing business whose assistant is off, else None."""
     from service.tenant_access import activation, unavailable_notice
@@ -749,14 +770,17 @@ def chat_ui():
         # the platform's always-available explanation of its own processing.
         from service.chat_diagnostics import emit
         emit("chat_optional_failure", phase="privacy_notice", error_type=type(exc).__name__)
+    from service.conversion_actions import team_support_url
+    preview = request.args.get("preview") == "1" and request.args.get("embed") == "panel"
     return render_template(
         "chatbot.html", tenant=tenant, branding=_public_widget_branding(branding),
         business_privacy_url=business_privacy_url,
+        team_support_url="" if preview else team_support_url(c.storage, tenant),
         embedded=request.args.get("embed") in {"1", "panel"},
         closable=request.args.get("embed") == "1",
         defer_actions=request.args.get("preload") == "1" and request.args.get("embed") == "1",
         # Appearance preview for the owner console: an inert widget that sends nothing.
-        preview=request.args.get("preview") == "1" and request.args.get("embed") == "panel",
+        preview=preview,
         transcription_enabled=bool(os.getenv("OPENAI_API_KEY", "").strip()),
         transcription_token=_transcription_signer().dumps({"tenant": tenant}),
     )
@@ -1003,11 +1027,13 @@ def chat_api():
             )
 
     from service.ai_disclosure import AI_LABEL, WEB_NOTICE
+    actions = _public_action_payload(result, tenant=tenant, session_id=session_id, message_id=out_message_id)
+    if not is_error:
+        actions = _web_team_actions(c.storage, tenant, result, actions)
     payload = dict(reply=reply, conversation_token=token, session_id=session_id,
                    ai_disclosure={'label': AI_LABEL, 'notice': WEB_NOTICE},
                    error=error_code or None, agent=_public_agent_payload(result),
-                   actions=_public_action_payload(result, tenant=tenant, session_id=session_id,
-                                                  message_id=out_message_id))
+                   actions=actions)
     if not is_error and request.accept_mimetypes.best == 'text/event-stream':
         from service.validated_stream import events
         response = Response(events(payload), mimetype='text/event-stream',

@@ -44,6 +44,15 @@ _LINK = re.compile(r'https?://|mailto:|tel:', re.I)
 _MATERIAL_NUMBER = re.compile(r'[£$€%]|\b\d+(?:[.,]\d+)?\s*(?:GBP|USD|EUR|pounds?|dollars?|euros?)\b', re.I)
 _INVALID_SPEECH = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 _REVIEW_INTENTS = {'book', 'quote', 'checkout', 'handoff', 'cancel', 'complaint'}
+_TEAM_INTENTS = {'human_handoff', 'handoff', 'complaint', 'cancel', 'checkout', 'unknown', 'out_of_scope'}
+
+
+def needs_team(result: dict[str, Any]) -> bool:
+    """Use the validated turn outcome, never a URL extracted from reply text."""
+    agent = result.get('agent')
+    intent = result.get('intent')
+    return (isinstance(intent, str) and intent in _TEAM_INTENTS
+            or (isinstance(agent, dict) and agent.get('next_action') == 'request_handoff'))
 
 
 def navigation_targets(runtime, tenant):

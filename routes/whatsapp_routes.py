@@ -148,6 +148,15 @@ def _reply(c, event, source):
         abort(503, description="agent_unavailable")
     from service.product_metrics import matched_products
     from service.offer_metrics import shown_offers
+    from service.channel_intelligence import append_message_links, needs_team
+    from service.conversion_actions import team_support_url
+    if needs_team(result):
+        url = team_support_url(c.storage, tenant)
+        if url:
+            targets = [{'id': 'team', 'label': 'Contact the team', 'url': url}]
+            reply = append_message_links(reply, targets, ['team'])
+            if url not in reply:
+                reply = append_message_links('This request needs the business team.', targets, ['team'])
     reply = message_reply(reply)
     log_message(tenant=tenant, channel="whatsapp", direction="outbound", session_id=sid,
                 text=reply, intent=str(result.get("intent", "unknown")), lead_id=sid,

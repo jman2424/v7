@@ -86,3 +86,24 @@ Main files: `Console.svelte`, `WidgetDesigner.svelte`, `widgetAppearance.ts`,
 `AgentTest.svelte`, public widget JS/CSS/template, widget admin/public routes,
 branding validation and application response headers. No new dependencies or
 provider credentials are required for these interface changes.
+
+## Team handoff
+
+In the widget workspace, open **Team handoff, booking and quotes** and paste a
+public HTTPS support page or live chat link that your team already monitors.
+The link must not contain query parameters or fragments. Leave it blank to
+disable it. The widget always shows the configured contact option and suggests
+it when the assistant cannot take a requested action. If no link is set and
+callbacks are enabled, the widget can suggest a callback request for the owner
+to review. Opening a link does not transfer the V7 transcript or connect a
+person inside the V7 chat.
+
+For a business with WhatsApp already enabled, a handoff reply can include the
+same public support link. Email and phone use the existing Activity review
+queue. Phone can ring the configured number only under the existing transfer
+settings; otherwise the team gets a written enquiry to review. Saving a support
+link does not enable phone, email or WhatsApp, and does not page an employee.
+
+Test with a request the assistant cannot perform, such as cancelling an existing
+order. Check that visitors can get to the right team and that no cancellation
+or refund is reported as completed.

@@ -192,3 +192,18 @@ def test_cloud_reply_uses_the_inbound_business_phone_id(monkeypatch):
 
     assert sent["url"] == "https://api.example.test/alternate-phone-id/messages"
     assert sent["payload"]["to"] == "447700900123"
+
+@pytest.mark.parametrize('intent,expected', [('human_handoff', True), ('faq', False)])
+def test_whatsapp_offers_only_configured_team_link_on_handoff(client, app, monkeypatch, intent, expected):
+    from service.conversion_actions import DEFAULT_ACTIONS
+    url = 'https://support.example.test/team'
+    app.container.storage.write_json('EXAMPLE', 'sales_actions.json', {**DEFAULT_ACTIONS, 'team_support_url': url})
+    monkeypatch.setattr(app.container.for_tenant('EXAMPLE').handler, 'handle', lambda *_args, **_kwargs: {
+        'reply': 'Here is the next step.', 'intent': intent,
+    })
+    sent = []
+    monkeypatch.setattr('routes.whatsapp_routes.send_reply', lambda _event, reply, **_: sent.append(reply))
+    assert cloud_post(client, _cloud_payload()).status_code == 200
+    assert cloud_post(client, _cloud_payload()).status_code == 200
+    assert len(sent) == 1
+    assert ('Contact the team: ' + url in sent[0]) is expected
