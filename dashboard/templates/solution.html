@@ -23,7 +23,7 @@
   <meta name="twitter:image" content="{{ site_origin }}{{ url_for('static', filename='img/vertex-seven-banner.png') }}">
   <meta name="twitter:image:alt" content="Vertex Seven, AI agents for business operations">
   {% include 'platform_favicons.html' %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261111') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261203surface') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/home.css', v='20261111') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261111') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261207mobilesignin') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/home.css', v='20261111') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/solutions.css', v='20261111') }}">
   <script defer src="{{ url_for('static', filename='js/public-cookie-preferences.js') }}"></script>
   <script id="v7-public-analytics-config" type="application/json" nonce="{{ g.csp_nonce }}">{{ {'measurement_id': ga4_measurement_id, 'csrf': session.get('_csrf', '')} | tojson }}</script>
