@@ -117,8 +117,12 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
 def _speech_text(text):
     lines = []
     for line in text.splitlines():
+        line = re.sub(r'^\s*#{1,6}\s+', '', line)
         line = re.sub(r'^\s*(?:[-*•]|\d{1,2}[.)])\s+', '', line)
-        line = re.sub(r'\*\*([^*\n]+)\*\*|\x60([^\x60\n]+)\x60', r'\1\2', line).strip()
+        line = re.sub(r'\*\*([^*\n]+)\*\*|\x60([^\x60\n]+)\x60', r'\1\2', line)
+        line = re.sub(r'\b/(?:mo|month)\b', ' per month', line, flags=re.I)
+        line = re.sub(r'\s*[—–]\s*', ', ', line)
+        line = re.sub(r'\s+', ' ', line).strip()
         if line:
             lines.append(line if line[-1] in '.!?;:؟' else line + '.')
     return ' '.join(lines)

@@ -352,4 +352,6 @@ def connection_settings(identity):
                 connected_clients=connected, mcp_url=base+'/mcp' if base else '',
                 api_url=base+'/api/v1' if base else '',
                 authorization_url=base+'/oauth/authorize' if base else '',
-                token_url=base+'/oauth/token' if base else '')
+                token_url=base+'/oauth/token' if base else '',
+                discovery_url=base+'/.well-known/oauth-authorization-server' if base else '',
+                protected_resource_url=base+'/.well-known/oauth-protected-resource/mcp' if base else '')

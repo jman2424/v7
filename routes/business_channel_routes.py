@@ -25,6 +25,44 @@ _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
 _MAX_CALL_TURNS = 12
 _MAX_CALL_POLLS = 20
 
+# Twilio Amazon Polly Neural voices for natural telephony speech per language.
+_NEURAL_VOICES = {
+    'en-gb': 'Polly.Amy-Neural',
+    'en-us': 'Polly.Joanna-Neural',
+    'en-au': 'Polly.Olivia-Neural',
+    'en': 'Polly.Amy-Neural',
+    'fr': 'Polly.Lea-Neural',
+    'es': 'Polly.Lucia-Neural',
+    'de': 'Polly.Vicki-Neural',
+    'ar': 'Polly.Hala-Neural',
+}
+
+# Instant spoken shortcuts (avoid LLM round-trips for clear farewells or transfer requests).
+_SPOKEN_GOODBYE = re.compile(
+    r'^\s*(?:(?:ok(?:ay)?|no|nope|nah|all\s+good|thanks?(?:\s+you)?|thank\s+you)[\s,!.]+)*'
+    r'(?:good\s?bye|bye(?:\s+bye)?|that\'?s\s+(?:all|everything)|nothing\s+else|'
+    r'no\s+more\s+questions|end\s+(?:the\s+)?call|hang\s+up|au\s+revoir|adi[oó]s|auf\s+wiederh[oö]ren)'
+    r'[\s,!.]*(?:thanks?(?:\s+you)?|thank\s+you|bye)?[\s,!.]*$',
+    re.I,
+)
+_SPOKEN_HANDOVER = re.compile(
+    r'\b(?:(?:speak|talk|connect|put\s+me\s+through|transfer(?:\s+me)?)\s+(?:to\s+)?'
+    r'(?:a\s+|an\s+|the\s+)?(?:human|real\s+person|person|someone|somebody|team|staff|agent|representative|operator|manager)|'
+    r'human\s+agent|real\s+person\s+please|speak\s+to\s+someone)\b',
+    re.I,
+)
+
+
+def _voice_for(language):
+    if not isinstance(language, str) or not language:
+        return 'Polly.Amy-Neural'
+    low = language.strip().lower()
+    return _NEURAL_VOICES.get(low) or _NEURAL_VOICES.get(low.split('-', 1)[0], 'Polly.Amy-Neural')
+
+
+def _say(target, text, language):
+    target.say(text, language=language, voice=_voice_for(language))
+
 
 @dataclass(frozen=True)
 class _PhoneCall:
@@ -160,7 +198,7 @@ def _phone_context():
     if not activation(tenant)['active'] or blocked(tenant, 'phone'):
         # A verified call to an unpaid or paused business hears how to reach it; no AI runs.
         response = VoiceResponse()
-        response.say(unavailable_notice(container.for_tenant(tenant).business_profile), language='en-GB')
+        _say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
         response.hangup()
         abort(_xml(response))
     if not channels.active(container.storage, tenant, 'phone'):
@@ -175,10 +213,11 @@ def _xml(response):
 def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0):
     proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear)
     gather = response.gather(input='speech dtmf', action='/channels/phone/turn?token='+proof,
-                             method='POST', language=language, speech_timeout='auto', timeout=5,
+                             method='POST', language=language, speech_model='phone_call',
+                             enhanced=True, barge_in=True, speech_timeout='auto', timeout=6,
                              num_digits=1, action_on_empty_result=True)
-    gather.say(prompt, language=language)
-    response.say(phone_copy(language, 'silent' if turn == 1 else 'end'), language=language)
+    _say(gather, prompt, language)
+    _say(response, phone_copy(language, 'silent' if turn == 1 else 'end'), language)
     response.hangup()
 
 
@@ -189,7 +228,7 @@ def phone_incoming():
     response = VoiceResponse()
     language = config['language']
     # Identification plays before Gather so barge-in cannot skip the notice.
-    response.say(phone_copy(language, config['mode']), language=language)
+    _say(response, phone_copy(language, config['mode']), language)
     prompt = phone_copy(language, 'message' if config['mode'] == 'review' else 'question',
                         handover=bool(config['handover_number']))
     _gather(response, call, 1, language, prompt, call_mode=config['mode'])
@@ -212,7 +251,7 @@ def _proof(call):
 
 
 def _end_call(response, language, key):
-    response.say(phone_copy(language, key), language=language)
+    _say(response, phone_copy(language, key), language)
     response.hangup()
     return _xml(response)
 
@@ -246,7 +285,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
         if turn < _MAX_CALL_TURNS and job['reply'].rstrip().endswith(('?', '؟', '？')):
             _gather(response, call, turn+1, language, job['reply'], call_mode='automatic')
             return _xml(response)
-        response.say(job['reply'], language=language)
+        _say(response, job['reply'], language)
         if turn < _MAX_CALL_TURNS:
             _gather(response, call, turn+1, language,
                     phone_copy(language, 'anything_else', handover=bool(config['handover_number'])),
@@ -256,7 +295,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
         if polls == 2:
-            response.say(phone_copy(language, 'waiting'), language=language)
+            _say(response, phone_copy(language, 'waiting'), language)
         delay = min(1 if polls < 3 else 2, max(1, math.ceil(remaining)))
         response.pause(length=delay)
         token = call.proof(job=job['id'], turn=turn, poll=polls+1)
@@ -326,6 +365,11 @@ def phone_turn():
         _gather(response, call, turn, language, phone_copy(language, 'unclear', handover=offer),
                 call_mode=call_mode, handoff=handoff, unclear=1)
         return _xml(response)
+    if not handoff and call_mode == 'automatic' and not low_confidence:
+        if _SPOKEN_GOODBYE.fullmatch(text):
+            return _end_call(response, language, 'goodbye')
+        if offer and _SPOKEN_HANDOVER.search(text):
+            return _hand_over(response, call, turn, config, call_mode)
     review = 'review' in (call_mode, config['mode']) or handoff or low_confidence
     try:
         job, _ = operations.enqueue(call.tenant, 'phone', call.sid+':'+str(turn), 'phone:'+call.sid, call.source,
@@ -373,7 +417,7 @@ def _hand_over(response, call, turn, config, call_mode):
             abort(403)
         raise
     channel_worker.wake()
-    response.say(phone_copy(language, 'connecting', handover=True), language=language)
+    _say(response, phone_copy(language, 'connecting', handover=True), language)
     return _dial_team(response, call, turn, call_mode, config['handover_number'])
 
 
@@ -408,7 +452,7 @@ def phone_handover():
             and backup not in (call.source, call.recipient, config['handover_number'])
             and backup not in channels.bindings('phone')):
         return _dial_team(response, call, turn, call_mode, backup, backup=True)
-    response.say(phone_copy(language, 'no_answer', handover=True), language=language)
+    _say(response, phone_copy(language, 'no_answer', handover=True), language)
     _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
     return _xml(response)
 

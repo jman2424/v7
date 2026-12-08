@@ -220,3 +220,37 @@ def test_fast_phone_turn_skips_waiting_announcement_and_slow_turn_announces_once
         spoken = [node.text for node in ElementTree.fromstring(response.data).findall('Say')]
         assert spoken == ([phone_copy('en-GB', 'waiting')] if poll == 2 else [])
         response = phone(client, app, _next_path(response, 'Redirect'))
+
+
+def test_phone_gather_uses_neural_voice_and_telephony_speech_model(client, app, configured):
+    incoming = phone(client, app)
+    root = ElementTree.fromstring(incoming.data)
+    first_say = root.find('Say')
+    gather = root.find('Gather')
+    assert first_say is not None and first_say.attrib.get('voice') == 'Polly.Amy-Neural'
+    assert gather is not None
+    assert gather.attrib.get('speechModel') == 'phone_call'
+    assert gather.attrib.get('enhanced') == 'true'
+    assert gather.attrib.get('bargeIn') == 'true'
+
+
+def test_spoken_goodbye_ends_call_immediately_without_queueing(client, app, configured):
+    gather = _next_path(phone(client, app), 'Gather')
+    end = phone(client, app, gather, SpeechResult='No thanks, goodbye!')
+    assert end.status_code == 200
+    assert phone_copy('en-GB', 'goodbye') in end.text
+    assert ElementTree.fromstring(end.data).find('Hangup') is not None
+    assert not operations.listing('EXAMPLE')
+
+
+def test_spoken_transfer_request_dials_team_immediately(client, app, configured):
+    settings = channels.settings(configured.storage, 'EXAMPLE')
+    settings['phone']['handover_number'] = '+447700900555'
+    configured.storage.write_json('EXAMPLE', channels.FILENAME, settings)
+
+    gather = _next_path(phone(client, app), 'Gather')
+    transfer = phone(client, app, gather, SpeechResult='Can I speak to a real person please?')
+    assert transfer.status_code == 200
+    root = ElementTree.fromstring(transfer.data)
+    number = root.find('Dial/Number')
+    assert number is not None and number.text == '+447700900555'
