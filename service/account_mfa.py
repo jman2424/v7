@@ -39,6 +39,29 @@ def account_key(user):
     return json.dumps([user['id'], user['email'], '' if platform else user.get('tenant')], separators=(',', ':'))
 
 
+def _protect_secret(account, secret):
+    from service.crypto_agility import active_keyring, is_encrypted_envelope
+    if not secret or is_encrypted_envelope(secret):
+        return secret
+    keyring = active_keyring()
+    if keyring is None:
+        return secret
+    return keyring.encrypt_text(secret, tenant=account, purpose='mfa_totp_secret')
+
+
+def _unprotect_secret(account, stored):
+    from service.crypto_agility import CryptoError, active_keyring, is_encrypted_envelope
+    if not stored or not is_encrypted_envelope(stored):
+        return stored
+    keyring = active_keyring()
+    if keyring is None:
+        raise ValueError('account_unavailable')
+    try:
+        return keyring.decrypt_text(stored, tenant=account, purpose='mfa_totp_secret')
+    except CryptoError as exc:
+        raise ValueError('account_unavailable') from exc
+
+
 def enrolled_secret(user):
     with _database() as db:
         _tables(db)
@@ -49,7 +72,7 @@ def _enrolled_secret(db, user):
     account = account_key(user)
     if session_store._using_postgres():
         row = _execute(db, 'SELECT secret FROM account_authenticators WHERE account=?', (account,)).fetchone()
-        return row[0] if row else ''
+        return _unprotect_secret(account, row[0]) if row else ''
     # SQLite tenants used to accept directory aliases on Windows. Reuse their
     # protected enrollment without changing stored keys or permitting a reset.
     identity = json.loads(account)
@@ -62,7 +85,7 @@ def _enrolled_secret(db, user):
         if (isinstance(parsed, list) and len(parsed) == 3 and parsed[:2] == identity[:2]
                 and isinstance(parsed[2], str) and isinstance(identity[2], str)
                 and parsed[2].casefold() == identity[2].casefold()):
-            matches.append(secret)
+            matches.append(_unprotect_secret(saved, secret))
     if len({secret.strip().upper().rstrip('=') for secret in matches}) > 1:
         raise ValueError('account_unavailable')
     return matches[0] if matches else ''
@@ -89,9 +112,10 @@ def begin(user, tenant):
     session['mfa_challenge'] = token
     with _database() as db:
         _tables(db)
+        account = account_key(identity)
         _execute(db, 'DELETE FROM mfa_challenges WHERE expires<? OR token=?', (time.time(), _digest(old)))
         _execute(db, 'INSERT INTO mfa_challenges (token,account,identity,revision,secret,enrollment,expires) VALUES (?,?,?,?,?,?,?)',
-                   (_digest(token), account_key(identity), json.dumps(identity), revision, secret, int(not existing), time.time()+300))
+                   (_digest(token), account, json.dumps(identity), revision, _protect_secret(account, secret), int(not existing), time.time()+300))
     return pending()
 
 
@@ -159,14 +183,16 @@ def pending():
     if not row:
         cancel_pending()
         return None
-    identity, secret, enrollment, revision = row
-    current = _revision(json.loads(identity))
+    identity, stored_secret, enrollment, revision = row
+    parsed_identity = json.loads(identity)
+    current = _revision(parsed_identity)
     if not current or not hmac.compare_digest(current, revision):
         cancel_pending()
         return None
-    result = {'enrollment': bool(enrollment), 'email': json.loads(identity)['email']}
+    secret = _unprotect_secret(account_key(parsed_identity), stored_secret)
+    result = {'enrollment': bool(enrollment), 'email': parsed_identity['email']}
     if enrollment:
-        uri = pyotp.TOTP(secret).provisioning_uri(name=json.loads(identity)['email'], issuer_name='V7 Sales Agent')
+        uri = pyotp.TOTP(secret).provisioning_uri(name=parsed_identity['email'], issuer_name='V7 Sales Agent')
         svg = qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathImage).to_string()
         result.update(setup_key=secret, qr_image='data:image/svg+xml;base64,'+base64.b64encode(svg).decode())
     return result
@@ -242,8 +268,9 @@ def confirm(code):
                                    (token, time.time())).fetchone()
             if not challenge:
                 raise ValueError('sign_in_again')
-            secret, enrollment = challenge
+            stored_secret, enrollment = challenge
             account = account_key(user)
+            secret = _unprotect_secret(account, stored_secret)
             try:
                 _consume_code(db, account, secret, code)
             except ValueError as exc:
@@ -255,7 +282,8 @@ def confirm(code):
                     # Another browser may have enrolled first. Never replace its authenticator.
                     if _enrolled_secret(db, user):
                         raise ValueError('sign_in_again')
-                    inserted = _execute(db, 'INSERT INTO account_authenticators (account,secret) VALUES (?,?) ON CONFLICT(account) DO NOTHING', (account, secret))
+                    inserted = _execute(db, 'INSERT INTO account_authenticators (account,secret) VALUES (?,?) ON CONFLICT(account) DO NOTHING',
+                                        (account, _protect_secret(account, secret)))
                     if inserted.rowcount != 1:
                         raise ValueError('sign_in_again')
                 _execute(db, 'DELETE FROM mfa_challenges WHERE token=?', (token,))

@@ -20,6 +20,7 @@ certifi==2026.10.19
 python-dotenv==1.2.2
 
 # --- Security / Auth ---
+cryptography==50.0.2
 pyjwt[crypto]==2.15.0
 pyotp==2.9.0
 itsdangerous==2.2.0

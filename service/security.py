@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, Mapping, Optional
 
 from flask import abort, current_app, g, session
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
 from service import session_store
 
@@ -40,8 +40,15 @@ def _app_secret() -> bytes:
 
 
 def hash_password(password: str) -> str:
-    """Hash new passwords without bcrypt's 72-byte truncation."""
-    return generate_password_hash(password or "", method="scrypt")
+    """Hash new passwords with Argon2id (RFC 9106) without bcrypt's 72-byte truncation."""
+    from service.crypto_agility import hash_password_argon2id
+    return hash_password_argon2id(password or "")
+
+
+def password_needs_rehash(password_hash: str) -> bool:
+    """Return True if a stored password hash should be upgraded to Argon2id on login."""
+    from service.crypto_agility import password_hash_needs_upgrade
+    return password_hash_needs_upgrade(password_hash)
 
 
 # Set whenever a real stored hash is checked, so sign-in can tell whether it
@@ -58,14 +65,16 @@ def _check_decoy(password: str) -> None:
 
 
 def verify_password(password: str, password_hash: str) -> bool:
-    """Verify a plaintext password against a bcrypt or scrypt hash."""
+    """Verify a plaintext password against an Argon2id, scrypt, or legacy bcrypt hash."""
     if not isinstance(password, str) or not password or len(password) > 1024 or not isinstance(password_hash, str):
         return False
     _password_checked.set(True)
     try:
-        if password_hash.startswith("scrypt:"):
+        if password_hash.startswith(("$argon2id$", "scrypt:")):
             return _verify_password(password, password_hash)
-        return bcrypt.checkpw((password or "").encode("utf-8"), password_hash.encode("utf-8"))
+        if password_hash.startswith(("$2a$", "$2b$", "$2y$")):
+            return bcrypt.checkpw((password or "").encode("utf-8"), password_hash.encode("utf-8"))
+        return False
     except (ValueError, TypeError):
         return False
 
@@ -353,9 +362,14 @@ def _revision(identity):
         return None
 
 def _verify_password(password: str, password_hash: str) -> bool:
-    # Use Werkzeug's maintained password hashing implementation, already required
-    # by Flask. Reject plaintext and unbounded client password input.
-    if not password or len(password) > 1024 or not password_hash.startswith("scrypt:"):
+    # Verify Argon2id (primary) and legacy Werkzeug scrypt hashes.
+    # Reject plaintext and unbounded client password input.
+    if not password or len(password) > 1024 or not isinstance(password_hash, str):
+        return False
+    if password_hash.startswith("$argon2id$"):
+        from service.crypto_agility import verify_password_argon2id
+        return verify_password_argon2id(password, password_hash)
+    if not password_hash.startswith("scrypt:"):
         return False
     try:
         return check_password_hash(password_hash, password)

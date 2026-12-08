@@ -121,6 +121,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/conversation_views.py` | Public, tenant-scoped references for the authorised conversation reader. |
 | `service/conversion_actions.py` | Tenant-scoped, owner-configured sales requests and appointment slots. |
 | `service/crm_service.py` | CRM service: leads + conversations. |
+| `service/crypto_agility.py` | Centralised cryptographic agility, PQC hybrid KEM, ML-DSA signatures and Argon2id hashing. |
 | `service/customer_intent.py` | Conservative form intent shared by local routing and model-selected actions. |
 | `service/customer_message_limits.py` | Each business's daily cap on messages one customer can send by website chat or WhatsApp. |
 | `service/data_sources.py` | A business's authorised data sources: connect, import, synchronise and disconnect. |

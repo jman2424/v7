@@ -86,7 +86,7 @@ def _valid_client(config):
         return False
     secret_hash = config.get("secret_hash")
     return secret_hash is None or (isinstance(secret_hash, str)
-                                   and (not secret_hash or secret_hash.startswith("scrypt:")))
+                                   and (not secret_hash or secret_hash.startswith(("$argon2id$", "scrypt:"))))
 
 
 def client_config(client_id):

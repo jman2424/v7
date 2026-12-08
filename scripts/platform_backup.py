@@ -64,7 +64,29 @@ def sqlite_copy(source: Path, destination: Path) -> None:
     os.chmod(destination, 0o600)
 
 
-def create_backup(root: Path, output: Path) -> Path:
+def _load_json_env(name: str) -> dict | None:
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return None
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Invalid JSON object in {name}")
+    return parsed
+
+
+def _canonical_manifest_bytes(manifest: dict) -> bytes:
+    unsigned = {key: value for key, value in manifest.items() if key != "signature"}
+    return json.dumps(unsigned, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def create_backup(
+    root: Path,
+    output: Path,
+    *,
+    encrypt: bool = False,
+    hybrid_public_key: dict | None = None,
+    signing_key: dict | None = None,
+) -> Path:
     require_sqlite_files()
     root, output = checked_path(root), checked_path(output)
     business = checked_path(business_path(root))
@@ -76,30 +98,73 @@ def create_backup(root: Path, output: Path) -> Path:
     databases = database_paths(root)
     if any(not path.is_file() for path in databases.values()):
         raise ValueError("Both analytics and security databases are required")
+
+    pub_key = hybrid_public_key if hybrid_public_key is not None else _load_json_env("V7_BACKUP_PQC_PUBLIC_KEY")
+    sign_key = signing_key if signing_key is not None else _load_json_env("V7_BACKUP_SIGNING_KEY")
+    use_encryption = bool(encrypt or pub_key is not None)
+    keyring = None
+    if use_encryption:
+        from service.crypto_agility import KeyRing, active_keyring
+        keyring = active_keyring()
+        if keyring is None and pub_key is not None:
+            # Hybrid KEM wrap uses the recipient public key; provide an ephemeral symmetric ring placeholder.
+            keyring = KeyRing({"backup": os.urandom(32)}, active_kid="backup")
+        if keyring is None:
+            raise ValueError("Configure V7_BACKUP_PQC_PUBLIC_KEY or V7_CRYPTO_MASTER_KEY for encrypted backups")
+
+    def _write_resource(rel_name: str, payload: bytes) -> None:
+        destination = contained_path(output, rel_name)
+        if use_encryption and keyring is not None:
+            token = keyring.encrypt_bytes(
+                payload,
+                tenant="platform_backup",
+                purpose=f"backup:{rel_name}",
+                hybrid_public_bundle=pub_key,
+            )
+            atomic_write(destination, token.encode("utf-8"))
+        else:
+            atomic_write(destination, payload)
+
     output.mkdir(parents=True, exist_ok=False, mode=0o700)
     for file in files:
         # The lock database is operational coordination, never restored.
         if file.name.startswith(".write-lock.sqlite3"):
             continue
-        destination = contained_path(output, "business/" + file.relative_to(business).as_posix())
-        atomic_write(destination, file.read_bytes())
+        rel = "business/" + file.relative_to(business).as_posix()
+        _write_resource(rel, file.read_bytes())
     for name, source in databases.items():
-        sqlite_copy(source, output / "databases" / name)
+        if use_encryption:
+            with tempfile.TemporaryDirectory(prefix="v7-bkp-db-") as tmpdir:
+                tmp_db = Path(tmpdir) / name
+                sqlite_copy(source, tmp_db)
+                _write_resource(f"databases/{name}", tmp_db.read_bytes())
+        else:
+            sqlite_copy(source, output / "databases" / name)
     for name, source in private_paths(root).items():
         source = checked_path(source)
         if source.exists():
             if not source.is_file():
                 raise ValueError("Private state backup source must be a regular file")
-            atomic_write(output / name, source.read_bytes())
+            _write_resource(name, source.read_bytes())
     registry = os.getenv("ADMIN_USERS_FILE", "").strip()
     if registry:
         account_file = checked_path(_configured_path(root, registry))
         if not account_file.is_file():
             raise ValueError("Account registry must be a regular file")
-        atomic_write(output / "accounts.json", account_file.read_bytes())
+        _write_resource("accounts.json", account_file.read_bytes())
     checksums = {file.relative_to(output).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest()
                  for file in files_under(output)}
-    manifest = {"format": 1, "created": datetime.now(timezone.utc).isoformat(), "files": checksums}
+    manifest: dict = {
+        "format": 2 if use_encryption else 1,
+        "created": datetime.now(timezone.utc).isoformat(),
+        "files": checksums,
+    }
+    if use_encryption:
+        from service.crypto_agility import ALG_AES_256_GCM, ALG_HYBRID_X25519_MLKEM768
+        manifest["encryption"] = ALG_HYBRID_X25519_MLKEM768 if pub_key is not None else ALG_AES_256_GCM
+    if sign_key is not None:
+        from service.crypto_agility import sign_mldsa65
+        manifest["signature"] = sign_mldsa65(sign_key, _canonical_manifest_bytes(manifest))
     # Write manifest last; its absence marks an incomplete backup.
     atomic_write(output / "manifest.json", json.dumps(manifest, indent=2).encode())
     return output
@@ -114,22 +179,54 @@ def _unique_fields(pairs):
     return result
 
 
-def verify_backup(snapshot: Path) -> dict[str, bytes]:
+def verify_backup(
+    snapshot: Path,
+    *,
+    hybrid_private_key: dict | None = None,
+    verifying_key: dict | None = None,
+) -> dict[str, bytes]:
     snapshot = checked_path(snapshot)
     files = files_under(snapshot)
     manifest = json.loads((snapshot / "manifest.json").read_text("utf-8"), object_pairs_hook=_unique_fields)
-    if not isinstance(manifest, dict) or set(manifest) != {"format", "created", "files"}:
+    if not isinstance(manifest, dict):
+        raise ValueError("Unsupported backup manifest")
+    fmt = manifest.get("format")
+    allowed_fields = {"format", "created", "files", "signature"} if fmt == 1 else {"format", "created", "files", "encryption", "signature"}
+    if type(fmt) is not int or fmt not in {1, 2} or not set(manifest).issubset(allowed_fields):
+        raise ValueError("Unsupported backup manifest")
+    if not {"format", "created", "files"}.issubset(set(manifest)):
         raise ValueError("Unsupported backup manifest")
     expected = manifest.get("files")
-    if (type(manifest.get("format")) is not int or manifest["format"] != 1
-            or not isinstance(manifest["created"], str) or not 1 <= len(manifest["created"]) <= 64
+    if (not isinstance(manifest["created"], str) or not 1 <= len(manifest["created"]) <= 64
             or not isinstance(expected, dict)):
         raise ValueError("Unsupported backup manifest")
+
+    verify_key = verifying_key if verifying_key is not None else _load_json_env("V7_BACKUP_VERIFYING_KEY")
+    if "signature" in manifest or verify_key is not None:
+        if "signature" not in manifest or verify_key is None:
+            raise ValueError("Backup signature verification key or signature missing")
+        from service.crypto_agility import verify_mldsa65
+        if not isinstance(manifest["signature"], dict) or not verify_mldsa65(
+            verify_key, _canonical_manifest_bytes(manifest), manifest["signature"]
+        ):
+            raise ValueError("Backup ML-DSA signature verification failed")
+
     if len({name.casefold() for name in expected}) != len(expected):
         raise ValueError("Ambiguous backup path")
     actual = {p.relative_to(snapshot).as_posix() for p in files} - {"manifest.json"}
     if actual != set(expected) or not {"databases/analytics.db", "databases/security.db"}.issubset(actual):
         raise ValueError("Incomplete backup")
+
+    priv_key = hybrid_private_key if hybrid_private_key is not None else _load_json_env("V7_BACKUP_PQC_PRIVATE_KEY")
+    keyring = None
+    if fmt == 2:
+        from service.crypto_agility import KeyRing, active_keyring
+        keyring = active_keyring()
+        if keyring is None and priv_key is not None:
+            keyring = KeyRing({"backup": os.urandom(32)}, active_kid="backup")
+        if keyring is None:
+            raise ValueError("Encrypted backup requires V7_BACKUP_PQC_PRIVATE_KEY or V7_CRYPTO_MASTER_KEY")
+
     result = {}
     for name, checksum in expected.items():
         if not isinstance(checksum, str) or not re.fullmatch(r"[a-f0-9]{64}", checksum):
@@ -142,6 +239,17 @@ def verify_backup(snapshot: Path) -> dict[str, bytes]:
         data = contained_path(snapshot, name).read_bytes()
         if hashlib.sha256(data).hexdigest() != checksum:
             raise ValueError("Backup checksum mismatch")
+        if fmt == 2 and keyring is not None:
+            from service.crypto_agility import CryptoError
+            try:
+                data = keyring.decrypt_bytes(
+                    data.decode("utf-8"),
+                    tenant="platform_backup",
+                    purpose=f"backup:{name}",
+                    hybrid_private_bundle=priv_key,
+                )
+            except (CryptoError, UnicodeDecodeError) as exc:
+                raise ValueError("Encrypted backup decryption failed") from exc
         result[name] = data
     if not any(name.startswith("business/") for name in result):
         raise ValueError("Backup has no business data")
@@ -202,12 +310,19 @@ def _restore_database(data: bytes, current_security: Path | None = None) -> byte
         temporary.cleanup()
 
 
-def restore_backup(root: Path, snapshot: Path, *, service_stopped: bool = False) -> None:
+def restore_backup(
+    root: Path,
+    snapshot: Path,
+    *,
+    service_stopped: bool = False,
+    hybrid_private_key: dict | None = None,
+    verifying_key: dict | None = None,
+) -> None:
     require_sqlite_files()
     if not service_stopped:
         raise ValueError("Stop the application and pass --service-stopped before restoring")
     root = checked_path(root)
-    data = verify_backup(snapshot)
+    data = verify_backup(snapshot, hybrid_private_key=hybrid_private_key, verifying_key=verifying_key)
     databases = database_paths(root)
     targets = {}
     for name in data:
