@@ -7,8 +7,8 @@
           <p class="plan-setup">£{{ '%.0f' | format(plan.setup_pence / 100) }} optional one-time assistance{% if subscription_vat_percent %} before VAT{% endif %}</p>
           {% if subscription_vat_percent %}<p class="plan-tax"><strong>£{{ '%.2f' | format(plan.setup_pence * (100 + subscription_vat_percent) / 10000) }} assistance</strong> including {{ subscription_vat_percent }}% VAT, where applicable</p>{% endif %}
           <ul class="plan-highlights"><li>{{ plan.channel_summary }}</li><li>Messages are limited by your prepaid AI credit</li><li>AI processing credit purchased separately · usage depends on model and tokens</li><li>{{ plan.locations }} location{% if plan.locations != 1 %}s{% endif %} / service area{% if plan.locations != 1 %}s{% endif %} · {{ plan.staff }} staff accounts</li></ul>
-          <p class="plan-exclusion">{% if "whatsapp" in plan.channels %}WhatsApp phone numbers are not included. Provider and number rental charges are separate.{% else %}WhatsApp and calls are part of the Scale plan.{% endif %}</p>
-          <a class="button button-dark" href="/console/?apply=1&amp;next=application&amp;plan={{ plan.id }}">Apply for {{ plan.name }} <span aria-hidden="true">→</span></a>
+          <p class="plan-exclusion">{% if "phone" in plan.channels %}<strong>Business number required:</strong> Bring your own business number for WhatsApp and experimental phone calling (number rental and Meta/Twilio fees are separate).{% elif "whatsapp" in plan.channels %}<strong>Business number required for WhatsApp:</strong> Bring your own business number (number rental and Meta/Twilio fees are separate). Website chat and email need no number.{% else %}<strong>No business number required:</strong> Works on your website right away. WhatsApp starts on Business; experimental phone calling is on Scale.{% endif %}</p>
+          <a class="button button-dark" href="/console/?apply=1&amp;next=application&amp;plan={{ plan.id }}">Get started with {{ plan.name }} <span aria-hidden="true">→</span></a>
         </article>
         {% endfor %}
       </div>
@@ -27,8 +27,8 @@
       {% endif %}
       <div class="plan-comparison" role="region" aria-label="Compare subscription plans" tabindex="0">
         <table><caption>Exactly what your business gets</caption><thead><tr><th scope="col">Feature</th>{% for plan in subscription_plans %}<th scope="col">{{ plan.name }}</th>{% endfor %}</tr></thead><tbody>
-          {% for label, channel in [('Website AI agent', 'web'), ('Email AI assistant', 'email'), ('WhatsApp AI agent', 'whatsapp'), ('AI phone receptionist', 'phone')] %}<tr><th scope="row">{{ label }}</th>{% for plan in subscription_plans %}<td>{{ 'Included' if channel in plan.channels else 'Not included' }}</td>{% endfor %}</tr>{% endfor %}
-          <tr><th scope="row">WhatsApp phone number</th>{% for plan in subscription_plans %}<td>Not included</td>{% endfor %}</tr>
+          {% for label, channel in [('Website AI agent', 'web'), ('Email AI assistant', 'email'), ('WhatsApp AI agent', 'whatsapp'), ('AI phone receptionist (Experimental)', 'phone')] %}<tr><th scope="row">{{ label }}</th>{% for plan in subscription_plans %}<td>{{ 'Included' if channel in plan.channels else 'Not included' }}</td>{% endfor %}</tr>{% endfor %}
+          <tr><th scope="row">Business phone number</th>{% for plan in subscription_plans %}<td>{% if 'phone' in plan.channels %}Required for WhatsApp &amp; Phone (not included){% elif 'whatsapp' in plan.channels %}Required for WhatsApp (not included){% else %}Not required{% endif %}</td>{% endfor %}</tr>
           <tr><th scope="row">Website and WhatsApp message capacity*</th>{% for plan in subscription_plans %}<td>Based on model, tokens and prepaid credit</td>{% endfor %}</tr>
           <tr><th scope="row">Prepaid AI processing credit**<br><small>Shared across website and WhatsApp</small></th>{% for plan in subscription_plans %}<td>Purchased separately</td>{% endfor %}</tr>
           {% for label in ['Catalogue / services', 'Offers and promotions'] %}<tr><th scope="row">{{ label }}</th>{% for plan in subscription_plans %}<td>Yes</td>{% endfor %}</tr>{% endfor %}

@@ -132,7 +132,7 @@ def public_plan_context(tenant):
                    **{key: plan[key] for key in ('locations', 'staff_accounts', 'analytics', 'api_access', 'onboarding')}}
                   for plan in public_plans()],
         'usage': 'AI processing credit is separately prepaid; none is included. There is no fixed message allowance. Usage depends on the selected model and tokens.',
-        'whatsapp': 'WhatsApp and calls are included only in Scale; email starts at Business. WhatsApp requires provider setup. Business phone numbers and Meta/provider messaging fees are separate costs.',
+        'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
         'implementation_support': setup_support(),
         'vat_percent': vat_percent(),
     }

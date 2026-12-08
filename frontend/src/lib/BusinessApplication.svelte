@@ -7,9 +7,9 @@
   export let canEdit=true;
   type Application={status:string;revision:number;business_name:string;website:string;description:string;plan_id:string;public_message:string;existing_service_preserved:boolean;accepted_policy_text?:string};
   let application:Application|null=null;
-  let policy:{intake_enabled:boolean;guidance:string;policy_version:string;plans:{id:string;name:string;monthly_pence:number;setup_pence:number}[]}={intake_enabled:false,guidance:'',policy_version:'',plans:[]};
+  let policy:{intake_enabled:boolean;guidance:string;policy_version:string;plans:{id:string;name:string;monthly_pence:number;setup_pence:number;channels?:string[];channel_summary?:string;business_number_note?:string}[]}={intake_enabled:false,guidance:'',policy_version:'',plans:[]};
   const pounds=(pence:number)=>'£'+(pence/100).toLocaleString('en-GB',{maximumFractionDigits:2});
-  let chosenPlan:{setup_pence:number}|undefined;
+  let chosenPlan:{id:string;name:string;setup_pence:number;channels?:string[];channel_summary?:string;business_number_note?:string}|undefined;
   $: chosenPlan=policy.plans.find(plan=>plan.id===planId);
   let businessName='', website='', description='', planId='starter', acceptedTerms=false;
   let busy=false, loaded=false, editing=false, error='', notice='';
@@ -34,7 +34,7 @@
     if(busy)return;busy=true;error='';notice='';
     try{
       const result=await api('current',application?'PUT':'POST',{business_name:businessName,website,description,plan_id:planId,accepted_terms:acceptedTerms,policy_version:policy.policy_version,revision:application?.revision});
-      if(!alive)return;application=result.application;editing=false;acceptedTerms=false;notice='Application submitted for manual review. No payment has been taken.';
+      if(!alive)return;application=result.application;editing=false;acceptedTerms=false;notice=result.application?.status==='APPROVED'?'Approved immediately — continue to checkout below. No payment has been taken yet.':'Application submitted for manual review. No payment has been taken.';
     }catch(failure){if(alive)error=failure instanceof Error?failure.message:'Application could not be saved.';}finally{if(alive)busy=false;}
   }
   async function closePayments(){
@@ -75,7 +75,10 @@
           <label>Business website (optional)<input type="url" placeholder="https://example.com" bind:value={website} maxlength="2048"/></label>
           <label>Business description {website?'(optional)':''}<textarea bind:value={description} maxlength="2000" rows="3" required={!website}></textarea></label>
           <label>Selected plan<select bind:value={planId}>{#each policy.plans as plan}<option value={plan.id}>{plan.name} · {pounds(plan.monthly_pence)}/month</option>{/each}</select>
-            {#if chosenPlan}<small>Billed monthly. Optional one-time setup help ({pounds(chosenPlan.setup_pence)}) is offered when you pay, after approval; you can skip it.</small>{/if}</label>
+            {#if chosenPlan}
+              <small>Includes: {chosenPlan.channel_summary || 'Website chat'}. Billed monthly. Optional one-time setup help ({pounds(chosenPlan.setup_pence)}) is offered at checkout; you can skip it.</small>
+              {#if chosenPlan.business_number_note}<small class="number-callout">{chosenPlan.business_number_note}</small>{/if}
+            {/if}</label>
           <label class="check"><input type="checkbox" bind:checked={acceptedTerms} required/><span>I agree to the <a href="/acceptable-use" target="_blank" rel="noopener noreferrer">Acceptable Use Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a>.</span></label>
           <button type="submit" class="primary">{busy?'Saving…':application?'Submit for another review':'Submit application'}</button>
         </fieldset>
@@ -86,5 +89,5 @@
 </section>
 
 <style>
-  .application{padding:clamp(18px,3vw,30px);max-width:850px}h2{margin-top:0}p{line-height:1.6;color:var(--v7-muted)}.message{white-space:pre-line}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}form,fieldset,label{display:grid;gap:10px}form{margin-top:25px}fieldset{border:0;padding:0;gap:18px}input,textarea,select,button,.primary{font:inherit;box-sizing:border-box;max-width:100%;border:1px solid var(--v7-control-line,var(--v7-control-line));border-radius:var(--v7-radius-control);padding:12px;min-height:44px}button{cursor:pointer;background:var(--v7-surface);color:var(--v7-accent-hover)}.primary{display:inline-block;background:var(--v7-accent-hover);color:white;text-decoration:none;width:fit-content}.check{display:flex;align-items:flex-start}.check input{min-height:20px}details{margin-top:25px}summary{cursor:pointer}.error{color:var(--v7-danger)}button:disabled,fieldset:disabled{opacity:.6}:focus-visible{outline:3px solid #79b398;outline-offset:2px}
+  .application{padding:clamp(18px,3vw,30px);max-width:850px}h2{margin-top:0}p{line-height:1.6;color:var(--v7-muted)}.message{white-space:pre-line}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}form,fieldset,label{display:grid;gap:10px}form{margin-top:25px}fieldset{border:0;padding:0;gap:18px}input,textarea,select,button,.primary{font:inherit;box-sizing:border-box;max-width:100%;border:1px solid var(--v7-control-line,var(--v7-control-line));border-radius:var(--v7-radius-control);padding:12px;min-height:44px}button{cursor:pointer;background:var(--v7-surface);color:var(--v7-accent-hover)}.primary{display:inline-block;background:var(--v7-accent-hover);color:white;text-decoration:none;width:fit-content}.check{display:flex;align-items:flex-start}.check input{min-height:20px}details{margin-top:25px}summary{cursor:pointer}.number-callout{display:block;padding:10px 12px;border-radius:var(--v7-radius-control);border:1px solid var(--v7-mint-line,var(--v7-line));background:var(--v7-tint,var(--v7-soft));color:var(--v7-ink);line-height:1.5}.error{color:var(--v7-danger)}button:disabled,fieldset:disabled{opacity:.6}:focus-visible{outline:3px solid #79b398;outline-offset:2px}
 </style>

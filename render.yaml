@@ -16,6 +16,8 @@ services:
         value: production
       - key: WEB_CONCURRENCY
         value: "1"
+      - key: V7_AUTO_SCREEN_APPLICATIONS
+        value: "true"
       - key: V7_DATA_DIR
         value: /var/data
       - key: ANALYTICS_DB_PATH

@@ -33,6 +33,10 @@
   let workerEnabled = false;
   let moduleInitialized = false;
   let phoneWebhook = '';
+  let metaPhoneWebhook = '';
+  let phoneProvider: 'twilio' | 'meta' = 'twilio';
+  let phoneGuideStep = 1;
+  let phoneStepsDone: Record<number, boolean> = {1:false, 2:false, 3:false, 4:false};
   let operations:Operation[] = [];
   let drafts:Record<string,string> = {};
   let actionFor = '';
@@ -67,8 +71,8 @@
     subject=subject||'Your enquiry';
     return subject.toLowerCase().startsWith('re:')?subject:'Re: '+subject;
   }
-  async function copyWebhook() {
-    try {await navigator.clipboard.writeText(phoneWebhook);status='Incoming call webhook copied.';error=false;}
+  async function copyWebhook(targetUrl = phoneWebhook, label = 'Incoming call webhook') {
+    try {await navigator.clipboard.writeText(targetUrl);status=`${label} copied.`;error=false;}
     catch {status='Copy is unavailable. Select and copy the webhook URL above.';error=true;}
   }
   async function call(path:string,options:RequestInit={}) {
@@ -153,13 +157,18 @@
     } catch(err) {if(!disposed){error=true;status=err instanceof Error?err.message:'Could not record the action. Refresh activity before retrying.';}}
     finally {if(!disposed)busyId='';}
   }
-  onMount(()=>{phoneWebhook = new URL(`${apiPrefix}/channels/phone/incoming`,window.location.origin).href;load();});
+  onMount(()=>{
+    phoneWebhook = new URL(`${apiPrefix}/channels/phone/incoming`,window.location.origin).href;
+    metaPhoneWebhook = new URL(`${apiPrefix}/whatsapp/webhook`,window.location.origin).href;
+    load();
+  });
   onDestroy(()=>{disposed = true;generation++;for(const controller of controllers) controller.abort();});
 </script>
 
 <DraftGuard {dirty}/><ConfirmDialog bind:this={confirmation}/>
 <section class="hub" aria-labelledby="business-hub-title">
-  <div class="heading"><div><p class="eyebrow">Business operations</p><h2 id="business-hub-title">{presentation==='activity'?'Review and follow up':channel==='email'?'Your email assistant':channel==='phone'?'Your phone assistant':'Email, calls and follow-ups'}</h2><p>Use the same saved business knowledge across your website, email and phone. Review important requests and confirmed outcomes here.</p></div><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh activity and drafts</button></div>
+  <div class="heading"><div><div class="title-row"><h2 id="business-hub-title">{presentation==='activity'?'Review and follow up':channel==='email'?'Your email assistant':channel==='phone'?'Your phone assistant':'Email, calls and follow-ups'}</h2>{#if channel==='phone'}<span class="experimental-badge">Experimental</span>{/if}</div><p>{channel==='phone'?'AI phone calling is experimental and included in the Scale plan. Connect via Meta WhatsApp Calling or Twilio Voice, test in review mode first, and keep full control over hand-overs.':'Use the same saved business knowledge across your website, email and phone. Review important requests and confirmed outcomes here.'}</p></div><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh activity and drafts</button></div>
+  {#if channel==='phone'}<div class="experimental-callout" role="note"><strong>Experimental channel</strong><p>Phone calling is in active experimental release. Callers always hear an AI and synthetic-voice notice and can press 0 to reach your team. Start in <strong>Review first</strong> mode to take messages before enabling automatic answers.</p></div>{/if}
   {#if status}<p role="status" class:error>{status}</p>{/if}
   {#if loading}<p role="status">Loading your business hub…</p>{/if}
   {#if settings && presentation!=='activity'}
@@ -177,13 +186,79 @@
         {/await}
       {/if}
     {/if}
-    {#if !channel||channel==='phone'}<section class="notice" aria-labelledby="phone-setup-title"><h3 id="phone-setup-title">Connect your business phone</h3>
-      <p>Bring a voice-capable Twilio number you control. Your platform operator securely connects the provider account and assigns the exact number to your company. Start in review mode to take messages; automatic mode answers permitted business questions.</p>
-      <label>Incoming call webhook<input readonly value={phoneWebhook}/></label>
-      <button type="button" on:click={copyWebhook}>Copy call webhook</button>
-      <p>Set the number’s incoming-call webhook to this URL using HTTP POST after the operator confirms the connection. Then choose your call language and enable the channel below. Test a real call before publishing the number.</p>
-      <p>Callers hear an AI and synthetic-voice notice before input collection. They can press 0 to reach the team. If you set a hand-over number below, the call is passed to it; otherwise, or if nobody answers within 20 seconds, the caller leaves a message. Number rental, calls and provider speech charges are separate. No number is purchased here.</p>
-      <a href="https://www.twilio.com/docs/voice/quickstart" target="_blank" rel="noopener noreferrer">Twilio inbound voice setup ↗</a>
+    {#if !channel||channel==='phone'}<section class="interactive-guide" aria-labelledby="phone-setup-title">
+      <div class="guide-header">
+        <div>
+          <div class="title-row"><h3 id="phone-setup-title">Interactive phone setup guide</h3><span class="experimental-badge">Experimental</span></div>
+          <p class="hint">Follow the 4 steps below to connect your business phone number via Meta or Twilio. Tick each step as you go.</p>
+        </div>
+        <div class="provider-tabs" role="tablist" aria-label="Phone connection provider">
+          <button type="button" role="tab" aria-selected={phoneProvider==='meta'} class:active-tab={phoneProvider==='meta'} on:click={()=>{phoneProvider='meta';}}>Meta (WhatsApp Calling)</button>
+          <button type="button" role="tab" aria-selected={phoneProvider==='twilio'} class:active-tab={phoneProvider==='twilio'} on:click={()=>{phoneProvider='twilio';}}>Twilio Voice</button>
+        </div>
+      </div>
+      <div class="guide-stepper" role="tablist" aria-label="Phone setup steps">
+        {#each [[1,'Prepare number'],[2,'Connect webhook'],[3,'Set rules & language'],[4,'Test a live call']] as [num, label]}
+          <button type="button" class="step-pill" class:current-step={phoneGuideStep===num} class:done-step={phoneStepsDone[Number(num)]} on:click={()=>{phoneGuideStep=Number(num);}}>
+            <span class="step-num">{phoneStepsDone[Number(num)]?'✓':num}</span>
+            <span>{label}</span>
+          </button>
+        {/each}
+      </div>
+      <div class="guide-body">
+        {#if phoneGuideStep===1}
+          <h4>Step 1: Prepare your business phone number</h4>
+          {#if phoneProvider==='meta'}
+            <p>Use a verified WhatsApp Business number in your <strong>Meta Business Portfolio</strong> with WhatsApp Business Calling enabled. V7 does not sell phone numbers; any Meta calling/messaging charges are billed separately by Meta.</p>
+            <ol class="guide-list">
+              <li>Open <a href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Meta Business Suite ↗</a> and select your WhatsApp Business Account.</li>
+              <li>Verify your dedicated business phone number and enable <strong>Calling</strong> under Phone Number Settings in Meta.</li>
+              <li>Copy your <strong>Phone Number ID</strong> from <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">Meta App Dashboard → WhatsApp → API Setup ↗</a> and share it with your platform operator.</li>
+            </ol>
+          {:else}
+            <p>Bring a voice-capable <strong>Twilio</strong> phone number you control. Number rental, call minutes, and provider speech charges are billed separately by Twilio.</p>
+            <ol class="guide-list">
+              <li>Sign in to <a href="https://console.twilio.com/" target="_blank" rel="noopener noreferrer">Twilio Console ↗</a> and open <strong>Phone Numbers → Manage → Active numbers</strong>.</li>
+              <li>Confirm the number supports <strong>Voice</strong> in your country and note its full international format (e.g. <code>+447700900123</code>).</li>
+              <li>Share the exact number with your platform operator so they can assign it to your workspace.</li>
+            </ol>
+          {/if}
+        {:else if phoneGuideStep===2}
+          <h4>Step 2: Paste your webhook URL into {phoneProvider==='meta'?'Meta':'Twilio'}</h4>
+          {#if phoneProvider==='meta'}
+            <p>In your Meta App Dashboard, go to <strong>WhatsApp → Configuration → Webhook</strong>, click <strong>Edit</strong>, and paste the webhook URL below with your operator’s verification token. Subscribe to both <code>messages</code> and <code>calls</code> events.</p>
+            <label>Meta webhook URL<input readonly dir="ltr" value={metaPhoneWebhook}/></label>
+            <div class="guide-actions"><button type="button" on:click={()=>copyWebhook(metaPhoneWebhook,'Meta webhook URL')}>Copy Meta webhook URL</button><a href="https://developers.facebook.com/docs/whatsapp/cloud-api/calling" target="_blank" rel="noopener noreferrer">Meta WhatsApp Calling docs ↗</a></div>
+          {:else}
+            <p>In Twilio Console, open your active number → <strong>Voice Configuration</strong> → set <strong>A call comes in</strong> to <strong>Webhook</strong> using <strong>HTTP POST</strong> and paste the URL below.</p>
+            <label>Twilio incoming call webhook<input readonly dir="ltr" value={phoneWebhook}/></label>
+            <div class="guide-actions"><button type="button" on:click={()=>copyWebhook(phoneWebhook,'Incoming call webhook')}>Copy call webhook</button><a href="https://www.twilio.com/docs/voice/quickstart" target="_blank" rel="noopener noreferrer">Twilio inbound voice setup ↗</a></div>
+          {/if}
+        {:else if phoneGuideStep===3}
+          <h4>Step 3: Choose language, handover number &amp; safety mode</h4>
+          <p>Scroll down to <strong>Phone assistant</strong> settings below to configure how calls are handled:</p>
+          <ol class="guide-list">
+            <li>Start in <strong>Review first</strong> mode so your assistant takes structured messages for your team until you verify its answers.</li>
+            <li>Set an optional <strong>Hand-over number</strong> (e.g. <code>+447700900123</code>) so callers who press <code>0</code> are transferred to a person for 20 seconds before leaving a message.</li>
+            <li>Select your <strong>Call language</strong>, confirm your privacy notice, and click <strong>Save channel settings</strong>.</li>
+          </ol>
+        {:else}
+          <h4>Step 4: Place a live test call before publishing</h4>
+          <p>Call your connected business number from a separate phone and verify:</p>
+          <ol class="guide-list">
+            <li>You hear the AI and synthetic-voice notice in the right language.</li>
+            <li>Pressing <code>0</code> rings your hand-over number (or takes a message if left blank).</li>
+            <li>The call appears cleanly under <strong>Activity and approvals</strong> below with no errors.</li>
+          </ol>
+        {/if}
+        <div class="guide-footer">
+          <label class="check"><input type="checkbox" bind:checked={phoneStepsDone[phoneGuideStep]}/>Mark step {phoneGuideStep} complete</label>
+          <div class="guide-nav">
+            <button type="button" disabled={phoneGuideStep<=1} on:click={()=>{phoneGuideStep-=1;}}>← Previous</button>
+            <button type="button" disabled={phoneGuideStep>=4} on:click={()=>{phoneGuideStep+=1;}}>Next step →</button>
+          </div>
+        </div>
+      </div>
     </section>{/if}
     <div class="notice"><strong>Provider connections and costs</strong><p>Email needs a verified sender, incoming mail routing and a signed webhook. Phone needs a connected business number and signed call routing. AI replies use this business’s prepaid AI credit. Email delivery, number rental, calls and provider speech services have separate provider charges. No number or subscription is purchased here.</p><p>{workerEnabled?'The channel worker is enabled.':'The platform operator must enable the channel worker before live handling can start.'}</p></div>
     {#if isPlatform&&!moduleInitialized}<fieldset><legend>Platform permissions for {$businessLabel || tenant}</legend><p>These permissions make a channel available to this business. The business must still configure and enable it.</p>{#each ['email','phone'] as key}<label class="check"><input type="checkbox" bind:checked={grants[key as Channel]} disabled={saving}/>{channelNames[key as Channel]} allowed</label>{/each}<button type="button" on:click={saveGrants} disabled={saving}>Save platform permissions</button></fieldset>{/if}
@@ -248,7 +323,9 @@
 
 <style>
   .activity-filters{display:flex;gap:1rem;flex-wrap:wrap}.activity-filters label{flex:1;min-width:min(100%,220px)}.readiness-checks{padding-left:1.2rem;font-size:.85rem;line-height:1.8}.email-preview{margin:.8rem 0;padding:1rem;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control)}.email-preview summary{cursor:pointer;font-weight:600;min-height:28px}.email-preview pre{margin-bottom:0}
-  .hub{display:grid;gap:1.25rem}.heading,.row{display:flex;justify-content:space-between;gap:1rem;align-items:start}.heading p{max-width:65ch}.eyebrow{font-size:.75rem;text-transform:uppercase;font-weight:700;color:#476358}h2,h3,h4,p{margin:.35rem 0 .75rem}.channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}fieldset,article,.notice{padding:1.2rem;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}legend{font-weight:700;padding:0 .4rem}label{display:grid;gap:.35rem;margin:.8rem 0}.check{display:flex;gap:.6rem;align-items:flex-start}.check input{width:auto;margin-top:.2rem}input,select,textarea,button{font:inherit}input,select,textarea{max-width:100%;padding:.65rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface)}textarea{width:100%;box-sizing:border-box}button{padding:.65rem .9rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);color:var(--v7-accent-hover);background:var(--v7-canvas);cursor:pointer;min-height:44px}button:disabled{opacity:.55;cursor:not-allowed}.hint,.connection,time{font-size:.85rem;color:var(--v7-muted)}article{margin:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5}code{overflow-wrap:anywhere}.buttons{display:flex;flex-wrap:wrap;gap:.5rem}.error{color:var(--v7-danger)}.notice{background:#f0f7f3}@media(max-width:640px){.heading,.row{display:block}.heading button{width:100%}}
+  .hub{display:grid;gap:1.25rem}.heading,.row{display:flex;justify-content:space-between;gap:1rem;align-items:start}.heading p{max-width:65ch}h2,h3,h4,p{margin:.35rem 0 .75rem}.channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}fieldset,article,.notice{padding:1.2rem;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}legend{font-weight:700;padding:0 .4rem}label{display:grid;gap:.35rem;margin:.8rem 0}.check{display:flex;gap:.6rem;align-items:flex-start}.check input{width:auto;margin-top:.2rem}input,select,textarea,button{font:inherit}input,select,textarea{max-width:100%;padding:.65rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface)}textarea{width:100%;box-sizing:border-box}button{padding:.65rem .9rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);color:var(--v7-accent-hover);background:var(--v7-canvas);cursor:pointer;min-height:44px}button:disabled{opacity:.55;cursor:not-allowed}.hint,.connection,time{font-size:.85rem;color:var(--v7-muted)}article{margin:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5}code{overflow-wrap:anywhere}.buttons{display:flex;flex-wrap:wrap;gap:.5rem}.error{color:var(--v7-danger)}.notice{background:#f0f7f3}@media(max-width:640px){.heading,.row{display:block}.heading button{width:100%}}
 
  .channel-workflow{display:flex;gap:8px;overflow-x:auto;margin:20px 0;padding-bottom:7px}.channel-workflow a{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 13px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);color:var(--v7-accent);font-size:var(--v7-text-xs);font-weight:600;text-decoration:none;white-space:nowrap}.channel-workflow span{width:21px;height:21px;border-radius:50%;display:grid;place-items:center;background:var(--v7-soft);font-size:var(--v7-text-xs)}.channel-readiness{padding:18px 20px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);margin-bottom:22px}.channel-readiness strong{font-size:var(--v7-text-sm)}.channel-readiness p,.channel-test p{font-size:var(--v7-text-sm);line-height:1.8;margin:9px 0 0;color:var(--v7-muted)}.channel-test{padding:22px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);margin-block:22px;background:var(--v7-canvas)}.channel-test h3{margin:0;font-size:var(--v7-text-md)}.channel-test .hint{font-size:var(--v7-text-xs)}.channel-workflow a:focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px}
+ .title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.experimental-badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#fff4db;border:1px solid #e6c67c;color:#7a4f00;font-size:var(--v7-text-xs);font-weight:700}.experimental-callout{padding:16px 20px;border:1px solid #e6c67c;border-radius:var(--v7-radius-panel);background:#fffaf0;color:var(--v7-ink)}.experimental-callout p{margin:6px 0 0;font-size:var(--v7-text-sm);color:var(--v7-ink-soft)}
+ .interactive-guide{padding:22px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);display:grid;gap:18px}.guide-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.provider-tabs{display:flex;gap:8px;flex-wrap:wrap}.provider-tabs button.active-tab{background:var(--v7-brand);color:var(--v7-on-brand);border-color:var(--v7-brand)}.guide-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.step-pill{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:start;font-size:var(--v7-text-xs);font-weight:600;background:var(--v7-canvas)}.step-pill.current-step{border-color:var(--v7-accent);background:var(--v7-mint-soft,var(--v7-tint));color:var(--v7-ink)}.step-pill.done-step .step-num{background:var(--v7-accent);color:#fff}.step-num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--v7-soft);color:var(--v7-accent);flex:none;font-size:var(--v7-text-xs)}.guide-body{padding:18px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-canvas)}.guide-list{margin:10px 0 16px;padding-inline-start:20px;display:grid;gap:8px;font-size:var(--v7-text-sm);color:var(--v7-ink-soft)}.guide-actions,.guide-nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.guide-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--v7-line)}@media(max-width:700px){.guide-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

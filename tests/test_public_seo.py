@@ -177,7 +177,7 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
     assert "Message usage is measured by AI processing cost in GBP" in visible
     assert "does not include Meta, Twilio or phone number charges" in visible
     assert "WhatsApp phone numbers are not included" in visible
-    assert "WhatsApp phone number Not included Not included Not included" in visible
+    assert "Business phone number Not required Required for WhatsApp (not included) Required for WhatsApp & Phone (not included)" in visible
     assert "Staff limits cover active staff accounts in addition to the business owner" in visible
     assert "OPTIONAL WHATSAPP ADD-ON" not in visible
     description = product["description"]

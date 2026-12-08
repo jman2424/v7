@@ -220,6 +220,15 @@
             {#if data.first_month_discount_percent && shownInterval==='year'}<p class="setup-price">{$t('First-month offers apply to monthly billing only.')}</p>{:else if data.first_month_discount_percent}<p class="setup-price">{$t('First month {price}; normal monthly price applies afterwards.',{price:money(firstMonthTotal(plan.monthly_pence))})}</p>{/if}
             {#if activePlan && implementationPaid}<p class="setup-price">{$t('Assistance paid.')}</p>{:else}<p class="setup-price">{$t(data?.vat_percent ? '{price} optional one-time assistance before VAT' : '{price} optional one-time assistance',{price:money(setupDiscounted(plan.setup_pence))})}<small class="tax-total">{$t(data?.vat_percent ? '{price} assistance including {percent}% VAT' : '{price} assistance — no VAT charged',{price:money(setupTotal(plan.setup_pence)),percent:count(data.vat_percent)})}</small></p>{/if}
             <ul class="plan-features"><li>{$t(plan.channel_summary)}</li><li>{$t('Messages are limited by your prepaid AI credit')}</li><li>{$t('AI processing paid separately with prepaid usage credit')}</li><li>{$t('{count} locations / service areas',{count:count(plan.locations)})}</li><li>{$t('{count} staff accounts, plus the owner',{count:count(plan.staff)})}</li><li>{$t('{analytics} analytics · {access} API access',{analytics:$t(plan.analytics),access:$t(plan.api_access)})}</li><li>{$t('{support} onboarding support',{support:$t(plan.onboarding)})}</li></ul>
+            <p class="number-req" class:needs-number={plan.channels?.includes('whatsapp') || plan.channels?.includes('phone')}>
+              {#if plan.channels?.includes('phone')}
+                <strong>{$t('Business number required')}:</strong> {$t('WhatsApp and experimental phone calling require your own business phone number (not included; Meta/Twilio fees separate).')}
+              {:else if plan.channels?.includes('whatsapp')}
+                <strong>{$t('Business number required for WhatsApp')}:</strong> {$t('Bring your own business number for WhatsApp (not included; Meta/Twilio fees separate). Website chat and email need no number.')}
+              {:else}
+                <strong>{$t('No business number required')}:</strong> {$t('Ready for website chat right away.')}
+              {/if}
+            </p>
             {#if activePlan}<button disabled={!canManageBilling||busy||isCurrent(plan)||!data.management?.can_change_plan} on:click={()=>changesNow(plan)?action('change-plan',{plan_id:plan.id,interval}):(pendingChange={plan,interval})}>{isCurrent(plan)?$t('Current subscription'):plan.id===activePlan.id?$t(interval==='year'?'Switch to yearly billing':'Switch to monthly billing at renewal'):changesNow(plan)?$t('Review {plan}',{plan:plan.name}):$t('Move to {plan} at renewal',{plan:plan.name})}</button>
             {:else}<button disabled={!canManageBilling||busy||checkoutPending||selectedPlan?.id===plan.id||planLocked} on:click={()=>action('select-plan',{plan_id:plan.id})}>{selectedPlan?.id===plan.id?$t('Selected'):$t('Choose {plan}',{plan:plan.name})}</button>{/if}
           </article>
@@ -363,6 +372,8 @@
   .usage-alert { margin-top:12px; }
   .company-alert { display:block; color:var(--v7-danger); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
   .company-plan { display:block; color:var(--v7-accent); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
+  .number-req { margin:0 0 16px; padding:10px 12px; border-radius:var(--v7-radius-control); border:1px solid var(--v7-line); background:var(--v7-canvas); font-size:var(--v7-text-xs); line-height:1.55; color:var(--v7-ink-soft); }
+  .number-req.needs-number { background:var(--v7-tint); border-color:var(--v7-mint-line,var(--v7-tint-line)); color:var(--v7-ink); }
   .cards button { margin-top:auto; background:var(--v7-accent,var(--v7-accent)); border-color:var(--v7-accent,var(--v7-accent)); color:#fff; }
   .cards button:hover:not(:disabled) { background:var(--v7-accent-hover); }
   .summaries h3 { font-size:var(--v7-text-xs); font-weight:600; color:var(--v7-muted); }

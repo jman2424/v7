@@ -29,13 +29,157 @@ DEFAULT_POLICY = (
 )
 DEFAULT_SETTINGS = {
     'revision': 1, 'intake_enabled': False, 'research_enabled': False,
-    'guidance': 'Apply once. We review your business before you can pay. No payment is taken with your application.',
+    'screening_mode': 'manual_all',
+    'guidance': 'Confirm your business details and Acceptable Use Policy. Eligible standard businesses can be approved automatically when auto-screening is enabled; flagged or mixed activities are reviewed manually.',
     'policy': DEFAULT_POLICY, 'policy_version': 'draft-1', 'legal_review_completed': False,
     'categories': {'general': ['Retail and professional services'],
                    'closer_review': ['Mixed activities; review individually'],
                    'excluded': ['Primary alcohol sales', 'Gambling', 'Pornographic services']},
     'owner_email_enabled': True, 'owner_email': '', 'retention_days': 180,
 }
+
+# Phrases that explicitly indicate a halal/compliant variant or non-figurative
+# trade and should not trigger false-positive flags on surrounding keywords.
+_HALAL_EXEMPTIONS = re.compile(
+    r'\b(?:'
+    r'alcohol[- ]?free|non[- ]?alcoholic|zero[- ]?alcohol|0%\s*alcohol|mocktail\w*|'
+    r'(?:beef|turkey|chicken|lamb|halal)\s+(?:bacon|ham|pepperoni|salami|sausage|chorizo|charcuterie)|'
+    r'halal\s+(?:butcher|meat|restaurant|cafe|bakery|cosmetics|skincare|matchmaking|mortgage|investing|wealth)|'
+    r'interest[- ]?free|0%\s*interest|zero[- ]?interest|shari[ah]+[- ]?compliant|'
+    r'islamic\s+(?:finance|banking|mortgage|school|bookstore|calligraphy|art|geometric\s+art)|'
+    r'takaful|wudu[- ]?friendly|arabic\s+calligraphy|nikah|muslim\s+marriage|'
+    r'(?:house|home|interior|exterior|commercial|residential|industrial|wall|fence|car\s+body|auto\s+body|vehicle|spray)\s+paint(?:er|ers|ing)|'
+    r'paint(?:er|ers|ing)\s+(?:&|and)\s+decorat(?:or|ors|ing)|'
+    r'(?:product|architectural|real\s+estate|property|landscape|nature|food|interior)\s+photograph(?:y|er|ers)|'
+    r'mosque|masjid|madrasah?|quran\s+(?:academy|school|classes|tutoring)'
+    r')\b',
+    re.I,
+)
+
+_SCREENING_RULES = (
+    ('alcohol', re.compile(
+        r'\b(?:alcohol|brewery|breweries|distillery|distilleries|liquor|off[- ]?licen[cs]e|'
+        r'winery|wineries|vineyard|spirits|vodka|whisky|whiskey|gin|rum|tequila|brandy|'
+        r'beer|craft\s+beer|cider|champagne|prosecco|wine\s+(?:bar|shop|merchant|store|cellar)|'
+        r'cocktail\s+bar|night\s?club|pub|tavern|bottle\s+shop|taproom|alehouse|sports\s+bar|bar\s*(?:&|and)\s*grill)\b',
+        re.I,
+    )),
+    ('intoxicants_tobacco', re.compile(
+        r'\b(?:cannabis|marijuana|weed\s+dispensary|dispensary|cbd\s+(?:smoke|shop|vape)|head\s?shop|'
+        r'tobacco|cigar\s+(?:shop|lounge|bar)|cigarette\w*|vape\s+(?:shop|store|lounge)|vaping|'
+        r'e[- ]?cigarette\w*|shisha|hookah|kratom|kava\s+bar|psilocybin|magic\s+mushroom\w*)\b',
+        re.I,
+    )),
+    ('gambling', re.compile(
+        r'\b(?:gambl\w*|casino\w*|betting|bookmaker\w*|bookies|sportsbook\w*|lottery|lotto|'
+        r'raffle\w*|prize\s+draw\w*|sweepstakes|scratch\s?card\w*|slot\s+machines?|'
+        r'poker|roulette|blackjack|wager\w*|bingo|spread\s+betting|binary\s+options|fantasy\s+sports\s+betting)\b',
+        re.I,
+    )),
+    ('adult_content', re.compile(
+        r'\b(?:porn\w*|escort\w*|strip\s+club|lap\s+danc\w*|adult\s+(?:entertainment|store|shop|dating|content)|'
+        r'erotic\w*|onlyfans|cam\s?(?:girl|model|site)|sex\s+(?:shop|toys?)|hookup|dating\s+(?:app|site|agency|service)|'
+        r'fetish|boudoir|lingerie\s+model\w*)\b',
+        re.I,
+    )),
+    ('pork_non_halal', re.compile(
+        r'\b(?:pork|pig\s+farm\w*|bacon|ham\s+(?:curing|shop|deli)|swine|hog\s+roast|'
+        r'gammon|charcuterie|prosciutto|pepperoni|salami|chorizo|non[- ]?halal\s+butcher)\b',
+        re.I,
+    )),
+    ('interest_riba_finance', re.compile(
+        r'\b(?:payday\s+(?:loan|advance)\w*|usury|riba|high[- ]?interest\s+loan\w*|loan\s+shark|'
+        r'short[- ]?term\s+lending|pawn\s?shop\w*|pawnbroker\w*|conventional\s+(?:bank\w*|lending|insurance|mortgage)|'
+        r'mortgage\s+(?:broker|lender|advis\w*)|personal\s+loan\w*|car\s+finance|auto\s+loan\w*|'
+        r'credit\s+card\s+(?:issuer|lending)|debt\s+collect\w*|bailiff\w*|'
+        r'insurance\s+(?:broker|company|underwrit\w*)|margin\s+trading|cfd\s+trading|'
+        r'leveraged\s+(?:forex|crypto|trading)|forex\s+(?:broker|signals)|crypto\s+(?:futures|leverage|staking|yield)|'
+        r'hedge\s+fund|bond\s+trading)\b',
+        re.I,
+    )),
+    ('occult_fortune', re.compile(
+        r'\b(?:tarot\w*|psychic\w*|astrolog\w*|horoscope\w*|fortune\s+tell\w*|palm\s+read\w*|palmistry|'
+        r'occult\w*|witchcraft|wicca|spell\s?cast\w*|crystal\s+healing|reiki|chakra\s+healing|'
+        r'numerolog\w*|clairvoyant|mediumship|spiritualist|voodoo|feng\s+shui)\b',
+        re.I,
+    )),
+    ('non_islamic_religious', re.compile(
+        r'\b(?:church\w*|cathedral\w*|chapel\w*|parish\w*|diocese|evangelical|baptist|methodist|'
+        r'pentecostal|catholic|anglican|lutheran|presbyterian|orthodox\s+church|'
+        r'(?:christian|gospel|church)\s+(?:ministry|ministries|bookstore|shop|store|fellowship|mission)|'
+        r'temple\w*|mandir|gurdwara|synagogue\w*|monastery|abbey|convent|shrine\w*|'
+        r'idol\w*|crucifix\w*|rosary\s+shop|religious\s+statue\w*|'
+        r'(?:hindu|buddhist|sikh|jewish)\s+(?:store|shop|centre|center|temple)|'
+        r'bible\s+(?:college|study|shop|store)|pastor|priest|reverend|rabbi)\b',
+        re.I,
+    )),
+    ('image_making_figurative', re.compile(
+        r'\b(?:portrait\s+(?:paint\w*|artist\w*|photograph\w*|studio|draw\w*)|'
+        r'(?:fine\s+art|oil|watercolou?r|acrylic|figurative)\s+(?:paint\w*|artist\w*)|'
+        r'painter\b(?!\s*(?:&|and)\s*decorat)|figure\s+(?:draw\w*|paint\w*)|'
+        r'muralist|mural\s+artist|caricatur\w*|cartoonist|comic\s+artist|manga\s+artist|anime\s+(?:art|studio)|'
+        r'(?:digital\s+)?illustrator\w*|character\s+design\w*|concept\s+artist|animator\w*|animation\s+studio|'
+        r'art\s+(?:gallery|studio)|painting\s+studio|paint\s+(?:&|and)\s+sip|'
+        r'sculptor\w*|sculpture\s+(?:studio|artist|shop)|statue\s+(?:maker|shop|store|artist)|'
+        r'figurine\w*|action\s+figure\w*|miniature\s+paint\w*|wax\s+museum|taxiderm\w*|doll\s+(?:maker|shop)|'
+        r'(?:wedding|fashion|headshot|newborn|family|baby|event|glamour)\s+photograph\w*|'
+        r'photo(?:graphy)?\s+studio|videograph\w*|'
+        r'tattoo\w*|body\s+art)\b',
+        re.I,
+    )),
+    ('music_entertainment', re.compile(
+        r'\b(?:music\s+(?:studio|produc\w*|lesson\w*|school|teacher|shop|store|venue|label)|'
+        r'recording\s+studio|record\s+label|musical\s+instrument\w*|'
+        r'(?:guitar|piano|drum|violin)\s+(?:shop|store|lesson\w*|teacher)|'
+        r'\bdj\b|disc\s+jockey|live\s+(?:band|music)|concert\s+(?:venue|hall|promoter)|'
+        r'karaoke|cinema\w*|movie\s+theat(?:re|er)|acting\s+school|drama\s+studio|'
+        r'dance\s+(?:studio|academy|school|club)|ballet\s+(?:school|studio)|'
+        r'model(?:l)?ing\s+agency|talent\s+agency|comedy\s+club|music\s+festival)\b',
+        re.I,
+    )),
+    ('beauty_cosmetic_borderline', re.compile(
+        r'\b(?:microblad\w*|eyebrow\s+(?:thread\w*|pluck\w*|shap\w*|wax\w*|tint\w*)|brow\s+bar|'
+        r'(?:eye)?lash\s+extension\w*|hair\s+extension\w*|wig\s+(?:shop|maker|store)|'
+        r'nail\s+(?:salon|bar|studio|extension\w*)|acrylic\s+nails?|gel\s+nails?|'
+        r'cosmetic\s+surgery|plastic\s+surgery|lip\s+filler\w*|botox|dermal\s+filler\w*|'
+        r'aesthetics?\s+clinic|body\s+piercing|piercing\s+studio|tanning\s+salon|sunbed\w*|'
+        r'beauty\s+salon|unisex\s+(?:hair\s+)?salon)\b',
+        re.I,
+    )),
+    ('weapons_harmful', re.compile(
+        r'\b(?:firearms?\s+(?:dealer|shop|store)|gun\s+(?:shop|store|dealer)|ammunition\s+(?:shop|store)|'
+        r'spyware|stalkerware|fake\s+id\w*|essay\s+mill|pyramid\s+scheme)\b',
+        re.I,
+    )),
+)
+
+
+def screen_application(details):
+    """Deterministic acceptable-use risk screening on applicant-supplied business text.
+
+    Clean halal/standard businesses are auto-approved when auto_screen mode is enabled.
+    Explicit halal exemptions (e.g. alcohol-free, mocktails, turkey bacon, interest-free)
+    are stripped before matching to prevent false positives.
+    Flagged or borderline businesses always route to human operator review;
+    never auto-reject without human oversight.
+    """
+    raw_text = ' '.join(str(details.get(key) or '') for key in ('business_name', 'website', 'description'))
+    cleaned_text = _HALAL_EXEMPTIONS.sub(' ', raw_text)
+    flags = [name for name, pattern in _SCREENING_RULES if pattern.search(cleaned_text)]
+    return {
+        'decision': 'manual_review' if flags else 'auto_approved',
+        'flags': flags,
+    }
+
+
+def _auto_screen_enabled(policy):
+    import os
+    env_flag = os.getenv('V7_AUTO_SCREEN_APPLICATIONS', '').strip().lower()
+    if env_flag == 'true':
+        return True
+    if env_flag == 'false':
+        return False
+    return policy.get('screening_mode') == 'auto_screen'
 
 
 class ApplicationError(ValueError):
@@ -280,14 +424,19 @@ def _submit(db, tenant, email, data, *, preserved=False):
         raise ApplicationError('application_already_exists', 409)
     _limit_submissions(db, email)
     now = time.time()
+    screening = screen_application(details) if _auto_screen_enabled(policy) else {'decision': 'manual_review', 'flags': []}
+    initial_status = 'APPROVED' if screening['decision'] == 'auto_approved' else 'PENDING_REVIEW'
+    research_payload = {'automated_screening': screening} if _auto_screen_enabled(policy) else {}
     _execute(db, 'INSERT INTO business_applications '
-             '(tenant,status,revision,details,contact_email,policy_version,created,updated,service_preserved) '
-             "VALUES (?,'PENDING_REVIEW',1,?,?,?,?,?,?)",
-             (tenant, _json(details), email, policy['policy_version'], now, now, int(preserved)))
+             '(tenant,status,revision,details,contact_email,policy_version,created,updated,service_preserved,research) '
+             'VALUES (?,?,1,?,?,?,?,?,?,?)',
+             (tenant, initial_status, _json(details), email, policy['policy_version'], now, now, int(preserved), _json(research_payload)))
     row = _lock(db, tenant)
-    _event(db, tenant, 1, 'submitted', 'verified_applicant')
+    _event(db, tenant, 1, 'auto_approved' if initial_status == 'APPROVED' else 'submitted',
+           'automated_screening' if initial_status == 'APPROVED' else 'verified_applicant',
+           note=','.join(screening['flags']) if screening['flags'] else '')
     _record_acceptance(db, row)
-    _notify(db, row, 'PENDING_REVIEW')
+    _notify(db, row, initial_status)
     return public_application(row)
 
 
