@@ -220,14 +220,16 @@
   .security-card {padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);box-shadow:var(--v7-card-shadow, 0 8px 28px #203b3008)}
   .card-heading h3 {margin:0 0 7px;font-size:var(--v7-text-lg);letter-spacing:-.02em}
   .provider-list {margin-top:20px}
-  .provider-row {display:flex;align-items:center;gap:14px;padding:17px 0;border-top:1px solid var(--v7-line)}
+  .provider-row {display:flex;align-items:center;gap:14px;padding:17px 8px;border-top:1px solid var(--v7-line);border-radius:var(--v7-radius-control);transition:background-color .14s}
+  .provider-row:hover {background:var(--v7-canvas)}
   .provider-mark {display:grid;place-items:center;flex-shrink:0;width:42px;height:42px;background:var(--v7-tint);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);font-size:var(--v7-text-lg);font-weight:800;border-color:var(--v7-tint-line);color:var(--v7-ink);}
   .provider-copy {display:grid;gap:5px;flex:1;font-size:var(--v7-text-sm);min-width:0;overflow-wrap:anywhere;}
   .provider-copy span,.note,.empty,.loading {color:var(--v7-muted);font-size:var(--v7-text-xs);line-height:1.7}
   .provider-actions {display:flex;gap:9px;flex-wrap:wrap}
-  button {min-height:44px;padding:10px 16px;background:var(--v7-accent);color:#fff;border:1px solid var(--v7-accent);border-radius:var(--v7-radius-panel);font:inherit;font-size:var(--v7-text-sm);font-weight:700;cursor:pointer}
+  button {min-height:44px;padding:10px 16px;background:var(--v7-accent);color:#fff;border:1px solid var(--v7-accent);border-radius:var(--v7-radius-control);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}
   button.secondary {background:var(--v7-surface);color:var(--v7-ink);border-color:var(--v7-control-line, var(--v7-control-line))}
-  button:hover:not(:disabled) {filter:brightness(.94)}
+  button:hover:not(:disabled) {background:var(--v7-accent-hover);border-color:var(--v7-accent-hover)}
+  button.secondary:hover:not(:disabled) {background:var(--v7-tint);border-color:var(--v7-accent);color:var(--v7-ink)}
   button:disabled {opacity:.45;cursor:not-allowed}
   button:focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
   .note {margin:14px 0 0}

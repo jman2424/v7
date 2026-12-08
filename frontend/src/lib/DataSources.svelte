@@ -347,7 +347,7 @@
   .sources{display:grid;gap:var(--v7-space-4,16px);color:var(--v7-ink)}
   header p,.hint,.empty,dd,.what em{color:var(--v7-muted);font-size:var(--v7-text-sm);line-height:1.6;margin:0}
   h3{margin:0 0 8px;font-size:var(--v7-text-lg,1.1rem)}
-  .source,.review,.connect,.add,.history,.instant,.attention{background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:20px}
+  .source,.review,.connect,.add,.history,.instant,.attention{background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:22px;box-shadow:var(--v7-card-shadow)}
   .source{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start}
   .source.problem,.attention{border-color:var(--v7-danger-line,var(--v7-line))}
   .summary{flex:1 1 280px;min-inline-size:0}.state{margin:0;font-weight:600}
@@ -368,7 +368,7 @@
   .row input{inline-size:20px;block-size:20px;margin-block-start:2px;flex:none}
   .what{display:grid;gap:2px;min-inline-size:0;overflow-wrap:anywhere}.what em{font-style:normal}.change{font-size:var(--v7-text-sm)}
   .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-  .choices button{display:grid;gap:4px;text-align:start;padding:14px}.choices span{font-weight:400;color:var(--v7-muted);font-size:var(--v7-text-sm)}
+  .choices button{display:grid;gap:5px;text-align:start;padding:15px;background:var(--v7-canvas);border-color:var(--v7-line);transition:border-color .15s,background-color .15s,transform .14s var(--v7-ease-out)}.choices button:hover:not(:disabled){border-color:var(--v7-accent);background:var(--v7-tint);transform:translateY(-1px)}.choices span{font-weight:400;color:var(--v7-muted);font-size:var(--v7-text-sm)}
   form{display:grid;gap:12px}.settings{flex:1 1 100%;border-block-start:1px solid var(--v7-line);padding-block-start:16px}
   label{display:grid;gap:6px;font-size:var(--v7-text-sm);font-weight:600}
   label.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;line-height:1.5}label.check input{flex:none;inline-size:18px;block-size:18px;margin-block-start:2px}
