@@ -9,7 +9,7 @@ def public_pricing() -> Solution:
         'description': 'Compare V7 Agents Starter, Business and Scale plans, optional one-time assistance fees, separate AI credit and WhatsApp costs. Choose a website chatbot plan for your business.',
         'label': 'Pricing',
         'h1': 'V7 Agents pricing, with every cost explained',
-        'intro': 'Compare the platform subscription, optional one-time assistance and separate AI processing costs before choosing a plan. Every plan includes the website agent. Business adds the email assistant. WhatsApp is planned for Scale, which is coming soon. The plans also differ in locations, team size and service level.',
+        'intro': 'Compare the platform subscription, optional one-time assistance and separate AI processing costs before choosing a plan. Every plan includes the website agent. Business adds email and WhatsApp. Scale adds experimental phone calling. The plans also differ in locations, team size and service level.',
         'audience': 'GBP pricing for businesses choosing an AI sales assistant. No AI credit is included in the subscription.',
         'sections': [
             {'heading': 'Which plan should you choose?', 'paragraphs': [

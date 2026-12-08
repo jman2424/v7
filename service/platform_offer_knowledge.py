@@ -21,8 +21,8 @@ def _money(pence: int) -> str:
 def _public_channel_summary(plans: list) -> str:
     live = [f"{plan['name']} includes {plan['channel_summary'].lower()}"
             for plan in plans if plan['purchasable']]
-    return ('. '.join(live) + '. WhatsApp is planned for Scale, which is not open for new subscriptions. '
-            'Phone handling is not offered on the public plans.')
+    return ('. '.join(live) + '. WhatsApp and experimental phone calling require your own business phone number '
+            'and provider setup (Meta or Twilio); number rental and provider charges are separate.')
 
 
 def setup_support() -> str:
