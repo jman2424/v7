@@ -418,11 +418,22 @@ class MessageHandlerV7:
                     reply=self._handoff_reply(), intent='human_handoff', plan=None,
                     facts={}, entities={}, items=[])
 
+            # A standalone request for one public contact detail needs no retrieval.
+            if channel in {'web', 'test', 'whatsapp', 'phone', 'email'} and not sess.get('conversation_history'):
+                contact_detail = self._single_contact_detail(user_text)
+                if contact_detail:
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=contact_detail,
+                        intent='store_info', plan=None, facts={'source': 'public_contact_detail'}, entities={}, items=[])
+
             # Current billing plans must not be compared as retail SKUs (where
             # a setup fee and a subscription can share a plan-name keyword).
-            from service.platform_offer_knowledge import public_knowledge, automatic_plan_answer, public_destinations
-            live_offer = public_knowledge(self.tenant_key)
-            plan_answer = automatic_plan_answer(user_text, live_offer, sess.get('conversation_history'))
+            from service.platform_offer_knowledge import (
+                automatic_buyer_answer, automatic_plan_answer, public_destinations, public_plan_context,
+            )
+            platform_terms = public_plan_context(self.tenant_key)
+            platform_history = sess.get('conversation_history')
+            plan_answer = (automatic_buyer_answer(user_text, platform_terms, platform_history)
+                           or automatic_plan_answer(user_text, platform_terms, platform_history))
             if plan_answer:
                 from flask import current_app
                 pricing_url = current_app.container.settings.BASE_URL.rstrip('/') + '/#pricing'
@@ -449,6 +460,33 @@ class MessageHandlerV7:
                 return self._wrap_reply(request_id=request_id,t0=t0,reply=clarification,
                     intent='vehicle_model_clarify',plan=None,facts={},entities={},items=[])
 
+            from service.platform_offer_knowledge import private_code_answer
+            private_answer = private_code_answer(user_text, self.tenant_key)
+            if private_answer:
+                return self._wrap_reply(request_id=request_id, t0=t0, reply=private_answer,
+                    intent='faq', plan=None, facts={}, entities={}, items=[])
+            # Standalone directory questions can use the published business facts
+            # directly. Leave follow-ups and questions with extra conditions to
+            # the grounded answer pipeline.
+            if channel in {'web', 'test', 'whatsapp'} and not sess.get('conversation_history'):
+                from service.faq_integrity import question_key
+                key = question_key(user_text)
+                if key in {'opening hours', 'business hours', 'what are your opening hours',
+                           'what are your business hours', 'contact details', 'what are your contact details',
+                           'what is your phone number', 'what is your email address'}:
+                    directory = self.directory_answer(user_text)
+                    if directory:
+                        return self._wrap_reply(request_id=request_id, t0=t0, reply=directory,
+                            intent='store_info', plan=None, facts={}, entities={}, items=[])
+                if self.faq and key in {'do you have parking', 'is there parking', 'do you have free parking',
+                                         'do you have wheelchair access', 'what payment methods do you accept',
+                                         'do you accept cash', 'do you accept cards'}:
+                    entry = next((row for row in self._optional_faq_rows()
+                                  if question_key(str(row.get('q') or '')) == key), None)
+                    if entry and isinstance(entry.get('a'), str) and not re.search(r'[{}]', entry['a']):
+                        faq = {'question': entry['q'], 'answer': entry['a']}
+                        return self._wrap_reply(request_id=request_id, t0=t0, reply=faq['answer'],
+                            intent='faq', plan=None, facts={'faq': faq}, entities={}, items=[])
             # A funded, accounted answer takes precedence over keyword shortcuts.
             # The existing deterministic paths remain the no-credit/provider fallback.
             intelligent = self._grounded_answer(user_text, sess, channel=channel)
@@ -898,6 +936,10 @@ class MessageHandlerV7:
         return f"I'm the {self._assistant_label()}. Ask me about {self._business_scope()}."
 
     def _grounded_answer(self, question: str, session: Dict[str, Any], *, channel: str = 'web') -> Optional[Dict[str, Any]]:
+        from service.platform_offer_knowledge import private_code_answer, current_promotion_history, current_promotion_knowledge
+        private_answer = private_code_answer(question, self.tenant_key)
+        if private_answer:
+            return {'reply': private_answer}
         from service.chat_diagnostics import emit
         retrieval_started = time.perf_counter()
         from service.grounded_conversation import answer
@@ -914,8 +956,9 @@ class MessageHandlerV7:
             knowledge['business']['subscription_plans'] = plan_context
             knowledge['policy:platform_setup'] = public_setup_policy(self.tenant_key)
         from service.website_knowledge import relevant_passages
-        history = session.get('conversation_history', [])
+        history = current_promotion_history(self.tenant_key, session.get('conversation_history', []))
         previous = session.get('sales_agent') if isinstance(session.get('sales_agent'),dict) else {}
+        previous = previous if current_promotion_history(self.tenant_key, [previous]) else {}
         from service.conversation_memory import relevant_customer_facts
         older_facts = relevant_customer_facts(session.get('conversation_customer_facts'), question, history,
                                               previous.get('retired_requirements') or [])
@@ -948,7 +991,7 @@ class MessageHandlerV7:
         if follow_up and isinstance(history, list):
             customer_context = [str(row.get('content', ''))[:400]
                 for row in history[-4:] if isinstance(row, dict) and row.get('role') == 'user']
-            statements = session.get('conversation_customer_statements', [])
+            statements = current_promotion_history(self.tenant_key, session.get('conversation_customer_statements', []))
             if isinstance(statements,list):
                 customer_context += [row[:180] for row in statements[-2:] if isinstance(row,str)]
             query = question + ' ' + ' '.join(dict.fromkeys(customer_context))
@@ -1117,7 +1160,6 @@ class MessageHandlerV7:
             requested_modules = [*allowed_actions, *(['booking_management'] if 'consultation' in allowed_actions else [])]
             module_state = decisions(self.module_storage, self.tenant_key, requested_modules)
             allowed_actions = [name for name in allowed_actions if module_state[name]['allowed']]
-        previous = session.get('sales_agent') if isinstance(session.get('sales_agent'),dict) else {}
         management_allowed = True
         if 'booking_management' in module_state:
             management_allowed = module_state['booking_management']['allowed']
@@ -1128,8 +1170,9 @@ class MessageHandlerV7:
             knowledge.update(request_facts(allowed_actions, native_booking_management=True))
         emit('chat_phase', phase='knowledge_retrieval', outcome='completed', knowledge_count=len(knowledge),
              elapsed_ms=round((time.perf_counter()-retrieval_started)*1000, 2))
-        from service.platform_offer_knowledge import current_promotion_knowledge
         knowledge = current_promotion_knowledge(self.tenant_key, knowledge)
+        older_facts = current_promotion_history(self.tenant_key, older_facts)
+        destinations = current_promotion_history(self.tenant_key, destinations)
         text = answer(client, getattr(self.rewriter, '_model', 'gpt-4o-mini'), question,
                       knowledge, history, self.renderer.tone_style,
                       destinations=destinations, selected_links=selected if channel in {'web', 'test'} else None,
@@ -1137,9 +1180,9 @@ class MessageHandlerV7:
                       retrieval_question=faq_question,
                       response_channel=channel,
                       memory_settings=session.get('_memory_settings'),
-                      agent_context={'playbook':self.sales_playbook,'previous_agent':previous,
-                                     'customer_statements': [*older_facts,
-                                         *session.get('conversation_customer_statements', [])[-4:]],
+                      agent_context={'playbook':current_promotion_knowledge(self.tenant_key, {'playbook':self.sales_playbook}).get('playbook', {}),'previous_agent':previous,
+                                     'customer_statements': current_promotion_history(self.tenant_key, [*older_facts,
+                                         *session.get('conversation_customer_statements', [])[-4:]]),
                                      'selected_offering_id':previous.get('selected_offering_id'),
                                      'offering_ids':previous.get('offering_ids',[])}, agent_state=agent_state)
         if text and agent_state.get('_validated_grounded') is True:
@@ -1149,6 +1192,16 @@ class MessageHandlerV7:
                 agent_state.update(offering_ids=references,last_offering_ids=references)
                 agent_state['sources'] = list(dict.fromkeys([*agent_state.get('sources',[]),*references]))
                 emit('catalogue_choices_linked',outcome='exact_public_price_matches',count=len(references))
+        if (channel == 'email' and agent_state.get('_validated_grounded') is True
+                and agent_state.get('_response_kind') == 'answer'):
+            sources = agent_state.get('sources') or []
+            from service.grounded_statements import public_catalogue_email, published_email_facts
+            agent_state['_published_email_facts'] = published_email_facts(sources, knowledge, question)
+            agent_state['_public_catalogue_email'] = public_catalogue_email(text, sources, knowledge, question)
+            if len(sources) == 1 and sources[0].startswith(('faq:', 'matched_faq:')):
+                row = knowledge.get(sources[0]) or {}
+                if row.get('answer_complete', True):
+                    agent_state['_email_faq_question'] = row.get('question')
         requested_action = agent_state.get('requested_action')
         if isinstance(requested_action, str) and requested_action in allowed_actions and self.module_storage is not None:
             from service.agent_modules import allowed
@@ -1348,14 +1401,16 @@ class MessageHandlerV7:
             return response
         from service.website_destinations import buttonize_reply
         from service.channel_intelligence import navigation_targets
-        targets = navigation_targets(self, self.tenant_key)
         if channel == 'whatsapp':
             from service.channel_intelligence import append_message_links
             agent = response.get('agent')
-            response['reply'] = append_message_links(response['reply'], targets,
-                agent.get('navigation_ids') if isinstance(agent, dict) else [])
+            selected = agent.get('navigation_ids') if isinstance(agent, dict) else []
+            if selected:
+                response['reply'] = append_message_links(response['reply'], navigation_targets(self, self.tenant_key), selected)
             return response
-        text, actions = buttonize_reply(response['reply'], targets, response.get('actions'))
+        if 'http' not in response['reply'] and not response.get('actions'):
+            return response
+        text, actions = buttonize_reply(response['reply'], navigation_targets(self, self.tenant_key), response.get('actions'))
         response['reply'] = text
         if actions:
             response['actions'] = actions
@@ -1536,6 +1591,28 @@ class MessageHandlerV7:
             if links:
                 return "You can follow us here:\n\n" + "\n".join(links)
 
+        return self.directory_answer(text, include_description=True)
+
+    def _single_contact_detail(self, question):
+        from service.faq_integrity import question_key
+        key = question_key(question).replace("’", "'")
+        match = re.fullmatch(r"(?:(?:what is|what's|can i have) your |your )?"
+                             r"(phone number|telephone number|email address)", key)
+        if not match:
+            return None
+        if match[1] == 'email address':
+            email = self.business_profile.get('email')
+            if isinstance(email, str) and re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", email.strip()):
+                return f"Our email address is {email.strip()}."
+        else:
+            phone = self.business_profile.get('phone')
+            if isinstance(phone, str) and re.fullmatch(r"\+?[\d ()-]{5,30}", phone.strip()):
+                return f"Our phone number is {phone.strip()}."
+        return None
+
+    def directory_answer(self, user_text: str, *, include_description: bool = False) -> Optional[str]:
+        """Answer from the public branch and contact directory."""
+        text = self._clean_text(user_text)
         if self.geo and re.search(r"\b(opening hours|open hours|business hours|what time.*(?:open|close))\b", text):
             branches = self.geo.branches()
             named = [branch for branch in branches if str(branch.get("name") or "").strip()
@@ -1558,7 +1635,7 @@ class MessageHandlerV7:
             or bool(re.fullmatch(r'(?:contact|phone|telephone|email|website)(?: details| address| number)?', text))
             or bool(re.search(r'\b(?:contact|phone|telephone|email)\s+(?:you|the team|your team|someone)\b', text))
         )
-        is_about_question = "about" in text and any(word in text for word in ("business", "company", "store"))
+        is_about_question = include_description and "about" in text and any(word in text for word in ("business", "company", "store"))
         if not is_contact_question and not is_about_question:
             return None
 

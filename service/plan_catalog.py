@@ -1,6 +1,9 @@
 """Server-owned V7 prices (monthly or yearly), included channels and allowances (GBP before VAT)."""
 
 VAT_PERCENT = 20
+SETUP_ASSISTANCE_PENCE = 10000
+# Packs displayed for new purchases; historical checkout identifiers remain valid.
+PUBLIC_AI_TOPUP_PENCE = (1000, 2500, 5000)
 
 
 def vat_percent():
@@ -11,18 +14,18 @@ def vat_percent():
 PLANS = {
     'starter': {
         'id': 'starter', 'name': 'Starter', 'audience': 'Small businesses',
-        'monthly_pence': 9900, 'annual_pence': 99000, 'setup_pence': 14900,
+        'monthly_pence': 9900, 'annual_pence': 99000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
         'message_usage_model': 'ai_cost', 'ai_credit_model': 'prepaid', 'usage_billing_mode': 'prepaid',
         'website_conversations': 300, 'whatsapp_messages': 500,
         'ai_budget_pence': 0, 'locations': 1, 'staff': 2, 'staff_accounts': 2,
-        'analytics': 'Basic', 'api_access': 'Basic', 'onboarding': 'Basic',
+        'analytics': 'Basic', 'api_access': 'Basic', 'onboarding': 'Self-service',
         'channels': ('web',), 'channel_summary': 'Website chat',
         'requires_business_number': False,
         'business_number_note': 'No business phone number required.',
     },
     'business': {
         'id': 'business', 'name': 'Business', 'audience': 'Growing businesses',
-        'monthly_pence': 19900, 'annual_pence': 199000, 'setup_pence': 29900,
+        'monthly_pence': 19900, 'annual_pence': 199000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
         'message_usage_model': 'ai_cost', 'ai_credit_model': 'prepaid', 'usage_billing_mode': 'prepaid',
         'website_conversations': 1000, 'whatsapp_messages': 2000,
         'ai_budget_pence': 0, 'locations': 5, 'staff': 5, 'staff_accounts': 5,
@@ -32,12 +35,12 @@ PLANS = {
         'business_number_note': 'Requires your own business phone number for WhatsApp (not included).',
     },
     'scale': {
-        'id': 'scale', 'name': 'Scale', 'audience': 'Busy businesses',
-        'monthly_pence': 34900, 'annual_pence': 349000, 'setup_pence': 59900,
+        'purchasable': True, 'id': 'scale', 'name': 'Scale', 'audience': 'Busy businesses',
+        'monthly_pence': 34900, 'annual_pence': 349000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
         'message_usage_model': 'ai_cost', 'ai_credit_model': 'prepaid', 'usage_billing_mode': 'prepaid',
         'website_conversations': 3000, 'whatsapp_messages': 5000,
         'ai_budget_pence': 0, 'locations': 15, 'staff': 15, 'staff_accounts': 15,
-        'analytics': 'Advanced', 'api_access': 'Standard', 'onboarding': 'Priority',
+        'analytics': 'Advanced', 'api_access': 'Standard', 'onboarding': 'Self-service',
         'channels': ('web', 'email', 'whatsapp', 'phone'),
         'channel_summary': 'Website chat, email, WhatsApp and phone (experimental)',
         'requires_business_number': True,
@@ -49,8 +52,13 @@ PLANS = {
 def get_plan(plan_id):
     if not isinstance(plan_id, str) or plan_id not in PLANS:
         raise ValueError('invalid_subscription_plan')
-    return {**PLANS[plan_id], 'website_conversations_enforced': False,
+    return {**PLANS[plan_id], 'purchasable': PLANS[plan_id].get('purchasable', True), 'website_conversations_enforced': False,
             'whatsapp_messages_enforced': False}
+
+
+def require_purchasable(plan):
+    if not plan['purchasable']:
+        raise ValueError('plan_coming_soon')
 
 
 # Stripe recurring intervals. Yearly is paid up front; allowances stay monthly.
@@ -80,4 +88,5 @@ def includes_channel(plan, channel):
 
 
 def public_plans():
+    """Return all public plans with their configured channels (Scale includes experimental phone)."""
     return [get_plan(plan_id) for plan_id in PLANS]

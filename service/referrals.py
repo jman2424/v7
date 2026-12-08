@@ -26,6 +26,12 @@ def _schema(db):
         # Existing accepted offers retain their agreed setup percentage.
         db.execute('ALTER TABLE referral_claims ADD COLUMN joining_setup_percent INTEGER NOT NULL DEFAULT 40 CHECK(joining_setup_percent BETWEEN 1 AND 100)')
         db.execute('UPDATE referral_claims SET joining_setup_percent=percent')
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='replace_claimed_referral'").fetchone():
+        db.execute("""UPDATE referral_codes SET code='V7-' || hex(randomblob(16))
+                      WHERE tenant IN (SELECT sponsor FROM referral_claims)""")
+        db.execute("""CREATE TRIGGER replace_claimed_referral AFTER INSERT ON referral_claims
+                      BEGIN UPDATE referral_codes SET code='V7-' || hex(randomblob(16))
+                      WHERE tenant=NEW.sponsor; END""")
     db.commit()
 
 
@@ -37,8 +43,14 @@ def _lock(db):
 def program(tenant):
     with connection(tenant) as db:
         _schema(db)
-        result = dict(db.execute('SELECT enabled,percent,joining_setup_percent FROM referral_program WHERE id=1').fetchone())
+        result = _new_offer(db.execute('SELECT enabled,percent,joining_setup_percent FROM referral_program WHERE id=1').fetchone())
         return {**result,'sponsor_setup_percent':result['percent']}
+
+
+def _new_offer(settings):
+    """Halve new referral offers; never alter accepted claims or earned rewards."""
+    return {**dict(settings), 'percent': settings['percent'] // 2,
+            'joining_setup_percent': settings['joining_setup_percent'] // 2}
 
 
 def public_offer(tenant):
@@ -75,15 +87,17 @@ def report(tenant, identity, base_url):
                    (tenant,code,owner_hash(identity)))
         row = db.execute('SELECT code FROM referral_codes WHERE tenant=?',(tenant,)).fetchone()
         claim = db.execute('SELECT percent,joining_setup_percent,status FROM referral_claims WHERE tenant=?',(tenant,)).fetchone()
+        conversions = db.execute("SELECT COUNT(*) AS n FROM referral_rewards WHERE tenant=? "
+                                 "AND source_tenant<>tenant AND kind='platform'", (tenant,)).fetchone()['n']
         rewards = [dict(row) for row in db.execute('SELECT id,kind,percent,status FROM referral_rewards WHERE tenant=? ORDER BY created,id',(tenant,))]
     from service import subscriptions
     return {'program':program(tenant),'payments_configured':subscriptions.configured(),'code':row['code'],'link':base_url+'/console/?ref='+row['code'],
-            'claim':dict(claim) if claim else None,'rewards':rewards}
+            'referred_businesses_paid':conversions,'claim':dict(claim) if claim else None,'rewards':rewards}
 
 
 def claim(tenant, identity, code):
     from service import subscriptions
-    if not isinstance(code,str) or not re.fullmatch(r'V7-[A-Fa-f0-9]{32}',code.strip()):
+    if not isinstance(code,str) or not re.fullmatch(r'V7-[A-F0-9]{32}',code.strip().upper()):
         raise ValueError('invalid_referral_code')
     hashed = owner_hash(identity)
     with connection(tenant) as db:
@@ -91,7 +105,7 @@ def claim(tenant, identity, code):
         _lock(db)
         if session_store._using_postgres():
             db.execute('SELECT pg_advisory_xact_lock_shared(hashtextextended(?,0))',('v7-referral-program',))
-        settings = db.execute('SELECT enabled,percent,joining_setup_percent FROM referral_program WHERE id=1').fetchone()
+        settings = _new_offer(db.execute('SELECT enabled,percent,joining_setup_percent FROM referral_program WHERE id=1').fetchone())
         existing = db.execute('SELECT sponsor,percent,status FROM referral_claims WHERE tenant=?',(tenant,)).fetchone()
         if existing:
             raise ValueError('referral_already_accepted')

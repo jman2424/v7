@@ -41,7 +41,7 @@ globalThis.harness = {
     insights.leads = [{lead_id:'old',name:null,phone:null,status:'Open',updated_utc:''}]; },
   state: () => ({user, csrf, tenant, mfa, loginError, signingIn, loading, passwordCleared: password === '', catalog,
     profile, accounts, insights, tenants, providers,
-    workspaceError: typeof workspaceError === 'undefined' ? '' : workspaceError}),
+    insightsAvailable, activityStatus, workspaceError: typeof workspaceError === 'undefined' ? '' : workspaceError}),
 };`;
 const identity = {email:'synthetic@example.test', roles:['business_staff'], tenant:'SHOP', permissions:[]};
 if (scenario === 'owner-workspace') {
@@ -80,7 +80,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('frontend/src/lib/workspac
 const context = vm.createContext({
   ...architecture.exports,platformMode:false,dirtyResources:[],widgetDirty:false,hasUnsavedDrafts:()=>false,
   scenario,
-  AbortController, setTimeout, clearTimeout, URLSearchParams, URL, Object, Intl, Date, onMount:(callback)=>{mount=callback;}, onDestroy:()=>{}, initialiseLanguage:()=>{}, base:'/console', goto:async(path)=>{navigations.push(path);},
+  revealSearchTarget:()=>{}, AbortController, setTimeout, clearTimeout, URLSearchParams, URL, Object, Intl, Date, onMount:(callback)=>{mount=callback;}, onDestroy:()=>{}, initialiseLanguage:()=>{}, base:'/console', goto:async(path)=>{navigations.push(path);},
   window:{location:{search:scenario.includes('configured-company') ? '' : scenario === 'invalid-tenant-deep-link' ? '?tenant=../SHOP' : '?tenant=SHOP', pathname:'/console/', href:'http://localhost/console/?tenant=SHOP',
     assign:path=>{navigations.push(path);fullDocumentNavigations.push({method:'assign',path});},
     replace:path=>{navigations.push(path);fullDocumentNavigations.push({method:'replace',path});}}, history:{replaceState:()=>{}}},
@@ -110,7 +110,7 @@ const context = vm.createContext({
       'stale-workspace-response':'/admin/api/widget?tenant=OLD',
       'stale-activation-response':'/admin/api/activation?tenant=OLD',
       'stale-accounts-response':'/admin/api/accounts?tenant=OLD',
-      'stale-insights-response':'/admin/api/insights?tenant=OLD&minutes=10080&limit=50',
+      'stale-insights-response':'/admin/api/insights?tenant=OLD&minutes=10080&limit=50&home_channels=1',
       'stale-directory-response':'/admin/api/tenants',
     }[scenario];
     if (path === oldTarget) { announceOld(); return oldResponse; }
@@ -251,8 +251,9 @@ vm.runInContext(ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTar
       assert.deepEqual(navigations,['/console/home?tenant=SHOP&view=overview']);
     } else {
       assert.equal(h.state().tenants.length, 0);
-      assert.ok(h.state().workspaceError);
-      assert.ok(!h.state().workspaceError.includes('private-provider-detail'));
+      assert.equal(h.state().workspaceError, '');
+      assert.equal(h.state().insightsAvailable, false);
+      assert.ok(h.state().activityStatus && !h.state().activityStatus.includes('private-provider-detail'));
       assert.deepEqual(fullDocumentNavigations,[]);assert.deepEqual(navigations,['/console/home?tenant=SHOP&view=overview']);
     }
   } else {

@@ -1,7 +1,7 @@
 """Search discovery for public marketing pages only."""
 from xml.etree.ElementTree import Element, SubElement, tostring
 
-from flask import Blueprint, Response, abort, current_app, render_template, request, send_from_directory
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, send_from_directory, session, redirect
 
 from app.middleware import NON_INDEXABLE_PREFIXES
 from service.public_site_content import SOLUTIONS
@@ -9,10 +9,63 @@ from service.public_brand_content import ABOUT, SETUP_GUIDE
 from service.public_faq_content import public_faq
 from service.public_buying_content import BUYING_GUIDE, public_pricing
 from service.public_resource_content import RESOURCE_PAGES
-from service.plan_catalog import public_plans, vat_percent
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, public_plans, vat_percent
 
 
 bp = Blueprint("public_seo", __name__)
+
+
+@bp.route('/contact', methods=['GET', 'POST'])
+def contact_page():
+    import secrets
+    from service.account_service import valid_account_email
+    from service import business_operations
+    tenant = current_app.container.settings.PLATFORM_MARKETING_TENANT
+    available = bool(tenant and current_app.container.storage.tenant_exists(tenant))
+    session.setdefault('enquiry_request_id', secrets.token_hex(16))
+    error = ''
+    if request.method == 'POST':
+        if not available:
+            abort(503)
+        request_id = request.form.get('request_id')
+        if request_id not in {session.get('enquiry_request_id'), session.get('enquiry_last_request')} or not isinstance(request_id, str):
+            abort(400)
+        email = request.form.get('email', '').strip().lower()
+        name = request.form.get('business_name', '').strip()
+        message = request.form.get('message', '').strip()
+        if (not valid_account_email(email) or len(email)>254 or not 1<=len(name)<=120
+                or not 10<=len(message)<=1800 or '\x00' in name+message):
+            error = 'Enter your business name, a valid email and a message of 10–1,800 characters.'
+        else:
+            try:
+                reference = business_operations.request_support(tenant, email, 'demo', name+'\n'+message, request_id)
+                session['enquiry_receipt'] = reference
+                session['enquiry_last_request'] = request_id
+                session.pop('enquiry_request_id', None)
+                return redirect('/contact?sent=1', code=303)
+            except ValueError:
+                error = 'Your request could not be saved. Check your details or email info@vertex-seven.com.'
+    reference = session.get('enquiry_receipt') if request.args.get('sent') == '1' else None
+    response = current_app.make_response(render_template('public_contact.html', available=available, error=error, reference=reference))
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response, 400 if error else 200
+
+
+@bp.post('/marketing/attribution')
+def campaign_attribution():
+    """Retain only confirmed profile labels after optional analytics consent."""
+    import time
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {'source'}:
+        abort(400)
+    source = data['source']
+    if source is None:
+        session.pop('profile_campaign', None)
+    elif source in ('instagram', 'tiktok') and request.cookies.get('v7_analytics_consent') == 'v1:granted':
+        session['profile_campaign'] = {'source': source, 'created': int(time.time())}
+    else:
+        abort(400)
+    return jsonify(ok=True)
 
 
 def _site_origin():
@@ -29,10 +82,11 @@ def acceptable_use_page():
 
 @bp.get('/terms')
 def application_terms_page():
-    from service.business_applications import settings
+    from service.business_applications import APPLICATION_TERMS_VERSION, settings
     from service.business_sync import TERMS_VERSION
     return render_template('business_application_policy.html', policy=settings(public=True), terms=True,
-                           subscription_plans=public_plans(), sync_terms_version=TERMS_VERSION)
+                           subscription_plans=public_plans(), sync_terms_version=TERMS_VERSION,
+                           application_terms_version=APPLICATION_TERMS_VERSION, subscription_vat_percent=vat_percent())
 
 
 @bp.get("/favicon.ico")
@@ -101,13 +155,15 @@ def pricing_page():
     return render_template("solution.html", solution=public_pricing(), solutions=SOLUTIONS,
                            slug=None, brand_page=True, pricing_page=True, site_origin=site_origin,
                            subscription_plans=public_plans(), subscription_vat_percent=vat_percent(),
+                           public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
                            canonical_url=site_origin + "/pricing")
 
 
 @bp.get('/ai-usage-pricing')
 def ai_usage_pricing_page():
     from service.ai_budget_rates import public_rates
-    return render_template('ai_usage_pricing.html',rates=public_rates(),site_origin=_site_origin())
+    return render_template('ai_usage_pricing.html',rates=public_rates(), site_origin=_site_origin(),
+                           public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE)
 
 
 @bp.get("/guides/choosing-a-website-chatbot")

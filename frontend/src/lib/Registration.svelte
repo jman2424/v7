@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {referralCodeFromSearch} from './referral-link';
   import { t } from './i18n';
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   export let csrf = '';
@@ -8,11 +9,9 @@
   let enabled = false, loaded = false, busy = false, sender = '';
   let error = '', email = '', password = '', tenant = '', businessName = '', code = '';
   let kind = 'owner';
-  let website = '', description = '', planId = 'starter', acceptedTerms = false;
-  let applicationPolicy:{intake_enabled:boolean;guidance:string;policy_version:string;plans:{id:string;name:string;monthly_pence:number;setup_pence:number}[]} ={intake_enabled:false, guidance:'', policy_version:'',plans:[]};
-  const pounds = (pence:number) => '£' + (pence/100).toLocaleString('en-GB', {maximumFractionDigits:2});
-  let chosenPlan:{setup_pence:number}|undefined;
-  $: chosenPlan = applicationPolicy.plans.find(plan => plan.id === planId);
+  let website = '', description = '', acceptedTerms = false;
+  let planInterest = '';
+  let applicationPolicy:{intake_enabled:boolean;guidance:string;policy_version:string} ={intake_enabled:false, guidance:'', policy_version:''};
   let state:RequestState|null = null;
   let alive = true;
   const requests = new Set<AbortController>();
@@ -40,12 +39,14 @@
       if(!alive)return;
       enabled=data.enabled; sender=typeof data.sender==='string'?data.sender:''; state=data.request; loaded=true;
       if(data.application_policy)applicationPolicy=data.application_policy;
-      const selected=new URLSearchParams(window.location.search).get('plan');
-      if(selected&&['starter','business','scale'].includes(selected))planId=selected;
     } catch {if(alive)error='Signup status could not be loaded. Try again.';}
     finally {if(alive)busy=false;}
   }
-  onMount(refresh);
+  onMount(() => {
+    const plan = new URLSearchParams(window.location.search).get('plan');
+    planInterest = plan === 'starter' ? 'Starter' : plan === 'business' ? 'Business' : '';
+    void refresh();
+  });
   async function submit() {
     if(busy)return;
     busy=true;error='';
@@ -60,7 +61,8 @@
       const {response,data}=await requestJson(verifying?'/auth/register/confirm':'/auth/register',{
         method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
         body:JSON.stringify(verifying?{code}:{email,password,tenant:kind==='join'?tenant:'',business_name:businessName,kind,
-          website,description,plan_id:planId,accepted_terms:acceptedTerms,policy_version:applicationPolicy.policy_version})});
+          referral_code:kind==='owner'?referralCodeFromSearch(window.location.search):'',
+          website,description,accepted_terms:acceptedTerms,policy_version:applicationPolicy.policy_version})});
       if(!alive)return;
       if(!response.ok)throw new Error(data.error || 'The request could not be completed.');
       state=data.request;password='';code='';
@@ -93,23 +95,27 @@
         <button disabled={busy} type="button" on:click={()=>{state=null;code='';}}>{$t("Start again")}</button>
       {:else}
         {#if state}<p>Your previous request could not be completed or has expired. Start a new request.</p>{/if}
+        <p>See our <a href="/privacy">privacy notice</a> for how we use signup and application information. If you need help using this form, email <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a>.</p>
         <label>I want to<select disabled={busy} bind:value={kind}><option value="owner">Create my business workspace</option><option value="join">Request to join an existing business</option></select></label>
-        <label>{$t("Email")}<input disabled={busy} type="email" maxlength="254" autocomplete="email" bind:value={email} required/></label>
-        {#if sender}<p>Verification codes are sent from <strong>{sender}</strong>.</p>{/if}
-        <label>{$t("Password")}<input disabled={busy} type="password" minlength="12" maxlength="256" autocomplete="new-password" bind:value={password} required/><small>At least 12 characters. An authenticator is also required at sign-in.</small></label>
-        {#if kind==='join'}<label>Company key from your business owner<input disabled={busy} bind:value={tenant} maxlength="64" pattern={'[A-Za-z0-9][A-Za-z0-9_\\-]{0,63}'} required/></label>{/if}
-        {#if kind==='owner'}
-          <p>{applicationPolicy.guidance}</p>
-          {#if !applicationPolicy.intake_enabled}<p role="status">New business applications are currently closed. Existing accounts can still sign in.</p>{/if}
-          <label>Business name<input disabled={busy} bind:value={businessName} maxlength="120" required/></label>
-          <label>Business website (optional)<input disabled={busy} type="url" placeholder="https://example.com" bind:value={website} maxlength="2048"/></label>
-          <label>What does your business do? {website?'(optional)':''}<textarea disabled={busy} bind:value={description} maxlength="2000" required={!website} rows="3"></textarea></label>
-          <label>Selected plan<select disabled={busy} bind:value={planId}>{#each applicationPolicy.plans as plan}<option value={plan.id}>{plan.name} · {pounds(plan.monthly_pence)}/month</option>{/each}</select>
-            {#if chosenPlan}<small>Billed monthly. Optional one-time setup help ({pounds(chosenPlan.setup_pence)}) is offered when you pay, after approval; you can skip it.</small>{/if}</label>
-          <label><span><input disabled={busy} type="checkbox" bind:checked={acceptedTerms} required/> I agree to the <a href="/acceptable-use" target="_blank" rel="noopener noreferrer">Acceptable Use Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a>.</span></label>
-          <p>No payment now. After manual approval, complete secure checkout. AI usage credit is purchased separately.</p>
-        {:else}<p>Your verified request goes to this business’s owner. Approval grants staff access only, with no billing permissions by default.</p>{/if}
-        <button disabled={busy||(kind==='owner'&&!applicationPolicy.intake_enabled)} type="submit">{busy?'Sending…':kind==='owner'?'Apply and verify email':'Send verification code'}</button>
+        {#if kind==='owner'&&!applicationPolicy.intake_enabled}
+          <p role="status">New business applications are paused. Existing customers can sign in and staff can still request to join an existing business.</p>
+          <p>If your business has already been approved and you need help with your service, email <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a>.</p>
+        {:else}
+          <label>{$t("Email")}<input disabled={busy} type="email" maxlength="254" autocomplete="email" bind:value={email} required/></label>
+          {#if sender}<p>Verification codes are sent from <strong>{sender}</strong>.</p>{/if}
+          <label>{$t("Password")}<input disabled={busy} type="password" minlength="12" maxlength="256" autocomplete="new-password" bind:value={password} required/><small>At least 12 characters. An authenticator is also required at sign-in.</small></label>
+          {#if kind==='join'}<label>Company key from your business owner<input disabled={busy} bind:value={tenant} maxlength="64" pattern={'[A-Za-z0-9][A-Za-z0-9_\\-]{0,63}'} required/></label>{/if}
+          {#if kind==='owner'}
+            <p>{applicationPolicy.guidance}</p>
+            <label>Business name<input disabled={busy} bind:value={businessName} maxlength="120" required/></label>
+            <label>Business website (optional)<input disabled={busy} type="url" placeholder="https://example.com" bind:value={website} maxlength="2048"/></label>
+            <label>What does your business do? {website?'(optional)':''}<textarea disabled={busy} bind:value={description} maxlength="2000" required={!website} rows="3"></textarea></label>
+            <label><span><input disabled={busy} type="checkbox" bind:checked={acceptedTerms} required/> I agree to the <a href="/acceptable-use" target="_blank" rel="noopener noreferrer">Acceptable Use Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a>.</span></label>
+            {#if planInterest}<p>You came from the <strong>{planInterest}</strong> plan. Applying does not buy or commit you to it.</p>{/if}
+            <p>No payment now. Verify your email and wait for us to review your business. If approved, choose a plan in your workspace. AI credit for paid replies is separate.</p>
+          {:else}<p>Your verified request goes to this business’s owner. Approval grants staff access only, with no billing permissions by default.</p>{/if}
+          <button disabled={busy} type="submit">{busy?'Sending…':kind==='owner'?'Apply and verify email':'Send verification code'}</button>
+        {/if}
       {/if}
     </form>
   {/if}

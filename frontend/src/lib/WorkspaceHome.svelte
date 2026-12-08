@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type {HomeChannelActivity} from './statisticsTypes';
  import {t} from './i18n';
  import {base} from './consoleBase';
  import {sectionHref,workspaceHref} from './workspaceArchitecture';
@@ -10,7 +11,8 @@
  export let activityReady=false,activityLoading=false;
  export let permissions:string[]=[];
  export let apiPrefix='';
- export let insights:{kpis:{inbound:number;sessions:number;leads:number};sales_funnel:{active:number;won:number;handoffs:number};leads:{lead_id:string;name?:string|null;phone?:string|null;status:string;updated_utc:string}[]};
+ export let refreshActivity:()=>void;
+ export let insights:{channelActivity:HomeChannelActivity[];kpis:{inbound:number;sessions:number;leads:number};sales_funnel:{active:number;won:number;handoffs:number};leads:{lead_id:string;name?:string|null;phone?:string|null;status:string;updated_utc:string}[]};
  const may=(permission:string)=>permissions.includes(permission);
  $: analytics=permissions.includes('analytics.read');
  $: active=activation?.active===true;
@@ -82,11 +84,17 @@
 
 <div class="home-layout">
  <div class="home-main">
-  {#if analytics&&!activityReady}<section class="home-panel"><h3>{$t(activityLoading?'Loading activity…':'Activity is not available')}</h3><p>{$t('Recorded activity will appear when the report is available. Unavailable totals are not shown as zero.')}</p></section>{/if}
+  {#if analytics&&!activityReady}<section class="home-panel"><h3>{$t(activityLoading?'Loading activity…':'Activity is not available')}</h3><p>{$t('Recorded activity will appear when the report is available. Unavailable totals are not shown as zero.')}</p>{#if !activityLoading}<button type="button" on:click={refreshActivity}>{$t('Refresh')}</button>{/if}</section>{/if}
   {#if analytics && activityReady}<section class="overview-metrics" aria-label={$t('Activity in the last 7 days')}><div><span>{$t('Customer messages')}</span><strong>{insights.kpis.inbound}</strong><small>{$t('Last 7 days')}</small></div><div><span>{$t('Active leads')}</span><strong>{insights.sales_funnel.active}</strong><small>{$t('Current pipeline')}</small></div><div><span>{$t('Won leads')}</span><strong>{insights.sales_funnel.won}</strong><small>{$t('Recorded outcomes')}</small></div></section>{/if}
+  {#if analytics && activityReady}
+   <section class="home-panel"><header><div><h3>{$t('Channel activity')}</h3><p>{$t('Last 7 days')}</p></div><div class="activity-actions"><button type="button" on:click={refreshActivity}>{$t('Refresh')}</button><a href={sectionHref(base,'statistics',tenant)}>{$t('View statistics')} →</a></div></header>
+    <div class="activity-grid">{#each insights.channelActivity as row}<div><strong>{$t(row.name)}</strong><b>{row.value===null?'—':row.value.toLocaleString()}</b><small>{$t(row.value===null?'Unavailable':row.detail)}</small>{#if row.secondary!==null}<small>{$t(row.secondaryLabel)} · {row.secondary.toLocaleString()}</small>{/if}</div>{/each}</div>
+   </section>
+  {/if}
   {#if tasks.length}<section class="home-panel tasks"><header><h3>{$t('Next steps')}</h3><span>{$t('{count} to review',{count:tasks.length})}</span></header>{#each tasks as task}<a href={sectionHref(base,task.section,tenant)}><div><strong>{$t(task.label)}</strong><small>{$t(task.hint)}</small></div><span aria-hidden="true">→</span></a>{/each}</section>{/if}
   {#if analytics && activityReady}<section class="home-panel"><header><div><h3>{$t('Recent enquiries')}</h3><p>{$t('Your latest recorded leads. Open Sales to manage the next step.')}</p></div><a href={sectionHref(base,'pipeline',tenant)}>{$t('View sales')} →</a></header><div class="enquiries">{#each insights.leads.slice(0,5) as lead}<a href={sectionHref(base,'pipeline',tenant)}><span class="person" aria-hidden="true">{(lead.name||'?').charAt(0).toUpperCase()}</span><div><strong>{lead.name||lead.phone||$t('Customer enquiry')}</strong><small>{new Date(lead.updated_utc).toLocaleDateString()}</small></div><span class="lead-status">{lead.status}</span></a>{:else}<div class="empty"><h4>{$t('Ready for your first enquiry')}</h4><p>{$t('Customer leads will appear here when contact details are shared with your assistant.')}</p></div>{/each}</div></section>{/if}
   <section class="home-panel"><header><h3>{$t('Quick actions')}</h3></header><div class="quick-actions">{#if may('conversations.read')}<a href={sectionHref(base,'conversations',tenant)}><span>{$t('View messages')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('offerings.read')}<a href={sectionHref(base,'catalog',tenant)}><span>{$t('Update products & services')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('business_settings.read')}<a href={workspaceHref(base,'channels','website',tenant,'test')}><span>{$t('Test my assistant')}</span><span aria-hidden="true">→</span></a><a href={sectionHref(base,'faqs',tenant)}><span>{$t('Update an answer')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('integrations.read')}<a href={sectionHref(base,'whatsapp-qr',tenant)}><span>{$t('Connect WhatsApp')}</span><span aria-hidden="true">→</span></a>{/if}<a href={sectionHref(base,'account',tenant)}><span>{$t('Manage account security')}</span><span aria-hidden="true">→</span></a></div></section>
+  {#if may('business_settings.read')}<section class="home-panel tasks"><header><h3>{$t('Before going live')}</h3></header><p>{$t('Business activation enables service. Review these steps before sending customers to your assistant.')}</p><a href={sectionHref(base,'profile',tenant)}>{$t('Review current prices, policies and contact details')} →</a><a href={workspaceHref(base,'channels','website',tenant,'test')}>{$t('Test answers, follow-up questions and human handoff')} →</a><a href={sectionHref(base,'website',tenant)}>{$t('Install and test your widget on mobile and desktop')} →</a>{#if may('view_costs')}<a href={sectionHref(base,'budget',tenant)}>{$t('Check AI funds, the selected model and spending alerts')} →</a>{/if}<p>{$t('Complete these checks again after changing your knowledge, integrations or plan.')}</p></section>{/if}
  </div>
  <aside class="home-side">
   {#if may('view_costs')}{#key tenant}<BillingOverview {tenant} compact canViewCosts {apiPrefix}/>{/key}{/if}
@@ -129,6 +137,14 @@
  .ch-info small{font-size:var(--v7-text-xs);color:var(--v7-muted);line-height:1.4}
  .ch-go{margin-inline-start:auto;color:var(--v7-accent);font-weight:600}
  .exp-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#fff4db;border:1px solid #e6c67c;color:#7a4f00;font-size:11px;font-weight:700}
+
+ .activity-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+ .home-panel button{background:var(--v7-surface);color:var(--v7-ink);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);padding:8px 12px;cursor:pointer;font-size:var(--v7-text-xs);font-weight:600;min-height:36px}
+ .activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+ .activity-grid>div{border-inline-start:2px solid var(--v7-line);padding-inline-start:12px;display:grid;gap:6px}
+ .activity-grid strong,.activity-grid small{font-size:var(--v7-text-xs)}
+ .activity-grid b{font-size:var(--v7-text-xl);font-variant-numeric:tabular-nums}
+ .activity-grid small{color:var(--v7-muted)}
 
  .home-layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);gap:24px}
  .home-main,.home-side{display:flex;flex-direction:column;gap:20px;min-width:0}

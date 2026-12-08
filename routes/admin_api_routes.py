@@ -55,6 +55,7 @@ _PUBLIC_ACTION_ERRORS = (
     'Invalid consultation slot', 'Invalid or repeated slot ID',
     'Invalid consultation slot time', 'Invalid consultation slot label',
     'Invalid quote settings', 'Invalid callback settings',
+    'Enter a public HTTPS team support link without query parameters.',
 )
 
 
@@ -382,7 +383,10 @@ def api_test_agent():
     message = data.get("message")
     if not isinstance(message, str) or not message.strip() or len(message) > 4000:
         return jsonify(error="message_must_be_1_to_4000_characters"), 400
-    signer = URLSafeTimedSerializer(current_app.secret_key, salt="console-agent-test-v1")
+    preview = data.get('preview', 'chat')
+    if preview not in ('chat', 'phone'):
+        return jsonify(error='invalid_preview'), 400
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt="console-agent-test-v1" if preview == "chat" else "console-phone-test-v1")
     owner = hashlib.sha256(session["_csrf"].encode()).hexdigest()
     token = data.get("conversation_token")
     if token:
@@ -407,6 +411,39 @@ def api_test_agent():
     limited = enforce(tenant, console=True)
     if limited is not None:
         return limited
+    if preview == 'phone':
+        from service import business_channels, channel_worker
+        from service.ai_disclosure import phone_copy
+        config = business_channels.settings(get_container().storage, tenant)['phone']
+        language = config['language']
+        if not data.get('conversation_token'):
+            reply = phone_copy(language, 'automatic') + ' ' + phone_copy(language, 'question', handover=bool(config['handover_number']))
+            return jsonify(reply=reply, language=language, conversation_token=token, actions=[])
+        if identity.get('take_message'):
+            return jsonify(reply=phone_copy(language, 'saved'), ended=True, conversation_token=token, actions=[])
+        turn = identity.get('turn', 1)
+        transfer = message.strip() == '0' and bool(config['handover_number'])
+        if message.strip() in ('0', '9'):
+            outcome = 'transfer' if transfer else 'message' if message.strip() == '0' else 'end'
+        else:
+            import time
+            from service.business_operations import PHONE_REPLY_WINDOW
+            started = time.monotonic()
+            try:
+                reply, routine = channel_worker._answer(get_container(), {'tenant':tenant, 'channel':'phone',
+                    'conversation_id':identity['id'], 'payload':{'language':language}}, message.strip(), phone_preview=True)
+            except Exception:
+                routine = False
+            if routine and time.monotonic() - started < PHONE_REPLY_WINDOW:
+                end = turn >= 12
+                reply += ' ' + phone_copy(language, 'end' if end else 'anything_else', handover=bool(config['handover_number']))
+                return jsonify(reply=reply, ended=end, conversation_token=signer.dumps({**identity, 'turn':turn+1}), actions=[])
+            outcome = 'transfer' if config.get('auto_transfer') and config['handover_number'] else 'followup'
+        key = {'transfer':'connecting', 'message':'message', 'end':'goodbye', 'followup':'followup'}[outcome]
+        if outcome == 'message':
+            token = signer.dumps({**identity, 'take_message':True})
+        return jsonify(reply=phone_copy(language, key, handover=outcome=='transfer'), outcome=outcome,
+                       ended=outcome!='message', actions=[], conversation_token=token)
     try:
         result = container.handler.handle(message.strip(), tenant=tenant, session_id=identity["id"],
                                           channel="test", metadata={"source": "console_test"})
@@ -620,8 +657,9 @@ def _platform_promotions_report():
     tenant = _tenant()
     raw = platform_promotions.document(_storage(), tenant)
     settings = platform_promotions.validate(raw) if raw is not None else platform_promotions.DEFAULTS.copy()
+    settings['setup_enabled'] = False
     response = jsonify(available=True, settings=settings, revision=revision(raw),
-                       referral=referrals.public_offer(tenant))
+                       referral=referrals.public_offer(tenant), campaign_code='MHIGHSTREET')
     response.headers['Cache-Control'] = 'no-store'
     return response
 
@@ -651,9 +689,11 @@ def api_platform_promotions_put():
             or not re.fullmatch(r'[a-f0-9]{64}', body['revision'])):
         return jsonify(error='invalid_platform_promotions'), 400
     try:
-        settings = platform_promotions.validate(body['settings'])
+        settings = platform_promotions.validate(body['settings'], allow_legacy=False)
     except ValueError:
         return jsonify(error='invalid_platform_promotions'), 400
+    if settings['setup_enabled']:
+        return jsonify(error='setup_campaign_retired'), 400
     _audited_json_write(_storage(), _tenant(), platform_promotions.FILENAME, settings,
                         action='platform_promotions.update', expected_revision=body['revision'])
     request.environ.pop('v7.platform_promotions', None)
@@ -1266,20 +1306,26 @@ def api_business_channels_put():
     try:
         value = channels.validate(data['settings'])
         ready = channels.readiness(get_container(), tenant)
-        for channel, config in value.items():
-            if config['enabled'] and not ready['channels'][channel]['in_plan']:
-                return jsonify(error='channel_not_in_plan'), 403
-            if config['enabled'] and not ready['grants'][channel]:
-                return jsonify(error='channel_not_granted'), 403
-            if config['enabled'] and not (ready['channels'][channel]['configured'] and ready['worker_enabled']):
-                return jsonify(error='channel_connection_required'), 409
-            if channel == 'email':
-                from service import business_email_setup as setup
-                email_setup = setup.status(get_container(), tenant)
-                if config['enabled'] and not email_setup['can_enable']:
-                    return jsonify(error='email_setup_verification_required'), 409
-                if config['provider_cleanup'] != 'keep' and not ready['channels']['email']['provider_cleanup_available']:
-                    return jsonify(error='email_cleanup_not_supported'), 409
+        # A connection outage must not prevent an owner from switching handling off.
+        previous = ready['settings']
+        disabling_only = any(previous[key]['enabled'] and not row['enabled'] for key, row in value.items()) and all(
+            row == previous[key] or row == {**previous[key], 'enabled': False} for key, row in value.items()
+        )
+        if not disabling_only:
+            for channel, config in value.items():
+                if config['enabled'] and not ready['channels'][channel]['in_plan']:
+                    return jsonify(error='channel_not_in_plan'), 403
+                if config['enabled'] and not ready['grants'][channel]:
+                    return jsonify(error='channel_not_granted'), 403
+                if config['enabled'] and not (ready['channels'][channel]['configured'] and ready['worker_enabled']):
+                    return jsonify(error='channel_connection_required'), 409
+                if channel == 'email':
+                    from service import business_email_setup as setup
+                    email_setup = setup.status(get_container(), tenant)
+                    if config['enabled'] and not email_setup['can_enable']:
+                        return jsonify(error='email_setup_verification_required'), 409
+                    if config['provider_cleanup'] != 'keep' and not ready['channels']['email']['provider_cleanup_available']:
+                        return jsonify(error='email_cleanup_not_supported'), 409
     except ValueError as exc:
         return _validation_failure(exc, 'invalid_channel_settings')
     _audited_json_write(storage, tenant, channels.FILENAME, value, action='business.channels.update')
@@ -1392,6 +1438,8 @@ def api_business_operations_decision(operation_id):
         job = operations.get(tenant, operation_id)
         if job is None:
             abort(404)
+        if job['conversation_id'] == 'platform-support':
+            abort(403)
         if data.get('decision') == 'approve' and not channels.active(_storage(), tenant, job['channel']):
             return jsonify(error='channel_disabled'), 409
         # Audit the authorised instruction before mutating the queue. An audit
@@ -1578,6 +1626,9 @@ def api_insights():
         "leads": leads,
         "overview_daily": overview_daily,
     }
+    if request.args.get('home_channels') == '1':
+        from service.business_operations import channel_counts
+        payload['home_channel_counts'] = channel_counts(tenant, minutes)
     if has_permission(user,'view_costs'):
         from service.ai_budget import customer_report
         budget=customer_report(tenant)
@@ -1697,7 +1748,8 @@ def api_questions():
 @bp.get("/leads")
 def api_leads():
     limit = _int_arg("limit", 50, maximum=200)
-    return jsonify(get_leads(tenant=_tenant(), limit=limit))
+    return jsonify(get_leads(tenant=_tenant(), limit=limit, query=request.args.get('q', '')[:150],
+                             lead_id=request.args.get('lead_id', '')[:256]))
 
 
 _LEAD_STATUSES = {"Open", "Contacted", "Qualified", "Won", "Lost"}
@@ -1720,42 +1772,62 @@ def api_lead_status_put(lead_id: str):
 
 @bp.get("/conversations")
 def api_conversations():
-    from service.analytics_db import _conn, _ensure_ready, _since, _norm_tenant
+    from service.analytics_db import _conn, _ensure_ready, _since, _norm_tenant, search_terms
     from service import session_store
     from service.conversation_views import conversation_message
     tenant = _norm_tenant(_tenant())
-    since = _since(_int_arg("minutes", 1440, maximum=43200))
+    since = None if request.args.get("period") == "all" else _since(_int_arg("minutes", 1440, maximum=43200))
     try:
         before = int(request.args.get("before", "9223372036854775807"))
     except ValueError:
         abort(400)
     if not 1 <= before <= 9223372036854775807:
         abort(400)
+    channel = request.args.get('channel', '').strip().lower()
+    if len(channel) > 50:
+        abort(400)
+    terms = search_terms(request.args.get('q', '')[:150])
+    postgres = session_store._using_postgres()
+    mark = '%s' if postgres else '?'
+    schema = 'v7_private.' if postgres else ''
+    filters = [f'm.id < {mark}']
+    args = [tenant, before]
+    if since:
+        filters.append(f'm.ts_utc >= {mark}')
+        args.append(since)
+    if channel:
+        filters.append(f'LOWER(m.channel) = {mark}')
+        args.append(channel)
+    contacts = bool(terms) and has_permission(management_user(), 'customers.read')
+    for term in terms:
+        predicate = f"LOWER(COALESCE(m.text,'') || ' ' || m.channel || ' ' || CAST(m.ts_utc AS TEXT)) LIKE {mark} ESCAPE '!'"
+        args.append(term)
+        if contacts:
+            # Build the matching identifier sets once per term, including on SQLite.
+            # A correlated lookup would scan every tenant contact for each message.
+            matched = (f"FROM {schema}leads WHERE tenant={mark} AND "
+                       f"LOWER(COALESCE(name,'') || ' ' || COALESCE(phone,'')) LIKE {mark} ESCAPE '!'")
+            predicate += (f" OR m.lead_id IN (SELECT lead_id {matched} AND lead_id NOT IN ('','unknown'))"
+                          f" OR m.session_id IN (SELECT last_session_id {matched} "
+                          "AND last_session_id NOT IN ('','unknown'))")
+            args.extend([tenant, term, tenant, term])
+        filters.append('(' + predicate + ')')
+    # Keep public message numbers scoped to this business across searches and pages.
+    sql = (f"WITH tenant_messages AS (SELECT ROW_NUMBER() OVER (ORDER BY id) AS id, ts_utc, "
+           f"channel,event_type,text,session_id,lead_id FROM {schema}events WHERE tenant={mark} "
+           "AND event_type IN ('msg_in','msg_out','navigation_click')) "
+           "SELECT m.id,m.ts_utc,m.channel,m.event_type,m.text,m.session_id FROM tenant_messages m WHERE "
+           + ' AND '.join(filters) + " ORDER BY m.id DESC LIMIT 51")
     _ensure_ready()
-    if session_store._using_postgres():
+    if postgres:
         from psycopg.rows import dict_row
-        with session_store.postgres_connection(tenant) as db:
-            with db.cursor(row_factory=dict_row) as cursor:
-                rows = cursor.execute(
-                    "WITH tenant_messages AS ("
-                    "SELECT ROW_NUMBER() OVER (ORDER BY id) AS id, ts_utc, channel, event_type, text, session_id "
-                    "FROM v7_private.events WHERE tenant=%s AND event_type IN ('msg_in','msg_out','navigation_click')) "
-                    "SELECT id, ts_utc, channel, event_type, text, session_id FROM tenant_messages "
-                    "WHERE id<%s AND ts_utc>=%s ORDER BY id DESC LIMIT 51",
-                    (tenant, before, since),
-                ).fetchall()
-        return jsonify(messages=[conversation_message(row, tenant, current_app.secret_key) for row in rows[:50]], has_more=len(rows) > 50,
-                       next_before=rows[49]["id"] if len(rows) > 50 else None)
-    with _conn() as db:
-        rows = db.execute(
-            "WITH tenant_messages AS ("
-            "SELECT ROW_NUMBER() OVER (ORDER BY id) AS id, ts_utc, channel, event_type, text, session_id "
-            "FROM events WHERE tenant=? AND event_type IN ('msg_in','msg_out','navigation_click')) "
-            "SELECT id, ts_utc, channel, event_type, text, session_id FROM tenant_messages "
-            "WHERE id<? AND ts_utc>=? ORDER BY id DESC LIMIT 51", (tenant, before, since)
-        ).fetchall()
-    return jsonify(messages=[conversation_message(row, tenant, current_app.secret_key) for row in rows[:50]], has_more=len(rows) > 50,
-                   next_before=rows[49]["id"] if len(rows) > 50 else None)
+        with session_store.postgres_connection(tenant) as db, db.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(sql, args).fetchall()
+    else:
+        with _conn() as db:
+            rows = db.execute(sql, args).fetchall()
+    return jsonify(messages=[conversation_message(row, tenant, current_app.secret_key) for row in rows[:50]],
+                   has_more=len(rows) > 50, next_before=rows[49]["id"] if len(rows) > 50 else None)
 
 
 @bp.get("/integrations")

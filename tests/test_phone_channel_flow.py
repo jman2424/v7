@@ -1,5 +1,7 @@
 """Signed call continuations, live mode changes and bounded waiting."""
 import json
+
+import pytest
 from xml.etree import ElementTree
 
 from routes.business_channel_routes import _phone_signer
@@ -59,7 +61,8 @@ def test_legacy_turn_without_a_signed_mode_is_review_only(client, app, configure
     assert job['payload']['mode_at_intake'] == 'review'
 
 
-def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured):
+@pytest.mark.parametrize('reply', ['We open at ten.', 'Which location are you visiting?'])
+def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured, reply):
     payload = {
         'recipient': '+447700900001', 'call': CALL, 'turn': 1, 'text': 'When do you open?',
         'mode_at_intake': 'automatic', 'transcript_needs_review': False,
@@ -67,7 +70,7 @@ def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured):
     job, _ = operations.enqueue('EXAMPLE', 'phone', CALL+':1', 'phone:'+CALL, '+447700900002',
                                 payload, daily_limit=20)
     leased = operations.claim('EXAMPLE')
-    assert operations.finish('EXAMPLE', job['id'], leased['lease'], 'completed', reply='We open at ten.',
+    assert operations.finish('EXAMPLE', job['id'], leased['lease'], 'completed', reply=reply,
                              payload={**payload, 'phone_reply_verified': True})
     with app.app_context():
         token = _phone_signer().dumps({'tenant': 'EXAMPLE', 'call': CALL, 'job': job['id'], 'turn': 1, 'poll': 0})
@@ -75,7 +78,10 @@ def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured):
     result = phone(client, app, '/channels/phone/poll?token='+token)
 
     assert result.status_code == 200
-    assert 'We open at ten.' in result.text
+    assert reply in result.text
+    if reply.endswith('?'):
+        assert ElementTree.fromstring(result.data).find('Gather/Say').text == reply
+        assert phone_copy('en-GB', 'anything_else') not in result.text
 
 
 def test_transcript_that_exceeds_the_queue_limit_gets_a_safe_handoff(client, app, configured):
@@ -205,3 +211,12 @@ def test_silence_after_a_spoken_answer_uses_the_normal_close(client, app, config
     end = phone(client, app, _next_path(retry, 'Gather'))
     assert phone_copy('en-GB', 'end') in end.text
     assert phone_copy('en-GB', 'silent') not in end.text
+
+
+def test_fast_phone_turn_skips_waiting_announcement_and_slow_turn_announces_once(client, app, configured):
+    gather = _next_path(phone(client, app), 'Gather')
+    response = phone(client, app, gather, SpeechResult='When do you open?')
+    for poll in range(4):
+        spoken = [node.text for node in ElementTree.fromstring(response.data).findall('Say')]
+        assert spoken == ([phone_copy('en-GB', 'waiting')] if poll == 2 else [])
+        response = phone(client, app, _next_path(response, 'Redirect'))

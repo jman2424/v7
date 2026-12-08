@@ -16,14 +16,14 @@ stripe = stripe_fixture
 
 def details(**changes):
     return {'business_name': 'Synthetic detailing company', 'website': '',
-            'description': 'Vehicle detailing and paint correction', 'plan_id': 'business',
-            'accepted_terms': True, 'policy_version': 'draft-1', **changes}
+            'description': 'Vehicle detailing and paint correction',
+            'accepted_terms': True, 'policy_version': 'draft-2', **changes}
 
 
 @pytest.fixture
 def intake(app):
     value = json.loads(applications._json(applications.DEFAULT_SETTINGS))
-    value.update(intake_enabled=True, legal_review_completed=True, owner_email='operator@example.test')
+    value.update(intake_enabled=True, legal_review_completed=True, owner_email_enabled=True, owner_email='operator@example.test')
     with applications.database(write=True) as db:
         applications._execute(db, 'INSERT INTO business_application_settings VALUES (1,?)', (applications._json(value),))
     return value
@@ -53,6 +53,8 @@ def apply(workspace):
 
 
 def decide(workspace, decision, **kwargs):
+    if decision == 'reject':
+        kwargs.setdefault('message', 'The business primarily offers an excluded activity under the eligibility policy.')
     _, operator, tenant = workspace
     row = operator.get('/business-applications/review?tenant=' + tenant).json['application']
     return operator.post('/business-applications/review?tenant=' + tenant,
@@ -150,6 +152,18 @@ def test_duplicate_application_and_stale_decision_are_conflicts(workspace):
     assert client.get('/business-applications/current?tenant=' + tenant).json['application']['status'] == 'APPROVED'
 
 
+def test_rejection_requires_a_public_reason_and_keeps_internal_notes_private(workspace):
+    client, _, tenant = workspace
+    apply(workspace)
+    assert decide(workspace, 'reject', message=' ').status_code == 400
+    reason = 'The business primarily offers gambling, which is excluded under the eligibility policy.'
+    assert decide(workspace, 'reject', message=reason, note='Internal evidence notes').status_code == 200
+    public = client.get('/business-applications/current?tenant=' + tenant).json['application']
+    assert reason in public['public_message']
+    assert 'request reconsideration' in public['public_message']
+    assert 'Internal evidence notes' not in str(public)
+
+
 def test_open_checkout_and_uncertain_creation_prevent_revocation(workspace, stripe):
     client, _, tenant = workspace
     apply(workspace)
@@ -168,13 +182,19 @@ def test_open_checkout_and_uncertain_creation_prevent_revocation(workspace, stri
         applications.verify_payment(tenant, 'uncertain-reference', 'platform')
 
 
-def test_approved_checkout_reuses_plan_but_does_not_activate(workspace, stripe, monkeypatch):
+def test_approved_application_can_choose_a_plan_before_checkout(workspace, stripe, monkeypatch):
     client, _, tenant = workspace
-    apply(workspace)
+    assert apply(workspace)['plan_id'] is None
+    select_url = '/billing/select-plan?tenant=' + tenant
+    assert client.post(select_url, json={'plan_id': 'business'}).status_code == 403
     assert decide(workspace, 'approve').status_code == 200
     monkeypatch.setenv('V7_VAT_REGISTERED', 'false')
     stripe.return_value = {'id': 'cs_application', 'url': 'https://checkout.stripe.com/c/pay/application'}
-    response = client.post('/billing/checkout?tenant=' + tenant, json={'kind': 'platform'})
+    url = '/billing/checkout?tenant=' + tenant
+    assert client.post(url, json={'kind': 'platform'}).status_code == 400
+    stripe.assert_not_called()
+    assert client.post(select_url, json={'plan_id': 'business'}).status_code == 200
+    response = client.post(url, json={'kind': 'platform'})
     assert response.status_code == 200, response.json
     payload = stripe.call_args.args[2]
     assert payload['metadata[tenant]'] == tenant and payload['metadata[plan_id]'] == 'business'
@@ -182,8 +202,6 @@ def test_approved_checkout_reuses_plan_but_does_not_activate(workspace, stripe, 
     with client.application.app_context():
         assert not tenant_access.activation(tenant)['active']
         applications.verify_payment(tenant, payload['metadata[billing_ref]'], 'platform')
-    wrong_plan = client.post('/billing/checkout?tenant=' + tenant, json={'kind': 'implementation', 'plan_id': 'starter'})
-    assert wrong_plan.status_code == 409
 
 
 def test_changed_details_reopen_review_without_resetting_account(workspace):
@@ -247,12 +265,13 @@ def test_notification_outbox_survives_failure_and_omits_private_notes(workspace,
     assert sum(call.kwargs['idempotency_key'] == first_key for call in sent.call_args_list) == 2
 
 
-def test_settings_are_typed_and_cannot_enable_unreviewed_policy(workspace):
+def test_intake_switch_does_not_require_recorded_legal_review(workspace):
     _, operator, _ = workspace
     value = operator.get('/business-applications/settings').json['settings']
     response = operator.put('/business-applications/settings', json={**value, 'legal_review_completed': False})
-    assert response.status_code == 400
-    assert operator.put('/business-applications/settings', json={**value, 'research_enabled': 'true'}).status_code == 400
+    assert response.status_code == 200
+    apply(workspace)
+    assert operator.put('/business-applications/settings', json={**response.json['settings'], 'research_enabled': 'true'}).status_code == 400
 
 
 def test_simultaneous_reviewers_cannot_overwrite_a_decision(workspace, app):
@@ -263,7 +282,8 @@ def test_simultaneous_reviewers_cannot_overwrite_a_decision(workspace, app):
         client = app.test_client()
         client.set_cookie('session', cookies.value)
         return client.post('/business-applications/review?tenant=' + tenant,
-                           json={'revision': 1, 'decision': decision}).status_code
+                           json={'revision': 1, 'decision': decision,
+                                 'message': 'The named activity is outside the eligibility policy.'}).status_code
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(submit, ['approve', 'reject']))
     assert sorted(results) == [200, 409]
@@ -289,7 +309,7 @@ def test_full_approved_application_to_verified_subscription_and_optional_assista
             return invoices[path.rsplit('/', 1)[1]]
         raise AssertionError('Unexpected synthetic provider call')
     stripe.side_effect = provider
-    assert client.post('/billing/checkout?tenant=' + tenant, json={'kind': 'platform'}).status_code == 200
+    assert client.post('/billing/checkout?tenant=' + tenant, json={'kind': 'platform', 'plan_id': 'business'}).status_code == 200
     assert not tenant_access.activation(tenant)['active']
     invoices['in_applicationmonthly'] = {'id':'in_applicationmonthly','currency':'gbp','created':int(time.time()),
         'subscription':'sub_application','total':19900,'amount_paid':19900,'amount_remaining':0,
@@ -304,13 +324,26 @@ def test_full_approved_application_to_verified_subscription_and_optional_assista
     assert tenant_access.activation(tenant)['active']
     assert client.post('/billing/checkout?tenant=' + tenant,json={'kind':'implementation'}).status_code == 200
     invoices['in_applicationsetup'] = {'id':'in_applicationsetup','currency':'gbp','created':int(time.time()),
-        'customer':'cus_application','metadata':metadata['implementation'],'total':29900,'amount_paid':29900,
+        'customer':'cus_application','metadata':metadata['implementation'],'total':10000,'amount_paid':10000,
         'amount_remaining':0,'status':'paid','lines':{'data':[]}}
     deliver('in_applicationsetup')
     deliver('in_applicationsetup')
     assert tenant_access.activation(tenant)['active']
     with subscriptions.connection(tenant) as db:
-        assert db.execute('SELECT COUNT(*),SUM(paid) FROM billing_invoices WHERE tenant=?',(tenant,)).fetchone()[:] == (2,49800)
+        assert db.execute('SELECT COUNT(*),SUM(paid) FROM billing_invoices WHERE tenant=?',(tenant,)).fetchone()[:] == (2,29900)
+    # Follow the paid owner into setup, then use the widget as an anonymous visitor.
+    suffix = '?tenant=' + tenant
+    question, answer = 'Which detailing package is available?', 'The Meridian detailing package.'
+    assert client.put('/admin/api/faq' + suffix, json=[{'q': question, 'a': answer}]).status_code == 200
+    origin = 'https://shop.example.test'
+    assert client.put('/admin/api/widget' + suffix, json={'allowed_origins': [origin]}).status_code == 200
+    visitor = client.application.test_client()
+    chat = visitor.post('/chat_api', json={'tenant': tenant, 'message': question}, headers={'Origin': origin})
+    assert chat.status_code == 200, chat.json
+    assert answer in chat.json['reply']
+    report = client.get('/admin/api/conversations' + suffix)
+    assert report.status_code == 200
+    assert any(question in row['text'] for row in report.json['messages'])
     # A material change requests review without automatically ending paid service.
     storage = client.application.container.storage
     with client.application.app_context():
@@ -420,6 +453,7 @@ def test_checkout_retry_recovers_binding_after_interrupted_persistence(workspace
     client, _, tenant = workspace
     apply(workspace)
     assert decide(workspace, 'approve').status_code == 200
+    assert client.post('/billing/select-plan?tenant=' + tenant, json={'plan_id': 'business'}).status_code == 200
     monkeypatch.setenv('V7_VAT_REGISTERED', 'false')
     created = {'id':'cs_recovery','url':'https://checkout.stripe.com/c/pay/recovery'}
     stripe.return_value = created

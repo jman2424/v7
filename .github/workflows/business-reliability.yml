@@ -9,7 +9,8 @@ permissions:
 jobs:
   postgres:
     name: PostgreSQL isolation (${{ matrix.suite }})
-    runs-on: ubuntu-latest
+    # Keep the PostgreSQL matrix on a stable OS image.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +23,7 @@ jobs:
           POSTGRES_DB: v7_disposable_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd pg_isready --health-interval 5s
+          --health-cmd "pg_isready -U postgres -d v7_disposable_test" --health-interval 5s
           --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -33,7 +34,8 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - name: Install trusted audio decoder used in production
         if: matrix.suite == 'runtime'
-        timeout-minutes: 5
+        # Slow official mirrors can take several minutes to download FFmpeg.
+        timeout-minutes: 18
         run: |
           if ! command -v ffmpeg >/dev/null; then
             sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update

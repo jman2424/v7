@@ -7,7 +7,7 @@ const ts = require('../node_modules/typescript');
 
 const root = path.resolve(__dirname, '../..');
 const loader = fs.readFileSync(path.join(root, 'dashboard/static/js/public-analytics.js'), 'utf8');
-const preferences = fs.readFileSync(path.join(root, 'dashboard/static/js/ui-i18n.js'), 'utf8');
+const preferences = fs.readFileSync(path.join(root, 'dashboard/static/js/public-cookie-preferences.js'), 'utf8');
 const sveltePreferences = ts.transpileModule(fs.readFileSync(path.join(root, 'frontend/src/lib/i18n.ts'), 'utf8'), {
   compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true}
 }).outputText;
@@ -34,20 +34,19 @@ function element() {
   });
 }
 
-function harness({cookies = {}, pathname = '/', config = {measurement_id: measurementId}, missingConfig = false} = {}) {
+function harness({cookies = {}, pathname = '/', search = '?email=private@example.test', config = {measurement_id: measurementId}, missingConfig = false} = {}) {
   const jar = new Map(Object.entries({session: 'synthetic-session', v7_trusted_device: 'synthetic-proof', ...cookies}));
   const writes = [], scripts = [], intervals = [], broadcasts = [];
-  const banner = element(), opener = element(), close = element(), language = element(), analytics = element();
+  const banner = element(), opener = element(), close = element(), analytics = element();
   const essential = element(), save = element();
   essential.dataset.preferences = 'essential'; save.dataset.preferences = 'all';
   banner.querySelector = selector => ({
     '[data-close-cookie-preferences]': close,
-    '[data-consent-language]': language,
     '[data-consent-analytics]': analytics
   })[selector];
   const document = Object.assign(target(), {
     title: 'Public solution | V7', documentElement: {lang: 'en', dir: 'ltr'},
-    currentScript: {src: 'https://vertex-seven.com/static/js/ui-i18n.js'},
+    currentScript: {src: 'https://vertex-seven.com/static/js/public-cookie-preferences.js'},
     body: {style: {paddingBottom: '24px'}},
     head: {appendChild(script) { scripts.push(script); }},
     createElement() { return element(); },
@@ -58,7 +57,7 @@ function harness({cookies = {}, pathname = '/', config = {measurement_id: measur
     },
     querySelectorAll(selector) { return {
       '[data-open-cookie-preferences]': [opener], '[data-close-cookie-preferences]': [close],
-      '[data-preferences]': [essential, save], '[data-language-picker]': [], '[data-i18n]': []
+      '[data-preferences]': [essential, save]
     }[selector] || []; }
   });
   Object.defineProperty(document, 'cookie', {
@@ -80,9 +79,9 @@ function harness({cookies = {}, pathname = '/', config = {measurement_id: measur
     close() { this.closed = true; }
   }
   const location = {protocol: 'https:', origin: 'https://vertex-seven.com', pathname,
-    href: `https://vertex-seven.com${pathname}?email=private@example.test#private`, search: '?email=private@example.test', hash: '#private'};
-  const context = vm.createContext({document, window, location, navigator: {language: 'en-GB'}, URL,
-    CustomEvent: Event, Event, BroadcastChannel, fetch: async () => ({ok: false})});
+    href: `https://vertex-seven.com${pathname}${search}#private`, search, hash: '#private'};
+  const context = vm.createContext({document, window, location, navigator: {language: 'en-GB'}, URL, URLSearchParams,
+    CustomEvent: Event, Event, BroadcastChannel, fetch: () => { throw new Error('unexpected translation request'); }});
   const runUI = () => vm.runInContext(preferences, context);
   const runLoader = () => vm.runInContext(loader, context);
   const runSveltePreferences = () => {
@@ -97,7 +96,7 @@ function harness({cookies = {}, pathname = '/', config = {measurement_id: measur
     return exports;
   };
   const calls = () => (window.dataLayer || []).map(item => Array.from(item));
-  return {jar, writes, scripts, intervals, broadcasts, banner, opener, close, language, analytics, essential, save,
+  return {jar, writes, scripts, intervals, broadcasts, banner, opener, close, analytics, essential, save,
     document, window, location, runUI, runLoader, runSveltePreferences, calls};
 }
 
@@ -161,6 +160,20 @@ test('explicit consent loads once and sends one sanitized public page view', () 
   assert.equal(state.scripts.length, 1);
 });
 
+test('consented social profile visits keep only the two published UTM campaigns', () => {
+  for (const source of ['instagram', 'tiktok', 'unlisted']) {
+    const campaign = '?utm_source=' + source + '&utm_medium=social&utm_campaign=profile';
+    const state = harness({search: campaign + '&email=private@example.test'});
+    state.runLoader();
+    assert.equal(state.scripts.length, 0);
+    state.jar.set('v7_analytics_consent', 'v1%3Agranted');
+    state.window.emit('v7-analytics-consent-changed');
+    state.scripts[0].onload();
+    const view = state.calls().find(call => call[0] === 'event');
+    assert.equal(view[2].page_location, 'https://vertex-seven.com/' + (source === 'unlisted' ? '' : campaign));
+  }
+});
+
 test('withdrawal while tag is loading prevents configuration and page views', () => {
   const state = harness({cookies: {v7_analytics_consent: 'v1%3Agranted'}});
   state.runUI(); state.runLoader();
@@ -201,9 +214,9 @@ test('expiration and cross-tab withdrawal fail closed after a permitted visit', 
   assert.equal(state.window['ga-disable-' + measurementId], true);
 });
 
-test('close and Escape do not grant either optional category or alter page spacing', () => {
+test('close and Escape do not grant analytics or alter page spacing', () => {
   const state = harness(); state.runUI();
-  assert.equal(state.language.checked, false); assert.equal(state.analytics.checked, false);
+  assert.equal(state.analytics.checked, false);
   state.close.emit('click'); state.opener.emit('click'); state.document.emit('keydown', {key: 'Escape'});
   assert.equal(state.writes.length, 0); assert.equal(state.banner.hidden, true);
   assert.equal(state.opener.focused, true); assert.equal(state.document.body.style.paddingBottom, '24px');
@@ -211,25 +224,25 @@ test('close and Escape do not grant either optional category or alter page spaci
 
 test('legacy language opt-in never preselects or grants analytics', () => {
   const state = harness({cookies: {v7_preferences: 'all', v7_language: 'fr'}}); state.runUI();
-  assert.equal(state.banner.hidden, false); assert.equal(state.language.checked, true); assert.equal(state.analytics.checked, false);
+  assert.equal(state.banner.hidden, false); assert.equal(state.analytics.checked, false);
   state.save.emit('click');
   // The public site is English only: a previously saved language is no longer restored.
-  assert.equal(state.jar.get('v7_preferences'), 'all'); assert.equal(state.jar.get('v7_language'), 'en');
+  assert.equal(state.jar.get('v7_preferences'), 'all'); assert.equal(state.jar.get('v7_language'), 'fr');
   assert.equal(state.jar.get('v7_analytics_consent'), 'v1%3Adenied');
 });
 
 test('analytics opt-in does not require language storage', () => {
   const state = harness(); state.runUI(); state.analytics.checked = true; state.save.emit('click');
-  assert.equal(state.jar.get('v7_preferences'), 'essential'); assert.equal(state.jar.has('v7_language'), false);
+  assert.equal(state.jar.has('v7_preferences'), false); assert.equal(state.jar.has('v7_language'), false);
   assert.equal(state.jar.get('v7_analytics_consent'), 'v1%3Agranted');
   const record = state.writes.find(value => value.startsWith('v7_analytics_consent='));
   assert.match(record, /Max-Age=15552000; SameSite=Lax; Secure$/);
 });
 
-test('essential-only overrides both checked options and preserves security', () => {
+test('essential-only denies analytics and preserves unrelated preferences and security', () => {
   const state = harness({cookies: {v7_language: 'fr', _ga: 'synthetic-id'}}); state.runUI();
-  state.language.checked = true; state.analytics.checked = true; state.essential.emit('click');
-  assert.equal(state.jar.get('v7_preferences'), 'essential'); assert.equal(state.jar.has('v7_language'), false);
+  state.analytics.checked = true; state.essential.emit('click');
+  assert.equal(state.jar.has('v7_preferences'), false); assert.equal(state.jar.get('v7_language'), 'fr');
   assert.equal(state.jar.get('v7_analytics_consent'), 'v1%3Adenied'); assert.equal(state.jar.has('_ga'), false);
   assert.equal(state.jar.get('session'), 'synthetic-session'); assert.equal(state.jar.get('v7_trusted_device'), 'synthetic-proof');
 });

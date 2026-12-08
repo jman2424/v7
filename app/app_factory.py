@@ -245,7 +245,8 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
     def _public_promotion_context():
         if request.endpoint == 'root' or request.blueprint == 'public_seo':
             from service.platform_promotions import public_flags
-            return {'setup_offer_enabled': public_flags()['setup_enabled']}
+            return {'setup_offer_enabled': public_flags()['setup_enabled'],
+                    'setup_assistance_available': public_flags()['assistance_enabled']}
         return {}
 
     from service.login_limiter import LoginAttemptLimiter
@@ -283,10 +284,11 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
     @app.get("/")
     def root():
         site_origin = settings.BASE_URL.rstrip("/")
-        from service.plan_catalog import vat_percent, public_plans
+        from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, vat_percent, public_plans
         from service import referrals
         return render_template("home.html", site_origin=site_origin,
                                canonical_url=site_origin + "/", subscription_plans=public_plans(),
+                               public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
                                subscription_vat_percent=vat_percent(),
                                referral_offer=referrals.program(settings.BUSINESS_KEY))
 

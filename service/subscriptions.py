@@ -15,7 +15,7 @@ from connectors.billing import BillingClient
 from service import session_store, analytics_db, api_usage, plan_catalog
 from service.plan_catalog import VAT_PERCENT, INTERVALS, vat_percent, get_plan, price_pence, public_plans
 
-PRICES = {'platform': 40000, 'implementation': 20000, 'whatsapp': 20000}
+PRICES = {'platform': 40000, 'implementation': plan_catalog.SETUP_ASSISTANCE_PENCE, 'whatsapp': 20000}
 
 
 # Store only a verifier; the private redemption code is never sent to the browser.
@@ -203,10 +203,6 @@ def select_plan(tenant, plan_id):
             if not state or state['active_plan'] != plan_id:
                 raise ValueError('existing_subscription_requires_review')
             return dict(state)
-        if state and state['setup_plan'] and state['setup_plan'] != plan_id:
-            from service.billing_management import paid_setup_covers
-            if not paid_setup_covers(tenant, plan_id, state['setup_plan'], db=db):
-                raise ValueError('paid_setup_plan_requires_review')
         if row and row['implementation_paid'] and not state:
             raise ValueError('existing_setup_requires_review')
         # Different setup/monthly checkout generations must never be sold for
@@ -214,6 +210,7 @@ def select_plan(tenant, plan_id):
         pending = db.execute("SELECT 1 FROM billing_contracts WHERE tenant=? AND kind IN ('platform','implementation') AND subscription IS NULL AND status!='paid' AND checkout_expires>? LIMIT 1", (tenant,int(time.time()))).fetchone()
         if pending and (not state or state['selected_plan'] != plan_id):
             raise ValueError('cancel_pending_checkout_before_changing_plan')
+        plan_catalog.require_purchasable(plan)
         db.execute('INSERT INTO billing_plan_state (tenant,selected_plan) VALUES (?,?) ON CONFLICT(tenant) DO UPDATE SET selected_plan=excluded.selected_plan', (tenant,plan['id']))
     return plan_state(tenant)
 
@@ -342,12 +339,12 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
     from service import business_applications as applications
     applications.require_eligible(tenant)
     application = applications.get(tenant)
-    if application and not application['existing_service_preserved'] and kind in {'platform', 'implementation'}:
-        if plan_id is not None and plan_id != application['plan_id']:
-            raise applications.ApplicationError('application_plan_changed_review_required', 409)
-        plan_id = application['plan_id']
     if not isinstance(kind,str) or kind not in {'platform','implementation','whatsapp','api'} or not isinstance(month,str):
         raise ValueError('invalid_billing_item')
+    if kind == 'implementation':
+        from service.platform_promotions import public_flags
+        if not public_flags()['assistance_enabled']:
+            raise ValueError('setup_assistance_paused')
     if interval not in INTERVALS or (interval != 'month' and kind != 'platform'):
         raise ValueError('invalid_billing_interval')
     if interval != 'month':
@@ -362,10 +359,14 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
         contract = _contract(tenant,'platform')
         # Existing financial contracts retain their agreed legacy prices.
         legacy = bool(not state and (contract['subscription'] or contract['implementation_paid'] or contract['status'] != 'not_started' or contract['checkout']))
+        if application and not legacy and plan_id is None and not state:
+            raise ValueError('invalid_subscription_plan')
         if plan_id is not None or state or not legacy:
             chosen = plan_id if plan_id is not None else state['selected_plan'] if state else 'starter'
-            select_plan(tenant, chosen)
             plan = get_plan(chosen)
+            if kind == 'platform':
+                plan_catalog.require_purchasable(plan)
+            select_plan(tenant, chosen)
     elif plan_id is not None:
         raise ValueError('plan_not_applicable_to_billing_item')
     if interval != 'month' and not plan:
@@ -445,7 +446,8 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
         if previous.get('status') == 'open':
             previous_metadata = previous.get('metadata') or {}
             expected_version = 'tiered_v1' if plan else 'separate_implementation'
-            if (kind=='platform' and previous_metadata.get('billing_version')!=expected_version) or (kind in {'platform','implementation'} and (previous_metadata.get('discount_campaign','') != campaign or previous_metadata.get('plan_id','') != (plan['id'] if plan else '') or (kind=='platform' and previous_metadata.get('billing_interval','month') != interval))):
+            outdated_assistance = kind == 'implementation' and previous_metadata.get('setup_offer') != 'optional_v1'
+            if outdated_assistance or (kind=='platform' and previous_metadata.get('billing_version')!=expected_version) or (kind in {'platform','implementation'} and (previous_metadata.get('discount_campaign','') != campaign or previous_metadata.get('plan_id','') != (plan['id'] if plan else '') or (kind=='platform' and previous_metadata.get('billing_interval','month') != interval))):
                 # Retire old combined checkouts before replacing them with the monthly plan.
                 expired = stripe.stripe_request('POST','/v1/checkout/sessions/'+contract['checkout']+'/expire')
                 if expired.get('status') != 'expired':
@@ -506,6 +508,8 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
             }
     if plan:
         data['metadata[plan_id]'] = plan['id']
+    if kind == 'implementation':
+        data['metadata[setup_offer]'] = 'optional_v1'
     if kind == 'platform' and plan:
         data['metadata[billing_interval]'] = interval
     customer = contract.get('customer') or (_contract(tenant,'platform').get('customer') if kind!='platform' else None)
@@ -533,7 +537,7 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
         prefix = f'line_items[{index}]'
         name = {'platform':'V7 monthly subscription','implementation':'V7 assistance (one time, optional)','whatsapp':'V7 WhatsApp monthly add-on','api':'V7 API usage '+month}[item]
         if plan:
-            name = 'V7 '+plan['name']+(' assistance (one time, optional)' if one_time else ' yearly subscription' if interval=='year' else ' monthly subscription')
+            name = 'V7 '+plan['name']+(' setup assistance (one time, optional)' if one_time else ' yearly subscription' if interval=='year' else ' monthly subscription')
         data.update({prefix+'[quantity]':1,prefix+'[price_data][currency]':'gbp',prefix+'[price_data][unit_amount]':amount,
                      prefix+'[price_data][tax_behavior]':'exclusive',prefix+'[price_data][product_data][name]':name})
         if tax:
@@ -708,7 +712,12 @@ def sync_zero_setup_checkout(checkout_id):
             raise ValueError('unknown_billing_reference')
         plan = _confirmed_plan(db,metadata,{'tenant':tenant,'kind':'implementation'})
         subtotal = plan['setup_pence'] if plan else PRICES['implementation']
-        if data.get('amount_subtotal')!=subtotal:
+        accepted_subtotals = {subtotal}
+        if not metadata.get('setup_offer'):
+            # Accept in-flight free offers created before the flat price.
+            historical = {'starter': 14900, 'business': 29900, 'scale': 59900}
+            accepted_subtotals.add(historical[plan['id']] if plan else 20000)
+        if not isinstance(data.get('amount_subtotal'), int) or data['amount_subtotal'] not in accepted_subtotals:
             raise ValueError('invalid_zero_setup_checkout')
         from service import billing_promotions
         promotion = billing_promotions.verifies_free_setup(db, tenant, metadata, coupons)
@@ -766,8 +775,15 @@ def whatsapp_enabled(tenant):
     if state:
         with connection(tenant) as db:
             base = db.execute("SELECT status,next_due FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,)).fetchone()
-        return bool(state['active_plan'] and 'whatsapp' in get_plan(state['active_plan'])['channels']
-                    and not state['whatsapp_paused'] and base and base['status'] in {'active','trialing'} and (base['next_due'] or 0)>time.time())
+        if not state['active_plan'] or 'whatsapp' not in get_plan(state['active_plan'])['channels'] or state['whatsapp_paused'] or not base:
+            return False
+        if base['status'] in {'active', 'trialing'}:
+            return (base['next_due'] or 0) > time.time()
+        from service import payment_recovery
+        if base['status'] in payment_recovery.FAILED_STATUSES:
+            from service.tenant_access import activation
+            return activation(tenant).get('status') == 'payment_recovery'
+        return False
     with connection(tenant) as db:
         row = db.execute("SELECT paused,status,next_due FROM billing_contracts WHERE tenant=? AND kind='whatsapp'",(tenant,)).fetchone()
     # Enforce purchased access when a billing contract exists. Preserve legacy integrations until migrated.
@@ -800,6 +816,7 @@ def usage_months(tenant):
 
 
 def report(tenant, include_api=True):
+    from service.platform_promotions import public_flags
     with connection(tenant) as db:
         contracts = [dict(row) for row in db.execute('SELECT kind,status,next_due,paused,cancel_at_end,implementation_paid FROM billing_contracts WHERE tenant=?',(tenant,))]
         invoices = [dict(row) for row in db.execute('SELECT * FROM billing_invoices WHERE tenant=? ORDER BY issued DESC LIMIT 120',(tenant,))]
@@ -822,5 +839,5 @@ def report(tenant, include_api=True):
     from service.billing_management import summary as management_summary
     from service import billing_promotions
     return {'tenant':tenant, **billing_promotions.preview(tenant), 'referral_setup_percent':referrals.setup_preview_percent(tenant),'discount_percent':50 if saved_campaign(tenant) == _PLATFORM_CAMPAIGN else 0,'configured':configured(),'prices':PRICES,'vat_percent':vat_percent(),'contracts':contracts,'invoices':invoices,'totals':totals,'usage':usage,'exchange_rate':rate,'approved_api_charges':approved,'whatsapp_enabled':whatsapp_enabled(tenant),
-            'plans':public_plans(), 'plan_state':state, 'billing_interval':billing_interval(tenant), 'yearly_offered':plan_catalog.YEARLY_OFFERED, 'pricing_version':'tiered_v1' if state else 'legacy',
+            'plans':public_plans(), 'setup_assistance_pence':plan_catalog.SETUP_ASSISTANCE_PENCE, 'setup_assistance_available':public_flags()['assistance_enabled'], 'plan_state':state, 'billing_interval':billing_interval(tenant), 'yearly_offered':plan_catalog.YEARLY_OFFERED, 'pricing_version':'tiered_v1' if state else 'legacy',
             'internal':internal_business(tenant), 'complimentary':bool(complimentary_plan(tenant)), 'management':management_summary(tenant), 'allowance':plan_usage.report(tenant, include_costs=include_api)}

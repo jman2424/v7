@@ -183,7 +183,7 @@ def test_setup_callbacks_do_not_publish_invalid_or_private_base_urls(origin):
         "webhook_url": "", "status_callback_url": "", "public_https": False}
 
 
-def test_setup_plan_allowance_paused_is_not_reported_ready(platform, monkeypatch):
+def test_setup_plan_allowance_paused_is_not_reported_ready(historical_scale_sales, platform, monkeypatch):
     from service import subscriptions
     app = configure(platform[0], WHATSAPP_PROVIDER_MODE="meta")
     with app.app_context():
@@ -199,7 +199,7 @@ def test_setup_plan_allowance_paused_is_not_reported_ready(platform, monkeypatch
     assert data["providers"]["meta"]["configured"] is True
     assert data["billing"]["kind"] == "tiered"
     assert data["billing"]["plan"] == {"id": "scale", "name": "Scale", "monthly_pence": 34900,
-        "setup_pence": 59900, "whatsapp_messages": 5000, "ai_budget_pence": 0}
+        "setup_pence": 10000, "whatsapp_messages": 5000, "ai_budget_pence": 0}
     assert data["billing"]["allowance"] == {"month": "2026-10", "used": 500, "limit": 500, "paused": True}
     assert data["billing"]["notifications"] == "dashboard"
     assert {row["code"] for row in data["blockers"]} == {"whatsapp_allowance_exhausted"}
@@ -229,7 +229,7 @@ def test_setup_staff_has_message_allowance_without_ai_cost_details(platform):
 
 
 @pytest.mark.parametrize("view_costs", [False, True], ids=["setup-staff", "owner"])
-def test_money_based_setup_exposes_prepaid_credit_only_with_cost_permission(platform, monkeypatch, view_costs):
+def test_money_based_setup_exposes_prepaid_credit_only_with_cost_permission(historical_scale_sales, platform, monkeypatch, view_costs):
     from service import subscriptions
     from service.plan_catalog import PLANS
     app = configure(platform[0], WHATSAPP_PROVIDER_MODE="meta")

@@ -38,7 +38,7 @@ const location={search:'?tenant=OLD',pathname:'/console/pipeline',href:'http://l
 const architecture={exports:{},URLSearchParams,require:()=>JSON.parse(fs.readFileSync('service/console_navigation.json','utf8'))};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('frontend/src/lib/workspaceArchitecture.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,architecture);
 const context=vm.createContext({...architecture.exports,platformMode:false,dirtyResources:[],widgetDirty:false,hasUnsavedDrafts:()=>false,AbortController,URL,URLSearchParams,Date,Intl,
- onMount:()=>{},onDestroy:callback=>{destroy=callback;},initialiseLanguage:()=>{},base:'/console',goto:async target=>{navigation.push({method:'goto',target});},
+ revealSearchTarget:()=>{},onMount:()=>{},onDestroy:callback=>{destroy=callback;},initialiseLanguage:()=>{},base:'/console',goto:async target=>{navigation.push({method:'goto',target});},
  window:{location,history:{replaceState:()=>{}}},
  setTimeout:(callback,delay)=>{const id=++timerId;timers.set(id,{callback,delay});return id;},clearTimeout:id=>timers.delete(id),
  fetch:async(path,options)=>{
@@ -61,6 +61,7 @@ const context=vm.createContext({...architecture.exports,platformMode:false,dirty
    if(path.includes('/profile?')) return response({name:'Loaded profile'});
    if(path.includes('/widget?')) return response(widgetPayload(new URLSearchParams(path.split('?')[1]).get('tenant')));
    if(path.includes('/activation?')) return response({active:true,status:'active'});
+   if(scenario==='home-slow-report' && path.includes('/insights?')) return held;
    if(path.includes('/insights?')) return response({leads:[{lead_id:'one',status:'Open'}]});
    if(path.includes('/accounts?')) return response({accounts:[]});
    if(path==='/admin/api/tenants') return response({tenants:[]});
@@ -86,6 +87,12 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
    assert.equal(h.state().catalog.categories[0].name,'Unsaved category');
    assert.equal(calls.filter(c=>c.path.includes('/catalog?')).length,1);
    assert.equal(calls.filter(c=>c.path.includes('/activation?')).length,1);
+ } else if(scenario==='home-slow-report') {
+   h.screen('home');
+   await h.loadWorkspaceSection('home');
+   assert.equal(h.state().workspaceBusy,false);
+   assert.ok(calls.some(c=>c.path.includes('/insights?')));
+   heldResolve(response({leads:[]}));
  } else if(scenario==='directory-independent'||scenario==='directory-restart') {
    await h.loadSignedInWorkspace();
    assert.equal(h.state().workspaceBusy,false);assert.equal(h.state().tenantDirectoryBusy,true);
@@ -195,7 +202,7 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve));
 
 
 @pytest.mark.parametrize('scenario', [
-    'pipeline-only', 'role-reactivity', 'cached-edits', 'directory-independent', 'directory-restart', 'retry-catalog',
+    'home-slow-report', 'pipeline-only', 'role-reactivity', 'cached-edits', 'directory-independent', 'directory-restart', 'retry-catalog',
     'retry-insights', 'retry-accounts', 'malformed-body', 'timeout', 'body-timeout', 'tenant-change', 'destroy',
     'widget-cached-edits', 'widget-save-tenant', 'widget-save-destroy', 'widget-save-duplicate',
     'widget-save-failure', 'widget-save-timeout', 'widget-read-only', 'widget-navigation-enter',

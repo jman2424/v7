@@ -107,6 +107,44 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
     return get(tenant, identifier), True
 
 
+def channel_counts(tenant, minutes):
+    """Count retained inbound emails and distinct calls with activity in the window."""
+    with connection(tenant) as db:
+        rows = db.execute(
+            """SELECT channel, COUNT(DISTINCT conversation_id) AS total,
+                      COUNT(DISTINCT CASE WHEN state='needs_review' THEN conversation_id END) AS pending
+               FROM business_operations WHERE tenant=? AND created>=? AND conversation_id<>'' AND channel IN ('email','phone')
+               GROUP BY channel""", (tenant, time.time() - minutes * 60))
+        counts = {'email': 0, 'phone': 0}
+        counts.update(email_pending=0, phone_pending=0)
+        for row in rows.fetchall():
+            counts[row['channel']] = row['total']
+            counts[row['channel'] + '_pending'] = row['pending']
+        return counts
+
+
+def email_thread_hold(job):
+    """Keep a conversation with its reviewer and bound unattended reply loops."""
+    with connection(job['tenant']) as db:
+        rows = db.execute("""SELECT state,payload FROM business_operations WHERE tenant=? AND channel='email'
+                          AND conversation_id=? AND id<>? ORDER BY updated DESC,id DESC""",
+                          (job['tenant'], job['conversation_id'], job['id'])).fetchall()
+    if any(row['state'] in ('needs_review', 'uncertain') for row in rows):
+        return 'email_human_followup'
+    count = 0
+    for row in rows:
+        if row['state'] != 'completed':
+            continue
+        approval = json.loads(row['payload']).get('reply_approval')
+        if approval == 'owner':
+            break
+        if approval == 'automatic':
+            count += 1
+            if count >= 3:
+                return 'email_thread_limit'
+    return ''
+
+
 def claim(tenant, *, lane='all'):
     if lane not in {'all', 'phone', 'background'}:
         raise ValueError('invalid_operation_lane')
@@ -120,6 +158,11 @@ def claim(tenant, *, lane='all'):
             """SELECT * FROM business_operations WHERE tenant=? AND state IN ('queued','approved')
                AND (? = 'all' OR (? = 'phone' AND channel='phone')
                     OR (? = 'background' AND channel<>'phone'))
+               AND (channel<>'email' OR NOT EXISTS (
+                   SELECT 1 FROM business_operations prior WHERE prior.tenant=business_operations.tenant
+                   AND prior.channel='email' AND prior.conversation_id=business_operations.conversation_id
+                   AND prior.id<>business_operations.id AND (prior.state IN ('processing','sending')
+                       OR (prior.state='approved' AND business_operations.state='queued'))))
                ORDER BY created,id LIMIT 1""",
             (tenant, lane, lane, lane)).fetchone()
         if row is None:
@@ -197,6 +240,7 @@ def decide(tenant, operation_id, version, decision, *, reply=None):
         payload.pop('phone_reply_verified', None)
         if decision == 'approve':
             payload['reply_approval'] = 'owner'
+            payload['approved_at'] = time.time()
         db.execute('UPDATE business_operations SET state=?,reply=?,payload=?,updated=?,version=version+1 WHERE tenant=? AND id=? AND version=?',
                    (state, text.strip(), _encoded_payload(payload), time.time(), tenant, operation_id, version))
     return get(tenant, operation_id)
@@ -206,7 +250,53 @@ def listing(tenant, limit=50):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError('invalid_operation_limit')
     with connection(tenant) as db:
-        return [_decode(row) for row in db.execute("SELECT * FROM business_operations WHERE tenant=? AND state!='expired' ORDER BY created DESC LIMIT ?", (tenant, limit)).fetchall()]
+        return [_decode(row) for row in db.execute("SELECT * FROM business_operations WHERE tenant=? AND state!='expired' AND conversation_id!='platform-support' ORDER BY created DESC LIMIT ?", (tenant, limit)).fetchall()]
+
+
+def support_requests(tenant):
+    """Return only platform-support requests, without provider or private metadata."""
+    with connection(tenant) as db:
+        rows = db.execute("SELECT id,state,reply,created,version,payload FROM business_operations "
+                          "WHERE tenant=? AND conversation_id='platform-support' ORDER BY created DESC LIMIT 50",
+                          (tenant,)).fetchall()
+    return [{**{key: row[key] for key in ('id', 'state', 'reply', 'created', 'version')},
+             **{key: json.loads(row['payload']).get(key, '') for key in ('kind', 'message', 'contact')}} for row in rows]
+
+
+def request_support(tenant, contact, kind, message, request_id):
+    """Save a manual support task atomically without dispatching AI or an email."""
+    if kind not in {'setup', 'billing', 'access', 'demo'} or not isinstance(message, str) or not 10 <= len(message.strip()) <= 2000 or '\x00' in message:
+        raise ValueError('invalid_support_request')
+    if not isinstance(request_id, str) or not _ID.fullmatch(request_id):
+        raise ValueError('invalid_support_request')
+    event_key = hashlib.sha256(('support:' + request_id).encode()).hexdigest()
+    with connection(tenant, write=True) as db:
+        existing = db.execute("SELECT id,payload FROM business_operations WHERE tenant=? AND channel='workflow' AND event_key=?",
+                              (tenant, event_key)).fetchone()
+        if existing:
+            if json.loads(existing['payload']) != {'kind': kind, 'message': message.strip(), 'contact': contact}:
+                raise ValueError('invalid_support_request')
+            return existing['id']
+        recent = db.execute("SELECT COUNT(*) AS n FROM business_operations WHERE tenant=? AND conversation_id='platform-support' AND created>?",
+                            (tenant, time.time() - 86400)).fetchone()['n']
+        contact_recent = db.execute("SELECT COUNT(*) AS n FROM business_operations WHERE tenant=? AND conversation_id='platform-support' AND source_address=? AND created>?", (tenant, contact, time.time()-86400)).fetchone()['n']
+        if recent >= (100 if kind == 'demo' else 5) or contact_recent >= 5:
+            raise ValueError('support_daily_limit')
+        identifier, now = secrets.token_hex(16), time.time()
+        payload = json.dumps({'kind': kind, 'message': message.strip(), 'contact': contact})
+        db.execute('INSERT INTO business_operations(id,tenant,channel,event_key,conversation_id,source_address,payload,state,created,updated) '
+                   "VALUES(?,?,'workflow',?,'platform-support',?,?,'needs_review',?,?)",
+                   (identifier, tenant, event_key, contact, payload, now, now))
+    return identifier
+
+
+def purge_closed_support(tenant):
+    """Remove closed platform support content 180 days after its last update."""
+    with connection(tenant, write=True) as db:
+        return db.execute("DELETE FROM business_operations WHERE tenant=? AND id IN ("
+                          "SELECT id FROM business_operations WHERE tenant=? AND conversation_id='platform-support' "
+                          "AND state IN ('completed','rejected') AND updated<? ORDER BY updated LIMIT 100)",
+                          (tenant, tenant, time.time()-180*86400)).rowcount
 
 
 def begin_action(tenant, operation_id, version, payload):
@@ -217,6 +307,8 @@ def begin_action(tenant, operation_id, version, payload):
         row = db.execute('SELECT * FROM business_operations WHERE tenant=? AND id=?', (tenant, operation_id)).fetchone()
         if row is None:
             raise LookupError('operation_not_found')
+        if row['conversation_id'] == 'platform-support':
+            raise ValueError('operation_requires_platform_support')
         if row['state'] != 'needs_review' or row['version'] != version:
             raise ValueError('operation_changed')
         job = _decode(row)

@@ -15,7 +15,7 @@ import time
 from connectors import business_email
 from service import business_channels as channels, business_operations as operations
 from service.ai_disclosure import phone_copy
-from service.channel_intelligence import navigation_targets, render_queued_reply
+from service.channel_intelligence import navigation_targets, needs_team, render_queued_reply
 
 _lock, _stop = Lock(), Event()
 _wake_events = {lane: Event() for lane in ('phone', 'background')}
@@ -35,11 +35,12 @@ def _shutdown():
     wake()
 
 
-def _answer(container, job, text):
+def _answer(container, job, text, *, phone_preview=False):
     tenant, channel = job['tenant'], job['channel']
     runtime = container.for_tenant(tenant)
-    result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel=channel,
-                                    metadata={'request_id': secrets.token_hex(12), 'source': 'business_channel'})
+    result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel='test' if phone_preview else channel,
+                                    metadata={'request_id': secrets.token_hex(12), 'source': 'console_test' if phone_preview else 'business_channel',
+                                              'preview_channel': 'phone' if phone_preview else None})
 
     def targets():
         original = runtime.handler.h_v7
@@ -49,7 +50,50 @@ def _answer(container, job, text):
 
     language = job.get('payload', {}).get('language')
     prompt = phone_copy(language, 'website_pages') if channel == 'phone' else None
-    return render_queued_reply(result, channel, targets, phone_page_prompt=prompt)
+    answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt)
+    if channel == 'phone':
+        return answer, routine and not result.get('_phone_needs_human') and len(answer) <= 1400 and not needs_team(result)
+    if job.get('payload', {}).get('inbox_id'):
+        from service.faq_integrity import question_key
+        greeting = question_key(job['payload'].get('text') or '').rstrip('!.')
+        subject = question_key(job['payload'].get('subject') or '').rstrip('!.')
+        greetings = {'hi', 'hello', 'hey', 'good morning', 'good afternoon'}
+        if greeting in greetings and subject in greetings | {'', 'no subject', '(no subject)'}:
+            return 'Hello! How can we help you?', True
+    if result.get('_email_needs_human') or needs_team(result) or result.get('intent') in {'quote', 'book'}:
+        return answer, False
+    if job.get('payload', {}).get('inbox_id'):
+        # Inbox does not attest to sender identity. Only send verbatim public
+        # business facts. Never send conversation history or free-form prose.
+        if routine and result.get('_validated_channel_answer') and result.get('_public_catalogue_email'):
+            return answer, True
+        if routine and result.get('_validated_channel_answer') and result.get('_published_email_facts'):
+            return render_queued_reply({'reply':result['_published_email_facts'], '_validated_channel_answer':True}, channel, targets)
+        from service.faq_integrity import question_key
+        body = job['payload'].get('text') or ''
+        key = question_key(body)
+        cited_key = question_key(result.get('_email_faq_question') or '') if routine else ''
+        directory_questions = {'opening hours', 'business hours', 'what are your opening hours',
+                               'what are your business hours', 'what time do you open',
+                               'what time do you close', 'what is your phone number',
+                               'what is your email address', 'what are your contact details'}
+        v7 = runtime.handler.h_v7
+        if key in directory_questions and callable(getattr(v7, 'directory_answer', None)):
+            public = v7.directory_answer(body)
+            if public and (routine or (result.get('intent') == 'store_info' and not result.get('agent'))):
+                return render_queued_reply({'reply': public, '_validated_channel_answer': True}, channel, targets)
+        if routine or (result.get('intent') == 'faq' and not result.get('agent')):
+            faq_rows = getattr(v7, '_optional_faq_rows', None)
+            for row in faq_rows() if callable(faq_rows) else ():
+                public = row.get('a') or row.get('answer')
+                if isinstance(public, str) and public.strip() and (
+                        question_key(row.get('q') or row.get('question') or '') in {key, cited_key}
+                        or (routine and public.strip() == answer.strip())):
+                    from service.grounded_statements import brief_email_overview
+                    short = brief_email_overview(text, [{'question':row.get('q') or row.get('question'), 'answer':public}])
+                    return render_queued_reply({'reply': short or public, '_validated_channel_answer': True}, channel, targets)
+        return answer, False
+    return answer, routine
 
 
 def process_one(container, tenant, *, lane='all'):
@@ -79,16 +123,26 @@ def process_one(container, tenant, *, lane='all'):
         if job['state'] == 'sending':
             # All sends use an immutable approved draft and one stable provider
             # idempotency key. Expired/ambiguous sends cannot be auto-retried.
-            if channel != 'email' or time.time()-job['created'] > 23*3600:
+            if channel != 'email' or time.time()-payload.get('approved_at', job['created']) > 23*3600:
                 operations.finish(tenant, identifier, lease, 'uncertain', reply=job['reply'], error_code='send_window_expired')
                 return True
             approval = payload.get('reply_approval')
             if approval != 'owner' and (approval == 'automatic' or payload.get('mode_at_intake') == 'automatic'):
-                if (current['mode'] != 'automatic' or payload.get('inbox_id')
-                        or not payload.get('sender_domain_authenticated') or payload.get('attachments')):
+                eligible = (payload.get('public_inbox_reply') is True and payload.get('reply_in_thread') is True
+                            if payload.get('inbox_id') else payload.get('sender_domain_authenticated'))
+                if (current['mode'] != 'automatic' or not eligible or payload.get('attachments')
+                        or operations.email_thread_hold(job)):
                     operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
                                       error_code='reply_review_required')
                     return True
+            if approval == 'automatic_receipt':
+                # The receipt and the eventual human reply are distinct provider operations.
+                receipt = 'Thank you for your message. Your enquiry has been passed to the team for review.'
+                provider_id = business_email.send_reply({**job, 'id':'receipt-'+identifier}, receipt)
+                operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
+                                  payload={**payload, 'receipt_sent':True}, provider_id=provider_id,
+                                  error_code='email_receipt_sent')
+                return True
             provider_id = business_email.send_reply(job, job['reply'])
             operations.finish(tenant, identifier, lease, 'completed', reply=job['reply'], provider_id=provider_id)
             return True
@@ -107,6 +161,15 @@ def process_one(container, tenant, *, lane='all'):
                        if payload.get('inbox_id') else business_email.receive(payload['email_id']))
             clean = business_email.content(message, expected_sender=job['source_address'],
                                            expected_recipient=payload['recipient'], routed_recipients=channels.bindings('email'))
+            if payload.get('inbox_id'):
+                # Resend thread replies follow Reply-To. Use the thread endpoint
+                # only when it targets the sender already bound at intake.
+                targets = message.get('reply_to') or []
+                clean['reply_in_thread'] = not targets or targets == [job['source_address']]
+                clean['single_recipient'] = (len(message.get('to') or []) == 1 and not message.get('cc')
+                                             and not message.get('bcc'))
+                if job['source_address'] == payload.get('sending_address'):
+                    clean['automated'] = True
             payload = {**payload, **clean}
             # No raw headers, HTML, attachments, download URLs or credentials.
             if not operations.save_payload(tenant, identifier, lease, payload):
@@ -126,12 +189,22 @@ def process_one(container, tenant, *, lane='all'):
         automatic = (enabled and current['mode'] == latest['mode'] == payload.get('mode_at_intake') == 'automatic'
                      and routine and channels.bindings(channel).get(payload['recipient']) == tenant)
         if channel == 'email':
-            automatic = (automatic and not payload.get('inbox_id')
-                         and payload['sender_domain_authenticated'] and not payload['attachments'])
+            from service.reply_formatting import readable_reply
+            answer = readable_reply(answer)
+            eligible = (payload.get('single_recipient') and payload.get('reply_in_thread')
+                        if payload.get('inbox_id') else payload['sender_domain_authenticated'])
+            hold = operations.email_thread_hold(job)
+            can_send = (enabled and current['mode'] == latest['mode'] == payload.get('mode_at_intake') == 'automatic'
+                        and channels.bindings(channel).get(payload['recipient']) == tenant
+                        and eligible and not payload['attachments'] and not hold)
+            receipt = can_send and not routine and bool(payload.get('inbox_id'))
+            automatic = can_send and (routine or receipt)
+            reason = hold or ('email_human_followup' if not routine else 'reply_review_required')
             state = 'approved' if automatic else 'needs_review'
             operations.finish(tenant, identifier, lease, state, reply=answer,
-                              error_code='' if automatic else 'reply_review_required',
-                              payload={**payload, 'reply_approval': 'automatic'} if automatic else None)
+                              error_code='' if automatic else reason,
+                              payload={**payload, 'reply_approval': 'automatic_receipt' if receipt else 'automatic',
+                                       'public_inbox_reply': bool(payload.get('inbox_id'))} if automatic else None)
         else:
             timed_out = time.time() - job['created'] >= operations.PHONE_REPLY_WINDOW
             state = 'completed' if automatic and not timed_out and len(answer) <= 1400 else 'needs_review'

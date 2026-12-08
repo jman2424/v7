@@ -109,6 +109,7 @@ class SalesAgentPolicy:
         if (
             prompt
             and result.get('intent') != 'grounded_answer'
+            and (result.get('facts') or {}).get('source') != 'public_contact_detail'
             and prompt.casefold() not in text.casefold()
             and "?" not in text
             and not self._already_requests_next_action(text, agent["next_action"])

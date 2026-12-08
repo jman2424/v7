@@ -5,8 +5,9 @@ from typing import Any
 
 
 def response_profile(channel: str) -> dict[str, str]:
+    chat_style = 'Lead with the direct answer. Use short paragraphs and useful choices. '
     profiles = {
-        'web': ('website conversation', 'Use short paragraphs and useful choices. Approved destinations appear as buttons.'),
+        'web': ('website conversation', chat_style + 'Approved destinations appear as buttons.'),
         'test': ('website conversation test', 'Use the same knowledge and reasoning as the customer widget.'),
         'email': ('business support email',
                   'Answer every part of the current enquiry in clear plain-text paragraphs. '
@@ -15,7 +16,8 @@ def response_profile(channel: str) -> dict[str, str]:
                   'Use only supplied conversation context; ask one focused clarification when a previous '
                   'email or account detail is unavailable. Important requests need team review.'),
         'phone': ('spoken business conversation',
-                  'Answer the current question first in natural short spoken sentences. '
+                  'Lead with the answer in one short spoken sentence. For a simple question, stop there. '
+                  'For a follow-up, resolve references from the call and give just the new information. '
                   'Ask one focused question at a time and use already stated requirements. '
                   'Avoid Markdown, visual lists, URLs and references to buttons. Name an approved page '
                   'when directing the caller. Preserve material prices, estimate qualifications and '
@@ -23,7 +25,7 @@ def response_profile(channel: str) -> dict[str, str]:
                   'Pressing 0 reaches the team: a transfer when the business has set one up, otherwise a message. '
                   'Never promise that a person will answer, and never claim it executes an action.'),
         'whatsapp': ('mobile business messaging',
-                     'Use brief readable paragraphs and short lists for comparisons. Follow the '
+                     chat_style + 'Use the same answer and level of detail as the website widget. Follow the '
                      'customer’s selected option and previous requirements. Approved page links '
                      'are added to the message; do not refer to website chat buttons or claim '
                      'that messaging identity verifies access to a private customer account.'),
@@ -42,6 +44,15 @@ _LINK = re.compile(r'https?://|mailto:|tel:', re.I)
 _MATERIAL_NUMBER = re.compile(r'[£$€%]|\b\d+(?:[.,]\d+)?\s*(?:GBP|USD|EUR|pounds?|dollars?|euros?)\b', re.I)
 _INVALID_SPEECH = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 _REVIEW_INTENTS = {'book', 'quote', 'checkout', 'handoff', 'cancel', 'complaint'}
+_TEAM_INTENTS = {'human_handoff', 'handoff', 'complaint', 'cancel', 'checkout', 'unknown', 'out_of_scope'}
+
+
+def needs_team(result: dict[str, Any]) -> bool:
+    """Use the validated turn outcome, never a URL extracted from reply text."""
+    agent = result.get('agent')
+    intent = result.get('intent')
+    return (isinstance(intent, str) and intent in _TEAM_INTENTS
+            or (isinstance(agent, dict) and agent.get('next_action') == 'request_handoff'))
 
 
 def navigation_targets(runtime, tenant):
@@ -67,7 +78,7 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
     verified = result.get('_validated_channel_answer') is True
     selection = agent.get('navigation_ids')
     selected = [key for key in selection if isinstance(key, str)] if isinstance(selection, list) else []
-    if verified and (channel == 'email' or selected or _LINK.search(answer)):
+    if verified and (selected or _LINK.search(answer)):
         from service.website_destinations import buttonize_reply
 
         targets = load_targets()

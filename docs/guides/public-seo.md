@@ -30,13 +30,13 @@ data do not guarantee indexing, rich results or ranking.
 The homepage product schema describes Starter, Business and Scale monthly plans.
 The shared `service/plan_catalog.py` supplies the website, checkout and dashboard
 prices: £99, £199 and £349/month, with optional one-time assistance fees of
-£149, £299 and £599. Each schema offer identifies its monthly billing unit,
+£100 on every plan. Each schema offer identifies its monthly billing unit,
 matching the visible cards. `V7_VAT_REGISTERED` controls the tax wording and
 calculation. With the current unregistered configuration, no VAT is added and
 the displayed GBP price is the final price. If registration is enabled, the
 catalogue's VAT rate and inclusive totals are displayed; final checkout remains
 authoritative. Product and offer descriptions follow the same configuration.
-The website agent is in every plan; Business adds email and Scale adds WhatsApp and calls. Messages are limited by prepaid AI credit rather than a fixed cap. WhatsApp phone
+The website agent is in every plan; Business adds email and WhatsApp is planned for Scale, which is coming soon. Messages are limited by prepaid AI credit rather than a fixed cap. WhatsApp phone
 numbers, number rental and provider messaging charges are not included.
 AI credit is purchased separately, with no included monthly processing budget.
 Prepaid packs provide £5, £20 or £50 of usable credit for the same payment while
@@ -53,6 +53,12 @@ Basic/Standard API are descriptive service levels in this rollout, not separate
 permission scopes or promises of additional implemented tools. Existing role and
 tenant permissions remain authoritative. No reviews or ratings are fabricated. Search engines
 may display only part of this information or choose not to show a rich result.
+
+## Public website language
+
+The public website is served in English and no longer loads translation assets or
+reads or writes the saved-language cookie. Workspace and customer chat language
+behavior is separate.
 
 ## Optional public analytics
 

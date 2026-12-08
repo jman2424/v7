@@ -327,7 +327,7 @@ def test_existing_inbox_product_is_explicitly_bound_and_remains_reviewed(client,
     monkeypatch.setattr(email,'_request',request)
     fake_answer(monkeypatch,configured)
     channel_worker.process_one(configured,'EXAMPLE')
-    assert operations.get('EXAMPLE',queued.json['reference'])['state']=='needs_review'
+    assert operations.get('EXAMPLE',queued.json['reference'])['payload']['reply_approval']=='automatic_receipt'
     assert calls==[('GET','/inboxes/'+inbox+'/threads/'+thread+'/emails/'+EMAIL_ID)]
     event['data']['email']['to']=['other@example.com']
     assert post().json['ignored']
@@ -341,3 +341,120 @@ def test_inbox_read_cannot_follow_untrusted_paths_or_return_an_outbound_message(
     monkeypatch.setattr(email,'_request',lambda *_:{'id':EMAIL_ID,'direction':'outbound'})
     with pytest.raises(email.EmailTransportError,match='email_envelope_mismatch'):
         email.receive_inbox(EMAIL_ID,EMAIL_ID,EMAIL_ID)
+
+def test_bound_resend_forwarding_address_routes_and_replies_in_thread(client, configured, monkeypatch):
+    from service import channel_routes
+    inbox = 'aa111111-1111-4111-8111-111111111111'
+    thread = 'bb222222-2222-4222-8222-222222222222'
+    alias = 'forward@tenant.resend.app'
+    public = 'business@example.com'
+    monkeypatch.setenv('V7_EMAIL_INBOX_ROUTES_JSON', json.dumps({inbox: public}))
+    doc = channel_routes.validate({'email': [{'address': alias, 'sender': public, 'inbox_id': inbox}]})
+    monkeypatch.setattr(channel_routes, '_stored', lambda: [('EXAMPLE', doc)])
+    assert channels.inbox_bindings()[inbox] == alias
+    event = {'type':'inbox.email.received','data':{'email_id':EMAIL_ID,'inbox_id':inbox,
+        'thread_id':thread,'email':{'id':EMAIL_ID,'direction':'inbound','from':'visitor@example.net','to':[alias]}}}
+    def deliver():
+        raw = json.dumps(event).encode()
+        return client.post('/channels/email/webhook', data=raw, content_type='application/json', headers=signature(raw))
+    first = deliver().json
+    assert first['queued'] and deliver().json == {**first, 'queued':False}
+    event['data']['email']['to'].append('other@example.com')
+    assert deliver().json['ignored']
+    calls = []
+    def request(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        if method == 'POST':
+            return {'id':'sent'}
+        return received(id=EMAIL_ID, direction='inbound', to=[alias])
+    monkeypatch.setattr(email, '_request', request)
+    fake_answer(monkeypatch, configured)
+    channel_worker.process_one(configured,'EXAMPLE')
+    job = operations.get('EXAMPLE', first['reference'])
+    assert job['state'] == 'approved' and job['payload']['reply_approval'] == 'automatic_receipt'
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    job = operations.get('EXAMPLE', first['reference'])
+    assert job['state'] == 'needs_review' and job['error_code'] == 'email_receipt_sent'
+    assert calls[-1][2]['idempotency_key'] == 'v7-reply-receipt-'+job['id']
+    # A later owner-approved reply has a separate idempotency key.
+    operations.decide('EXAMPLE', job['id'], job['version'], 'approve')
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    assert calls[-1][1] == f'/inboxes/{inbox}/threads/{thread}/emails/{EMAIL_ID}/reply'
+    assert calls[-1][2]['idempotency_key'] == 'v7-reply-'+job['id']
+    monkeypatch.setattr(channel_routes, '_stored', lambda: [('EXAMPLE', doc), ('OTHER', doc)])
+    assert inbox not in channels.inbox_bindings()
+
+
+@pytest.mark.parametrize('question, published, expected', [
+    ('When do you open?', 'We open at nine.', 'We open at nine.'),
+    ('What is V7 Agents?', 'V7 Agents answers customer questions on your website. '
+     'It uses your saved products and FAQs. Your workspace also lets you customise your branding.',
+     'V7 Agents answers customer questions on your website. It uses your saved products and FAQs.'),
+])
+def test_inbox_automatic_public_answer_then_handoff(client, configured, monkeypatch, question, published, expected):
+    inbox = '00000000-0000-4000-8000-000000000002'
+    thread = '00000000-0000-4000-8000-000000000003'
+    monkeypatch.setenv('V7_EMAIL_INBOX_ROUTES_JSON', json.dumps({inbox: 'business@example.com'}))
+    fake_answer(monkeypatch, configured)
+    configured.for_tenant('EXAMPLE').handler.h_v7._optional_faq_rows = lambda: [
+        {'q': question, 'a': published}]
+    sends = []
+    def provider(method, path, **kwargs):
+        if method == 'POST':
+            sends.append(kwargs['data']['text'])
+            return {'id': 'accepted'}
+        identifier = path.rsplit('/', 1)[-1]
+        body = 'Can you fix my order?' if identifier.endswith('5') else question
+        return received(id=identifier, direction='inbound', text=body)
+    monkeypatch.setattr(email, '_request', provider)
+    def deliver(sequence):
+        identifier = '00000000-0000-4000-8000-00000000000' + str(sequence)
+        event = {'type': 'inbox.email.received', 'data': {'email_id': identifier, 'inbox_id': inbox,
+                 'thread_id': thread, 'email': {'id': identifier, 'direction': 'inbound',
+                 'from': 'visitor@example.net', 'to': ['business@example.com']}}}
+        raw = json.dumps(event).encode()
+        result = client.post('/channels/email/webhook', data=raw, content_type='application/json', headers=signature(raw))
+        return result.json['reference']
+    first = deliver(4)
+    for _ in range(2):
+        assert channel_worker.process_one(configured, 'EXAMPLE')
+    assert operations.get('EXAMPLE', first)['state'] == 'completed'
+    assert len(sends) == 1 and expected in sends[0]
+    assert 'customise your branding' not in sends[0]
+    assert deliver(4) == first and not channel_worker.process_one(configured, 'EXAMPLE')
+    for i in (5, 6):
+        identifier = deliver(i)
+        assert channel_worker.process_one(configured, 'EXAMPLE')
+        job = operations.get('EXAMPLE', identifier)
+        if i == 5:
+            assert channel_worker.process_one(configured, 'EXAMPLE')
+            assert operations.get('EXAMPLE', identifier)['error_code'] == 'email_receipt_sent'
+        else:
+            assert (job['state'], job['error_code']) == ('needs_review', 'email_human_followup')
+    assert len(sends) == 2 and 'passed to the team' in sends[1]
+
+
+def test_inbox_loop_limit_and_tenant_isolation(configured):
+    payload = {'reply_approval': 'automatic'}
+    for n in range(3):
+        operations.enqueue('EXAMPLE', 'email', 'event' + str(n), 'thread-one', 'test@example.net', payload)
+        active = operations.claim('EXAMPLE')
+        assert operations.email_thread_hold(active) == ''
+        operations.finish('EXAMPLE', active['id'], active['lease'], 'completed', payload=payload)
+    request = {'tenant': 'EXAMPLE', 'conversation_id': 'thread-one', 'id': 'next'}
+    assert operations.email_thread_hold(request) == 'email_thread_limit'
+    assert operations.email_thread_hold({**request, 'tenant': 'OTHER'}) == ''
+
+
+def test_owner_approval_of_old_unsent_message_gets_fresh_send_window(client, configured, monkeypatch):
+    identifier = intake(client).json['reference']
+    job = operations.claim('EXAMPLE')
+    operations.finish('EXAMPLE', identifier, job['lease'], 'needs_review', reply='A reviewed answer.')
+    with operations.connection('EXAMPLE', write=True) as db:
+        db.execute('UPDATE business_operations SET created=? WHERE tenant=? AND id=?',
+                   (time.time()-2*86400, 'EXAMPLE', identifier))
+    draft = operations.get('EXAMPLE', identifier)
+    operations.decide('EXAMPLE', identifier, draft['version'], 'approve')
+    monkeypatch.setattr(email, 'send_reply', lambda job, text: 'accepted')
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    assert operations.get('EXAMPLE', identifier)['state'] == 'completed'

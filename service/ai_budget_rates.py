@@ -4,11 +4,14 @@ from decimal import Decimal
 
 def public_rates():
     from service.usage_pricing import snapshot
-    from service.usage_currency import cached_gbp_rate
+    from service.usage_currency import cached_gbp_rate, gbp_rate
     from service.usage_wallet import markup_percent, UsagePaused
     try:
         prices=snapshot()
         fx=cached_gbp_rate()
+        if not fx or fx.get('stale'):
+            # One bounded, throttled refresh also works before any billable chat.
+            fx=gbp_rate()
         if not fx or fx.get('stale'):
             raise ValueError('rate_unavailable')
         factor=Decimal(str(fx['rate']))*(1+markup_percent()/100)

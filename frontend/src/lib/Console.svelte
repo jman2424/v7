@@ -1,8 +1,11 @@
 <script lang="ts">
+  import type {HomeChannelActivity} from './statisticsTypes';
   import { businessLabel } from './businessLabel';
   import { onMount, onDestroy } from 'svelte';
   import { base } from './consoleBase';
   import { goto } from '$app/navigation';
+  import pageSections from 'virtual:v7-section-index';
+  import {recordAnchor,revealSearchTarget,searchTopics} from './workspaceSearch';
   import SectionSearch from './SectionSearch.svelte';
   import PlatformLogo from './PlatformLogo.svelte';
   import {subscriptionCreditAlerts} from './subscription-format';
@@ -51,7 +54,7 @@
   sections.home='Home';sections.phone='Phone';sections.email='Email';sections.cookies='Cookie Preferences';
   sections['billing-overview']='Billing';sections.spending='AI Spending';
   const pageDescriptions: Record<string, string> = {
-    operations: 'Manage email and phone handling, review replies and confirm business actions.',
+    operations: 'Review replies and confirm business actions.',
     platform: 'A clear view of your businesses, activity and setup.',
     companies: 'Manage business workspaces and onboarding.',
     pipeline: 'Prioritise leads and keep your next steps clear.',
@@ -150,6 +153,7 @@
   const offerToday = new Date().toISOString().slice(0, 10);
   const previousOffer = (offer: Offer) => offer.archived || Boolean(offer.ends_on && offer.ends_on < offerToday);
   type Offer = {
+    agent_visible: boolean;
     archived: boolean;
     deal_type: 'custom' | 'buy_one_get_one' | 'minimum_spend' | 'signup_discount';
     minimum_spend: number;
@@ -237,6 +241,7 @@
   };
 
   type Insights = {
+    channelActivity: HomeChannelActivity[];
     kpis: InsightKpis;
     sales_funnel: SalesFunnel;
     leads: InsightLead[];
@@ -343,21 +348,65 @@
   let formError = false;
   let loading = true;
   const sectionKeywords:Record<string,string>={
-    operations:'business hub email phone calls inbox approvals drafts workflows actions',
+    profile:'business profile company details settings', statistics:'insights stats analytics reports performance metrics dashboard',
+    'whatsapp-qr':'whatsapp setup whats app set up connect number qr code',phone:'calls telephone voice setup',email:'inbox mail setup',
+    operations:'business hub email inbox approvals drafts workflows actions',
     budget:'AI funds balance spending alerts automatic recharge credit',
     'provider-funding':'provider finance reserve OpenAI costs margins',
-    subscription:'billing plans payment invoices cancel change plan',usage:'API AI models memory tokens credit costs',
+    subscription:'billing plans payment invoices line items free assistance VAT taxes discounts cancel change plan refunds renewal',usage:'API AI models memory tokens credit costs',
     website:'widget branding colours embed agent test',integrations:'MCP API OpenAI connections',
     faqs:'FAQ knowledge answers support','data-sources':'import sync WooCommerce Shopify upload spreadsheet CSV products prices connect',account:'login password authenticator 2FA security',
     team:'staff users permissions access',catalog:'products services prices stock',
+    spending:'usage cost reports tokens balance consumption',privacy:'retention deletion export personal data consent',
+    cookies:'cookie preferences consent analytics',delivery:'shipping collection postcode service areas fees',
+    offers:'coupons campaigns deals discounts promotions expiry',home:'dashboard channel activity metrics overview',
+    companies:'switch businesses business directory organisations',errors:'health incidents diagnostics logs failures',
     branches:'locations opening times hours',conversations:'chat history messages customers',
     implementation:'setup install onboarding',agent:'tone behaviour sales playbook',
   };
-  function searchableSections(){return [...new Set((platformMode?[platformWorkspace]:workspaces).flatMap(group=>group.views.map(view=>view.section)))].filter(mayOpenScreen);}
-  $: sectionSearchItems=user?searchableSections().map(key=>({
-    key,label:$t(sections[key]),description:$t(pageDescriptions[key]||''),keywords:sectionKeywords[key]||'',
-    href:platformMode?workspaceHref(base,'platform',platformWorkspace.views.find(view=>view.section===key)?.id||'overview',tenant):sectionHref(base,key,tenant),reload:isWidgetSection(key)
+  const accessibleBeforeActivation=['home','billing-overview','budget','spending','subscription','companies','account','cookies','privacy','application'];
+  function searchableSections(platform:boolean, showDelivery:boolean){return [...new Set((platform?[platformWorkspace]:workspaces).flatMap(group=>group.views.map(view=>view.section)))].filter(key=>mayOpenScreen(key)&&(key!=='delivery'||showDelivery));}
+  $: sectionSearchItems=user?searchableSections(platformMode,deliveryVisible).map(key=>({
+    key,label:$t(sections[key]),description:$t(pageDescriptions[key]||''),keywords:[sections[key],sectionKeywords[key]].filter(Boolean).join(' '),
+    href:platformMode?workspaceHref(base,'platform',platformWorkspace.views.find(view=>view.section===key)?.id||'overview',tenant):sectionHref(base,key,tenant),reload:isWidgetSection(key)||isWidgetSection(section)
   })):[];
+
+  let sectionAccess:Record<string,boolean>;
+  $: sectionAccess= {
+    isOwner,isPlatform,canViewCosts,canViewSubscriptions,
+    'settings.owner_access':isOwner,
+    'mayReadModelParameters()':Boolean(user)&&mayReadModelParameters(),
+    'mayReadConversionSettings()':Boolean(user)&&mayReadConversionSettings(),
+    "mayOpenScreen('implementation')":Boolean(user)&&mayOpenScreen('implementation')
+  };
+  $: workspaceSearchItems=[
+    ...sectionSearchItems.map(page=>{
+      const group=(platformMode?[platformWorkspace]:workspaces).find(group=>group.views.some(view=>view.section===page.key));
+      const view=group?.views.find(view=>view.section===page.key);
+      return {...page,keywords:[page.keywords,group?.label,view?.label].join(' ')};
+    }),
+    ...searchTopics.flatMap(([key,label,part,keywords])=>{
+      const page=sectionSearchItems.find(item=>item.key===key);
+      if(!page || label.toLowerCase()===page.label.toLowerCase() || (part==='install'&&!mayOpenScreen('implementation')))return [];
+      const href=part.startsWith('#')?page.href+'#jump-'+part.slice(1):page.href+'&panel='+part;
+      return [{key:key+part,label:$t(label),description:page.label,keywords,href,reload:true}];
+    }),
+    ...pageSections.flatMap(entry=>{
+      if(!isPlatform && activation && !activation.active && !accessibleBeforeActivation.includes(entry.section))return [];
+      if((entry.workspace==='platform')!==platformMode || !entry.guards.every(rule=>sectionAccess[rule]))return [];
+      const page=sectionSearchItems.find(item=>item.key===entry.section);
+      if(!page || entry.title.toLowerCase()===page.label.toLowerCase())return [];
+      const group=workspaceDefinitions.find(group=>group.id===entry.workspace);
+      const view=group?.views.find(view=>view.id===entry.view);
+      const description=[group?.label,view?.label,entry.context].filter(Boolean).map(label=>$t(label!)).join(' › ');
+      const hash=[...entry.open,entry.id].join('.')+(entry.variant?'~'+encodeURIComponent(entry.title):'');
+      return [{key:[entry.workspace,entry.view,entry.id,entry.title].join('/'),label:$t(entry.title),description,
+        keywords:entry.title,href:workspaceHref(base,entry.workspace,entry.view,tenant,entry.panel)+'#'+hash,reload:true}];
+    }),
+    ...(sectionSearchItems.some(page=>page.key==='companies')&&mayOpenScreen('profile')?tenants.map(company=>({
+      key:'business-'+company.key,label:company.name,description:$t('Businesses'),keywords:'business company workspace '+company.key,
+      href:sectionHref(base,'profile',company.key),reload:true})):[])
+  ];
 
   let companyQuery='';
   let newTenantKey = '';
@@ -397,6 +446,7 @@
   let agentError = false;
   let insightsAvailable=false,insightsBusy=false;
   let insights: Insights = {
+    channelActivity: [],
     kpis: { inbound: 0, sessions: 0, leads: 0, fallbacks: 0 },
     sales_funnel: { total: 0, active: 0, open: 0, contacted: 0, qualified: 0, won: 0, lost: 0, other: 0, handoffs: 0, contacts_captured: 0 },
     leads: [],
@@ -525,7 +575,7 @@
       archived: item.archived === true, deal_type: item.deal_type === 'buy_one_get_one' || item.deal_type === 'minimum_spend' || item.deal_type === 'signup_discount' ? item.deal_type : 'custom',
       minimum_spend: Number(item.minimum_spend || 0), discount_type: item.discount_type === 'fixed' ? 'fixed' : 'percentage', discount_value: Number(item.discount_value || 0),
       id: String(item.id || ''), title: String(item.title || ''), description: String(item.description || ''), code: String(item.code || ''),
-      active: item.active === true, starts_on: String(item.starts_on || ''), ends_on: String(item.ends_on || ''), product_skus: stringList(item.product_skus)
+      agent_visible: item.agent_visible !== false, active: item.active === true, starts_on: String(item.starts_on || ''), ends_on: String(item.ends_on || ''), product_skus: stringList(item.product_skus)
     }));
   }
 
@@ -680,9 +730,20 @@
     const source = value && typeof value === 'object' ? value as Record<string, unknown> : {};
     const kpis = source.kpis && typeof source.kpis === 'object' ? source.kpis as Record<string, unknown> : {};
     const funnel = source.sales_funnel && typeof source.sales_funnel === 'object' ? source.sales_funnel as Record<string, unknown> : {};
+    const counts = source.home_channel_counts as Record<string, unknown> | undefined;
+    const messages = source.channel_breakdown as Record<string, {inbound?:number}> | undefined;
+    const validCount = (n:unknown) => typeof n==='number' && Number.isSafeInteger(n) && n>=0 ? n : null;
+    const sessions = source.sessions_by_channel as Record<string, unknown> | undefined;
+    const channelActivity = [
+      {name:'Website', value:validCount(messages?.web?.inbound), detail:'Incoming messages', secondary:validCount(sessions?.web), secondaryLabel:'Conversations'},
+      {name:'WhatsApp', value:validCount(messages?.whatsapp?.inbound), detail:'Incoming messages', secondary:validCount(sessions?.whatsapp), secondaryLabel:'Conversations'},
+      {name:'Email', value:validCount(counts?.email), detail:'Received emails', secondary:validCount(counts?.email_pending), secondaryLabel:'Awaiting review'},
+      {name:'Phone', value:validCount(counts?.phone), detail:'Calls with recorded activity', secondary:validCount(counts?.phone_pending), secondaryLabel:'Awaiting review'}
+    ];
     const leads = Array.isArray(source.leads) ? source.leads : [];
     const intents = Array.isArray(source.top_intents) ? source.top_intents : [];
     return {
+      channelActivity,
       kpis: { inbound: safeCount(kpis.inbound), sessions: safeCount(kpis.sessions), leads: safeCount(kpis.leads), fallbacks: safeCount(kpis.fallbacks) },
       sales_funnel: {
         total: safeCount(funnel.total), active: safeCount(funnel.active), open: safeCount(funnel.open), contacted: safeCount(funnel.contacted),
@@ -757,7 +818,7 @@
 
   function sectionResources(screen: string, identity: User | null): WorkspaceResource[] {
     const resources: Partial<Record<string, WorkspaceResource[]>> = {
-      home: ['insights'], pipeline: ['insights'], team: ['accounts'], catalog: ['catalog', 'agent-settings'],
+      pipeline: ['insights'], team: ['accounts'], catalog: ['catalog', 'agent-settings'],
       test: ['widget', 'profile'], website: ['widget', 'profile'], integrations: ['widget'],
       agent: ['agent-settings'], offers: ['offers','catalog'], faqs: ['faq'], delivery: ['delivery'],
       profile: ['profile','agent-settings'], branches: ['branches']
@@ -822,6 +883,10 @@
     requestedWorkspaceSection = screen;
     workspaceBusy = true;
     workspaceError = '';
+    if (screen === 'home' && activeLoad.identity?.permissions?.includes('analytics.read')) {
+      // Home has its own loading and retry UI for the activity report.
+      void loadWorkspaceResource('insights', tenant, activeLoad).catch(() => {});
+    }
     try { await loadTenantWorkspace(tenant, activeLoad, screen); }
     catch { if (isCurrentWorkspace(activeLoad) && sequence === workspaceLoadSequence) workspaceError = 'You are signed in, but this page could not load. Check your connection and try again.'; }
     finally { if (isCurrentWorkspace(activeLoad) && sequence === workspaceLoadSequence) workspaceBusy = false; }
@@ -837,7 +902,10 @@
     const activeLoad = beginWorkspaceLoad();
     // Company navigation is independent of the current page and must not delay it.
     void loadTenants(activeLoad);
-    await loadWorkspaceSection(initialWorkspaceSection(), activeLoad);
+    // Authentication is complete. Show navigation while the selected page loads.
+    const pageReady = loadWorkspaceSection(initialWorkspaceSection(), activeLoad);
+    loading = false;
+    await pageReady;
   }
 
   async function loadTenants(activeLoad = workspaceRequest()) {
@@ -953,9 +1021,17 @@
     insights = normalizeInsights({});
     activityStatus = 'Loading activity...';
     try {
-      const { response, data } = await requestJson(`/admin/api/insights?tenant=${encodeURIComponent(selectedTenant)}&minutes=10080&limit=50`, { credentials: 'same-origin' }, activeLoad);
+      const { response, data } = await requestJson(`/admin/api/insights?tenant=${encodeURIComponent(selectedTenant)}&minutes=10080&limit=50&home_channels=1`, { credentials: 'same-origin' }, activeLoad);
       if (!isCurrentWorkspace(activeLoad)) return;
       if (!response.ok) { activityStatus = 'Sales activity is currently unavailable. Try refreshing.'; return false; }
+      if(section==='pipeline' && window.location.hash?.startsWith('#record-pipeline-') && user?.permissions?.includes('customers.read')){
+        const id=decodeURIComponent(window.location.hash.slice('#record-pipeline-'.length));
+        if(!data.leads?.some((lead:InsightLead)=>lead.lead_id===id)){
+          const selected=await requestJson('/admin/api/leads?'+new URLSearchParams({tenant:selectedTenant,lead_id:id}),{credentials:'same-origin'},activeLoad);
+          if(!isCurrentWorkspace(activeLoad))return;
+          if(selected.response.ok && Array.isArray(selected.data))data.leads=[...selected.data,...(data.leads||[])];
+        }
+      }
       insights = normalizeInsights(data);
       insightsAvailable=true;
       activityStatus = '';
@@ -1096,7 +1172,7 @@
     const params = new URLSearchParams(window.location.search);
     const referral = params.get('ref') || '';
     referralSaved = /^V7-[A-Fa-f0-9]{32}$/.test(referral);
-    const next = params.get('next');
+    const next = params.get('next') || (referralSaved && window.location.pathname.replace(/\/$/,'')===base ? 'subscription' : null);
     const requested=next?resolveWorkspace(next,params.get('view')||'',params.get('panel')||''):null;
     let destination = requested && mayOpenScreen(requested.section) ? requested.section : !mayOpenScreen(section) ? defaultWorkspaceScreen() : null;
     if (!destination && window.location.pathname.replace(/\/$/,'')===base) {
@@ -1405,7 +1481,7 @@
 
   function addOffer() {
 
-    offers = [...offers, { archived: false, deal_type: 'custom', minimum_spend: 0, discount_type: 'percentage', discount_value: 0, id: `offer_${crypto.randomUUID()}`, title: 'New offer', description: 'Describe the customer benefit and any conditions.', code: '', active: true, starts_on: '', ends_on: '', product_skus: [] }];
+    offers = [...offers, { agent_visible: true, archived: false, deal_type: 'custom', minimum_spend: 0, discount_type: 'percentage', discount_value: 0, id: `offer_${crypto.randomUUID()}`, title: 'New offer', description: 'Describe the customer benefit and any conditions.', code: '', active: true, starts_on: '', ends_on: '', product_skus: [] }];
   }
 
   function reuseOffer(offer: Offer) {
@@ -1518,7 +1594,7 @@
     offersStatus = 'Saving...';
     offersError = false;
     const payload = offers.map((offer) => ({
-      archived: offer.archived, deal_type: offer.deal_type,
+      agent_visible: offer.agent_visible, archived: offer.archived, deal_type: offer.deal_type,
       ...(offer.deal_type === 'minimum_spend' ? {minimum_spend: offer.minimum_spend} : {}),
       ...(offer.deal_type === 'minimum_spend' || offer.deal_type === 'signup_discount' ? {discount_type: offer.discount_type, discount_value: offer.discount_value} : {}),
       id: (offer.id.trim() || slug(offer.title)), title: offer.title.trim(), description: offer.description.trim(), code: offer.code.trim(), active: Boolean(offer.active),
@@ -1678,6 +1754,7 @@
     } else agentStatus = 'Submitted agent playbook saved. You have unsaved edits.';
   }
 
+  onMount(revealSearchTarget);
   onMount(async () => {
     initialiseLanguage();
     const params = new URLSearchParams(window.location.search);
@@ -1690,8 +1767,10 @@
       failed:'Provider sign-in could not be completed. Start again or use your password.'
     };
     oidcNotice = notices[params.get('oidc') || ''] || '';
-    params.delete('oidc'); params.delete('provider');
-    window.history.replaceState(null,'',window.location.pathname+(params.size?'?'+params.toString():''));
+    if(params.has('oidc') || params.has('provider')){
+      params.delete('oidc'); params.delete('provider');
+      window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params.toString():'')+window.location.hash);
+    }
     void loadProviders();
     try {
       await restoreSession();
@@ -1708,10 +1787,11 @@
 <svelte:head>
   <title>{$t(pageTitle)} · V7</title>
   <meta name="description" content="Manage your business, customer channels and assistant from your secure Vertex Seven workspace." />
-  <link rel="icon" type="image/svg+xml" href="/static/img/logo.svg?v=20261019svg" />
-  <link rel="icon" type="image/png" sizes="96x96" href="/static/img/favicon-96.png?v=20261019svg" />
-  <link rel="shortcut icon" href="/favicon.ico?v=20261019svg" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png?v=20261019svg" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/img/logo.svg?v=20261019svg" />
+  <link rel="shortcut icon" type="image/vnd.microsoft.icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/static/img/favicon-96.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/img/favicon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png" />
 </svelte:head>
 
 {#if loading}
@@ -1719,12 +1799,12 @@
 {:else if !user}
   <main class="login-shell">
     <section class="login-intro" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">{$t('Every customer question,')} <span>{$t('answered from your own business.')}</span></h2>
-      <p>{$t('Your products, prices and policies in one workspace. Your assistant answers from them, and you see every conversation.')}</p>
+      <h2 id="welcome-title">{$t('Answer common customer questions')} <span>{$t('with your own business information.')}</span></h2>
+      <p>{$t('Add your services, prices and policies. Review customer chats and follow up when someone needs your team.')}</p>
       <ul class="intro-points">
         <li><NavigationIcon section="website"/><span>{$t('Website chat')}</span></li>
-        <li><NavigationIcon section="conversations"/><span>WhatsApp</span></li>
-        <li><NavigationIcon section="integrations"/><span>{$t('Email and phone')}</span></li>
+        <li><NavigationIcon section="conversations"/><span>{$t('Customer enquiries')}</span></li>
+        <li><NavigationIcon section="integrations"/><span>{$t('Email assistant')}</span></li>
       </ul>
     </section>
     <div class="login-content">
@@ -1778,12 +1858,12 @@
 
     <main id="workspace" class="workspace" tabindex="-1">
       <header class="workspace-head">
-        <div class="workspace-title">
+        {#key workspace+'/'+workspaceView}<div class="workspace-title">
           <div class="workspace-breadcrumb"><span class="mobile-brand"><PlatformLogo size={26}/></span><span>{businessName}</span><span aria-hidden="true">/</span><span>{$t(workspaceDefinition.label)}</span></div>
           <h1>{$t(viewDefinition.label === 'Overview' ? workspaceDefinition.label : viewDefinition.label)}</h1>
-        </div>
+        </div>{/key}
         <div class="workspace-actions">
-          <SectionSearch items={sectionSearchItems} label={$t('Find anything')} placeholder={$t('Search your workspace…')} empty={$t('No matching sections available to your account.')} />
+          {#key JSON.stringify([tenant,user.email,user.roles,user.permissions,platformMode])}<SectionSearch items={workspaceSearchItems} {tenant} apiPrefix={import.meta.env.DEV?'/api':''} allowCustomers={Boolean(user.permissions?.includes('customers.read'))} label={$t('Find anything')} placeholder={$t('Search workspace…')} empty={$t('No matches in this workspace.')} />{/key}
           <LanguagePicker />
           {#if (isPlatform || isOwner) && tenants.length > 1}
             <label class="tenant-picker">{$t('Business')}<select aria-label={$t('Business')} value={tenant} on:change={async(event)=>{const picker=event.currentTarget;await selectTenant(picker.value);picker.value=tenant;}}>{#each tenants as item}<option value={item.key}>{item.name}</option>{/each}</select></label>
@@ -1812,7 +1892,7 @@
 
       <fieldset class="workspace-content" disabled={workspaceBusy || Boolean(workspaceError)} aria-busy={workspaceBusy}>
       <legend class="sr-only">{$t(pageTitle)}</legend>
-      {#each (['home','budget','spending','billing-overview'].includes(section)?[]:usageCreditAlerts) as alert}
+      {#each (['home','budget','spending','billing-overview','subscription'].includes(section)?[]:usageCreditAlerts) as alert}
         <section class="activation-notice" aria-label={$t('AI Budget')}><div><strong>{$t('AI Budget')}</strong><p role="alert">{usageCreditWarning(alert.code)}</p></div>{#if canViewCosts}<a href={sectionHref(base,'budget',tenant)}>{$t('Open AI Budget')} <span aria-hidden="true">↗</span></a>{/if}</section>
       {/each}
       {#if activation && activation.status==='payment_recovery' && activation.grace_ends}
@@ -1824,22 +1904,22 @@
 
       {#if !mayOpenScreen(section)||!workspaceAllowed(activeWorkspace,isPlatform)}
         <section class="surface"><div class="surface-body"><h2>{$t('Access restricted')}</h2><p>{$t('This account cannot open this workspace section.')}</p><a href={base+'/'+defaultWorkspaceScreen()+'?tenant='+encodeURIComponent(tenant)}>{$t('Open your workspace')}</a></div></section>
-      {:else if !isPlatform && activation && !activation.active && !['home','billing-overview','budget','spending','subscription','companies','account','cookies','privacy','application'].includes(section)}
+      {:else if !isPlatform && activation && !activation.active && !accessibleBeforeActivation.includes(section)}
         <section class="surface"><div class="surface-body"><h2>Activate your business</h2><p>Complete payment in Subscription to add business data and manage team access.</p></div></section>
       {:else}
       {#if !canEditCurrent}<p class="notice" role="status">You have view-only access. Ask your business owner for permission to edit this information.</p>{/if}
       {#if dirtyResources.includes(currentDraftKey)}<div class="draft-strip" role="status"><span>{$t('Unsaved changes · Your draft stays here while you move between business views.')}</span><button on:click={discardDraft}>Discard changes</button></div>{/if}
       {#if oidcNotice}<p class="notice" role="status">{$t(oidcNotice)}</p>{/if}
-      {#if section === 'home'}{#key tenant}<WorkspaceHome {tenant} name={businessName} {activation} configured={tenants.find(item=>item.key===tenant)?.widget_configured??null} permissions={user.permissions||[]} {insights} activityReady={insightsAvailable} activityLoading={insightsBusy} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
+      {#if section === 'home'}{#key tenant}<WorkspaceHome {tenant} name={businessName} {activation} configured={tenants.find(item=>item.key===tenant)?.widget_configured??null} permissions={user.permissions||[]} {insights} refreshActivity={()=>loadInsights(tenant)} activityReady={insightsAvailable} activityLoading={insightsBusy} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
       {#if section === 'billing-overview'}{#key tenant}<BillingOverview {tenant} {canViewCosts} {canViewSubscriptions} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
       {#if section === 'spending' && canViewCosts}{#key tenant}{#await import('./AIBudget.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAIBudget}<svelte:component this={loadedAIBudget.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} {canViewCosts} canManageBilling={isPlatform||isOwner} presentation="history" apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'cookies'}<section class="surface"><div class="surface-body"><h2>Make this workspace yours</h2><p>Essential cookies keep sign-in and security working. You choose whether to save language preferences and allow optional analytics.</p><button class="primary" on:click={(event)=>cookiePreferences?.showPreferences(event.currentTarget)}>Manage cookie preferences</button><p><a href="/cookies">Read the cookie policy</a></p></div></section>{/if}
-      {#if section === 'phone' || section === 'email'}{#key tenant+section}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} channel={section} showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
+      {#if section === 'phone' || section === 'email'}{#key tenant+section}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} channel={section} ownerSetup={isOwner||isPlatform} showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'account'}{#if isOwner||isPlatform}<section class="workspace-business-link"><span>Manage the businesses linked to this account.</span><a href={sectionHref(base,'companies',tenant)}>Your businesses →</a></section>{/if}{#await import('./AccountSecurity.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAccountSecurity}<svelte:component this={loadedAccountSecurity.default} {tenant} {csrf} teamUrl={canManageAccounts ? sectionHref(base,'team',tenant) : ''} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{#if isPlatform||isOwner}{#key tenant}{#await import('./Referrals.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedReferrals}<svelte:component this={loadedReferrals.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}{/if}
       {#if section === 'privacy'}{#key tenant}{#await import('./PrivacySettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedPrivacySettings}<svelte:component this={loadedPrivacySettings.default} {tenant} {csrf} canEdit={isPlatform || isOwner} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'data-sources'}{#key tenant}{#await import('./DataSources.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedDataSources}<svelte:component this={loadedDataSources.default} {tenant} {csrf} canEdit={isPlatform||isOwner} {isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'application'}{#key tenant}{#await import('./BusinessApplication.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessApplication}<svelte:component this={loadedBusinessApplication.default} {tenant} {csrf} canEdit={isPlatform||isOwner} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
-      {#if section === 'applications' && isPlatform}{#await import('./BusinessApplications.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessApplications}<svelte:component this={loadedBusinessApplications.default} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/if}
+      {#if section === 'applications' && isPlatform}{#await import('./BusinessApplications.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessApplications}<svelte:component this={loadedBusinessApplications.default} {csrf} canManageOffers={Boolean(user.permissions?.includes('offers.write'))} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/if}
       {#if section === 'agent'}<details class="advanced-controls"><summary>{$t('Business actions & permissions')}</summary>{#key tenant}{#await import('./AgentModules.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAgentModules}<svelte:component this={loadedAgentModules.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</details>{/if}
       {#if section === 'agent' && mayReadModelParameters()}<details class="advanced-controls" bind:open={advancedAiOpen}><summary>Advanced AI response settings</summary>{#if advancedAiOpen}{#key tenant}{#await import('./AiParameters.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAiParameters}<svelte:component this={loadedAiParameters.default} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{#await import('./MemorySettings.svelte')}<p class="component-loading" role="status">Loading conversation controls…</p>{:then loadedMemory}<svelte:component this={loadedMemory.default} {tenant} {csrf} canEdit={Boolean(user.permissions?.includes(isPlatform?'models.write':'business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">Conversation controls could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}</details>{/if}
       {#if section === 'operations' && (user?.permissions?.includes('business_settings.read') || user?.permissions?.includes('service.pause'))}{#key tenant}{#await import('./ServiceControls.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedServiceControls}<svelte:component this={loadedServiceControls.default} {tenant} {csrf} platform={platformMode && isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
@@ -1888,7 +1968,7 @@
             {#if widgetDirty}<p class="widget-save-notice">Your appearance changes are not saved yet. The agent test uses saved business information. <button on:click={() => widgetView = 'appearance'}>Review appearance</button></p>{/if}
             {#key tenant}{#await import('./AgentTest.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAgentTest}<svelte:component this={loadedAgentTest.default} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
             <details class="widget-extra"><summary>Website knowledge</summary>{#key tenant}{#await import('./WebsiteKnowledge.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWebsiteKnowledge}<svelte:component this={loadedWebsiteKnowledge.default} {tenant} {csrf} canEdit={canEditWidget} profileWebsite={profile.website} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</details>
-            {#if mayReadConversionSettings()}<details class="widget-extra" id="conversion-settings"><summary>Booking, quote and payment paths</summary>{#key tenant}{#await import('./ConversionSettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConversionSettings}<svelte:component this={loadedConversionSettings.default} {tenant} {csrf} canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</details>{/if}
+            {#if mayReadConversionSettings()}<details class="widget-extra" id="conversion-settings"><summary>Team handoff, booking and quotes</summary>{#key tenant}{#await import('./ConversionSettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConversionSettings}<svelte:component this={loadedConversionSettings.default} {tenant} {csrf} canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</details>{/if}
           {:else}
             {#if mayOpenScreen('implementation')}{#key tenant}{#await import('./Implementation.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedImplementation}<svelte:component this={loadedImplementation.default} {tenant} apiPrefix={import.meta.env.DEV?'/api':''} savedSetup={{widget,embed:{snippet,iframe_snippet:iframeSnippet,chat_url:widgetChatUrl}}} embedded><svelte:fragment slot="approve"><form class="settings-form" on:submit|preventDefault={saveWidget}><label>Approved website addresses<textarea bind:value={originText} class="origins" rows="5" disabled={!canEditWidget || widgetSaving} spellcheck="false" placeholder="https://www.yourcompany.com&#10;https://shop.yourcompany.com"></textarea><small>One exact origin per line. HTTPS is required except for local development. Include www and other subdomains separately. Leave blank to block external embedding.</small></label><div class="form-footer"><span class:error={formError} class="form-status" role={formError ? 'alert' : 'status'}>{formStatus}</span><button class="primary" type="submit" disabled={!canEditWidget || widgetSaving}>{widgetSaving ? 'Saving…' : 'Save widget & websites'}</button></div></form></svelte:fragment><svelte:fragment slot="settings">{#key tenant}{#await import('./MessageLimit.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedMessageLimit}<svelte:component this={loadedMessageLimit.default} {tenant} {csrf} channel="web" canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</svelte:fragment></svelte:component>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{:else}<div class="widget-install-grid"><section class="surface"><div class="surface-head"><div><p class="eyebrow">Website access</p><h2>Approve your websites</h2><p>Only approved website addresses can show this company's chat.</p></div></div><form class="settings-form" on:submit|preventDefault={saveWidget}><label>Approved website addresses<textarea bind:value={originText} class="origins" rows="5" disabled={!canEditWidget || widgetSaving} spellcheck="false" placeholder="https://www.yourcompany.com&#10;https://shop.yourcompany.com"></textarea><small>One exact origin per line. HTTPS is required except for local development. Include www and other subdomains separately. Leave blank to block external embedding.</small></label><div class="form-footer"><span class:error={formError} class="form-status" role={formError ? 'alert' : 'status'}>{formStatus}</span><button class="primary" type="submit" disabled={!canEditWidget || widgetSaving}>{widgetSaving ? 'Saving…' : 'Save widget & websites'}</button></div></form></section>{#key tenant}{#await import('./MessageLimit.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedMessageLimit}<svelte:component this={loadedMessageLimit.default} {tenant} {csrf} channel="web" canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</div>{/if}
           {/if}
@@ -1899,11 +1979,11 @@
       {/if}
 
       {#if section === 'statistics'}
-        {#key tenant}{#await import('./Statistics.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedStatistics}<svelte:component this={loadedStatistics.default} {tenant} {businessName} {csrf} canRecordSales={isPlatform || user.roles.includes('business_owner')} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}        <details class="customer-question-report" bind:open={commonQuestionsOpen}><summary>Frequently asked customer questions</summary>{#if commonQuestionsOpen}<Conversations {tenant} initialView="questions" showViewSwitcher={false} apiPrefix={import.meta.env.DEV?'/api':''}/>{/if}</details>
+        {#key tenant}{#await import('./Statistics.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedStatistics}<svelte:component this={loadedStatistics.default} initialView={workspacePanel} {tenant} {businessName} {csrf} canRecordSales={isPlatform || user.roles.includes('business_owner')} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}        <details class="customer-question-report" bind:open={commonQuestionsOpen}><summary>Frequently asked customer questions</summary>{#if commonQuestionsOpen}<Conversations {tenant} initialView="questions" showViewSwitcher={false} apiPrefix={import.meta.env.DEV?'/api':''}/>{/if}</details>
 
       {/if}
       {#if section === 'whatsapp-qr'}
-        {#key tenant}{#await import('./WhatsAppQr.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWhatsAppQr}<svelte:component this={loadedWhatsAppQr.default} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
+        {#key tenant}{#await import('./WhatsAppQr.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWhatsAppQr}<svelte:component this={loadedWhatsAppQr.default} ownerSetup={isOwner||isPlatform} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
         {#if user?.permissions?.includes('business_settings.read')}{#key tenant}{#await import('./MessageLimit.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedMessageLimit}<svelte:component this={loadedMessageLimit.default} {tenant} {csrf} channel="whatsapp" canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {/if}
 
@@ -1940,7 +2020,7 @@
             <div class="workspace-toolbar"><a class="secondary" href={(import.meta.env.DEV?'/api':'')+'/analytics/export.csv?tenant='+encodeURIComponent(tenant)}>Export leads</a><label>Find a customer<input type="search" bind:value={salesQuery} placeholder="Name or phone…"/></label><label>Stage<select bind:value={salesStage}><option value="all">All stages</option>{#each leadStatuses as status}<option value={status}>{status}</option>{/each}</select></label></div>
             <div class="list-heading"><h3>Customer follow-ups</h3><span>{insights.sales_funnel.contacts_captured} contacts shared in 7d</span></div>
             {#each insights.leads as lead}
-              {#if (salesStage==='all'||lead.status===salesStage)&&matches(salesQuery,lead.name,lead.phone)}<div class="lead-row"><div><strong>{lead.name || lead.phone || 'Contact details not supplied'}</strong><span>{lead.name && lead.phone ? lead.phone : 'Customer enquiry'}</span></div><div><select value={lead.status} disabled={insightsBusy||!user.permissions?.includes('customers.read')} aria-label={`Status for ${lead.name || lead.phone || 'lead'}`} on:change={(event) => updateLeadStatus(lead.lead_id, event.currentTarget.value as LeadStatus)}>{#each leadStatuses as status}<option value={status}>{status}</option>{/each}</select><time datetime={lead.updated_utc}>{formatActivityDate(lead.updated_utc)}</time></div></div>{/if}
+              {#if (salesStage==='all'||lead.status===salesStage)&&matches(salesQuery,lead.name,lead.phone)}<div class="lead-row" id={recordAnchor('pipeline',lead.lead_id)}><div><strong>{lead.name || lead.phone || 'Contact details not supplied'}</strong><span>{lead.name && lead.phone ? lead.phone : 'Customer enquiry'}</span></div><div><select value={lead.status} disabled={insightsBusy||!user.permissions?.includes('customers.read')} aria-label={`Status for ${lead.name || lead.phone || 'lead'}`} on:change={(event) => updateLeadStatus(lead.lead_id, event.currentTarget.value as LeadStatus)}>{#each leadStatuses as status}<option value={status}>{status}</option>{/each}</select><time datetime={lead.updated_utc}>{formatActivityDate(lead.updated_utc)}</time></div></div>{/if}
             {:else}
               <p class="empty-state">New customer conversations will appear here.</p>
             {/each}
@@ -1991,7 +2071,7 @@
           {/if}
           <div class="account-list" aria-live="polite">
             {#each accounts as account}
-              <div class="account-row"><strong>{account.email}</strong><span>{account.roles.includes('business_owner') ? 'Business owner' : 'Business staff'}</span><span class:account-inactive={!account.active}>{account.active ? 'Active' : 'Inactive'}</span></div>
+              <div class="account-row" id={recordAnchor('team',account.id)}><strong>{account.email}</strong><span>{account.roles.includes('business_owner') ? 'Business owner' : 'Business staff'}</span><span class:account-inactive={!account.active}>{account.active ? 'Active' : 'Inactive'}</span></div>
             {:else}
               <p class="empty-state">No team access has been added for this business.</p>
             {/each}
@@ -2004,7 +2084,7 @@
       <div class="content-grid">
         {#if section === 'integrations'}
       {#key tenant}{#await import('./ConnectionSettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConnectionSettings}<svelte:component this={loadedConnectionSettings.default} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
-      <section class="surface"><div class="surface-body"><h2>Looking for a customer channel?</h2><p>Set up your website, WhatsApp, email and phone together in Channels. Keep API and business app connections here.</p><a href={sectionHref(base,'website',tenant)}>Open Channels →</a></div></section>
+      <section class="surface"><div class="surface-body"><h2>Looking for a customer channel?</h2><p>Manage your website, WhatsApp and email in Channels. Keep API and business app connections here.</p><a href={sectionHref(base,'website',tenant)}>Open Channels →</a></div></section>
       {/if}
       </div>
 
@@ -2021,7 +2101,7 @@
             <div class="offering-cards">
             {#each category.items as item,itemIndex}
               {#if matches(catalogQuery,category.name,item.name,item.sku,...item.tags)}
-              <article class="offering-card">
+              <article class="offering-card" id={recordAnchor('catalog',item.sku)}>
                 <div class="offering-main"><label class="offering-name">Name<input bind:value={item.name} aria-label="Offering name" required placeholder="Product, service or package name"/></label><label>Price<input bind:value={item.price} type="number" min="0" step="0.01" aria-label="Offering price" required/></label><label>Per<input bind:value={item.unit} aria-label="Offering unit" required placeholder="each, hour, vehicle…"/></label><label class="stock-toggle"><input checked={item.stock_quantity==null?item.in_stock:item.stock_quantity>0} on:change={(event)=>item.in_stock=event.currentTarget.checked} disabled={item.stock_quantity!=null} type="checkbox"/><span>{(item.stock_quantity==null?item.in_stock:item.stock_quantity>0)?(agentSettings.playbook.offering_type==='products'?'In stock':'Available'):'Unavailable'}</span></label></div>
                 <details class="editor-advanced"><summary>{agentSettings.playbook.offering_type==='products'||item.stock_quantity!=null?'References, topics & inventory':'References, topics & optional inventory'}</summary><div class="offering-advanced"><label>Reference<input bind:value={item.sku} aria-label="Offering reference" required/></label><label>Topics<input value={item.tags.join(', ')} on:input={(event)=>item.tags=event.currentTarget.value.split(',').map(tag=>tag.trim()).filter(Boolean)} aria-label="Offering tags" placeholder="Comma-separated topics"/></label><label>Stock quantity<input bind:value={item.stock_quantity} type="number" min="0" max="1000000000" step="any" placeholder="Not counted"/></label><label>Low-stock alert at<input bind:value={item.low_stock_threshold} type="number" min="0" max="1000000000" step="any" placeholder="5"/></label></div><p class="field-note">Leave quantity blank for untracked products and services. A saved quantity of zero marks this offering unavailable.</p></details>
                 <div class="offering-footer"><small>{item.stock_quantity!=null?`${item.stock_quantity} ${item.unit||'units'} available`:'Availability managed manually'}</small><button class="icon-button danger" title="Remove offering" aria-label={'Remove '+(item.name||'offering')} on:click={()=>removeProduct(categoryIndex,itemIndex)}>Remove</button></div>
@@ -2046,9 +2126,9 @@
         <div class="offers-list">
           {#each offers as offer, index}
             {#if !previousOffer(offer)}
-            <section class="offer-editor" aria-label={`Offer ${offer.title || index + 1}`}>
+            <section class="offer-editor" id={recordAnchor('offers',offer.id)} aria-label={`Offer ${offer.title || index + 1}`}>
               <div class="offer-heading"><h3>{offer.title || `Offer ${index + 1}`}</h3><button class="icon-button danger" type="button" title="Archive offer" aria-label={`Archive ${offer.title || 'offer'}`} on:click={() => removeOffer(index)}>Archive</button></div>
-              <div class="offer-fields"><label>Offer title<input bind:value={offer.title} maxlength="120" required /></label><details class="editor-advanced"><summary>Offer reference</summary><label>Offer key<input bind:value={offer.id} maxlength="64" required /></label></details><label>Offer code<input bind:value={offer.code} maxlength="64" placeholder="WELCOME10" /></label><label class="offer-toggle"><input bind:checked={offer.active} type="checkbox" /><span>Offer is active</span></label><label>Starts on<input bind:value={offer.starts_on} type="date" /></label><label>Ends on<input bind:value={offer.ends_on} type="date" /></label><label>Deal type<select bind:value={offer.deal_type} on:change={(event) => changeOfferType(offer, event.currentTarget.value as Offer['deal_type'])}><option value="custom">Custom promotion</option><option value="buy_one_get_one">Buy 1 get 1 free</option><option value="minimum_spend">Minimum-spend deal</option><option value="signup_discount">{$t("Signup discount")}</option></select></label>
+              <div class="offer-fields"><label>Offer title<input bind:value={offer.title} maxlength="120" required /></label><details class="editor-advanced"><summary>Offer reference</summary><label>Offer key<input bind:value={offer.id} maxlength="64" required /></label></details><label>Offer code<input bind:value={offer.code} maxlength="64" placeholder="WELCOME10" /></label><label class="offer-toggle"><input bind:checked={offer.active} type="checkbox" /><span>Offer is active</span></label><label class="offer-toggle"><input bind:checked={offer.agent_visible} type="checkbox" /><span>Customer-facing agents can see this offer</span></label><p class="wide-field">Uncheck to keep this offer private in your management workspace. Remove any copies from FAQs, website pages and other public sources too. This does not make it a checkout discount.</p><label>Starts on<input bind:value={offer.starts_on} type="date" /></label><label>Ends on<input bind:value={offer.ends_on} type="date" /></label><label>Deal type<select bind:value={offer.deal_type} on:change={(event) => changeOfferType(offer, event.currentTarget.value as Offer['deal_type'])}><option value="custom">Custom promotion</option><option value="buy_one_get_one">Buy 1 get 1 free</option><option value="minimum_spend">Minimum-spend deal</option><option value="signup_discount">{$t("Signup discount")}</option></select></label>
                 {#if offer.deal_type === 'buy_one_get_one'}<p class="wide-field">Buy one eligible item and receive one of the same item free. Select the eligible catalogue references below.</p>{/if}
                 {#if offer.deal_type === 'minimum_spend'}<label>Minimum spend (GBP)<input type="number" min="0.01" max="1000000" step="0.01" bind:value={offer.minimum_spend}/></label><label>Reward<select bind:value={offer.discount_type}><option value="percentage">Percentage off</option><option value="fixed">GBP off</option></select></label><label>Discount value<input type="number" min="0.01" max={offer.discount_type === 'percentage' ? 100 : offer.minimum_spend} step="0.01" bind:value={offer.discount_value}/></label><p class="wide-field">The minimum spend and discount apply to the eligible items, or the whole order when no references are selected.</p>{/if}
                 {#if offer.deal_type === 'signup_discount'}
@@ -2065,7 +2145,7 @@
           {/each}
         </div>
         <div class="surface-body"><h3>Previous offers</h3><p>Expired and archived promotions stay here. Archive and save an offer to keep its details. To run it again, create a new offer with a new key.</p>
-          {#each offers.filter(previousOffer) as offer}<article class="offer-editor"><h4>{offer.title} · {offer.archived ? 'Archived' : 'Expired'}</h4><p>{offer.description}</p><p>{offer.deal_type === 'buy_one_get_one' ? 'Buy 1 get 1 free (same item)' : offer.deal_type === 'minimum_spend' ? `Spend GBP ${offer.minimum_spend}: ${offer.discount_value}${offer.discount_type === 'percentage' ? '%' : ' GBP'} off` : offer.deal_type === 'signup_discount' ? `${$t("Signup discount")}: ${offer.discount_value}${offer.discount_type === 'percentage' ? '%' : ' GBP'}` : 'Custom promotion'}</p><p>{offer.starts_on || 'No start date'} – {offer.ends_on || 'No end date'} · {offer.code || 'No code'} · {offer.product_skus.map(reference=>catalog.categories.flatMap(category=>category.items).find(item=>item.sku===reference)?.name||reference).join(', ') || 'All offerings'}</p><button class="secondary" type="button" on:click={() => reuseOffer(offer)}>Reuse as new offer</button>{#if !offer.archived}<button class="secondary" type="button" on:click={() => removeOffer(offers.indexOf(offer))}>Archive expired offer</button>{/if}</article>{:else}<p>No previous offers saved.</p>{/each}
+          {#each offers.filter(previousOffer) as offer}<article class="offer-editor" id={recordAnchor('offers',offer.id)}><h4>{offer.title} · {offer.archived ? 'Archived' : 'Expired'}</h4><p>{offer.description}</p><p>{offer.deal_type === 'buy_one_get_one' ? 'Buy 1 get 1 free (same item)' : offer.deal_type === 'minimum_spend' ? `Spend GBP ${offer.minimum_spend}: ${offer.discount_value}${offer.discount_type === 'percentage' ? '%' : ' GBP'} off` : offer.deal_type === 'signup_discount' ? `${$t("Signup discount")}: ${offer.discount_value}${offer.discount_type === 'percentage' ? '%' : ' GBP'}` : 'Custom promotion'}</p><p>{offer.starts_on || 'No start date'} – {offer.ends_on || 'No end date'} · {offer.code || 'No code'} · {offer.product_skus.map(reference=>catalog.categories.flatMap(category=>category.items).find(item=>item.sku===reference)?.name||reference).join(', ') || 'All offerings'}</p><button class="secondary" type="button" on:click={() => reuseOffer(offer)}>Reuse as new offer</button>{#if !offer.archived}<button class="secondary" type="button" on:click={() => removeOffer(offers.indexOf(offer))}>Archive expired offer</button>{/if}</article>{:else}<p>No previous offers saved.</p>{/each}
         </div>
         <div class="section-footer"><span class:error={offersError} class="form-status">{offersStatus}</span><button class="primary" type="button" on:click={saveOffers} disabled={!canEditCurrent||offersStatus==='Saving...'}>{$t("Save offers")}</button></div>
         </fieldset>
@@ -2080,7 +2160,7 @@
         <fieldset class="editor-permission" disabled={!canEditCurrent}>
           <div class="faq-list">
             {#each faqs as faq, index}
-              {#if matches(faqQuery,faq.q,faq.a,...faq.tags)}<details class="faq-editor" open={faqs.length<4||Boolean(faqQuery)||!faq.q}><summary>{faq.q||'New answer'}</summary><div class="faq-fields">
+              {#if matches(faqQuery,faq.q,faq.a,...faq.tags)}<details class="faq-editor" id={recordAnchor('faqs',faq.q)} open={faqs.length<4||Boolean(faqQuery)||!faq.q}><summary>{faq.q||'New answer'}</summary><div class="faq-fields">
                 <label>Question<input bind:value={faq.q} required /></label>
                 <label>Answer<textarea bind:value={faq.a} required></textarea></label>
                 <div class="row-actions"><label>Topics<input value={faq.tags.join(', ')} on:input={(event) => (faq.tags = event.currentTarget.value.split(',').map((tag) => tag.trim()).filter(Boolean))} placeholder="delivery, opening hours" /></label><button class="icon-button danger" type="button" title="Remove FAQ" aria-label={`Remove FAQ ${index + 1}`} on:click={() => removeFaq(index)}>{$t("Remove")}</button></div>
@@ -2203,7 +2283,7 @@
         <fieldset class="editor-permission" disabled={!canEditCurrent}>
         <div class="branches-list">
           {#each branches as branch, branchIndex}
-            <section class="branch-editor" aria-label={`Branch ${branch.name || branchIndex + 1}`}>
+            <section class="branch-editor" id={recordAnchor('branches',branch.id)} aria-label={`Branch ${branch.name || branchIndex + 1}`}>
               <div class="branch-heading"><h3>{branch.name || `Branch ${branchIndex + 1}`}</h3><button class="icon-button danger" type="button" title="Remove branch" aria-label={`Remove ${branch.name || 'branch'}`} on:click={() => removeBranch(branchIndex)}>{$t("Remove")}</button></div>
               <div class="branch-fields"><label>Branch name<input bind:value={branch.name} required /></label><label>Postcode<input bind:value={branch.postcode} required /></label><label>{$t("Phone")}<input bind:value={branch.phone} type="tel" /></label><label class="wide-field">Street address<input bind:value={branch.address} /></label></div>
               <details class="editor-advanced"><summary>Location reference & map coordinates</summary><div class="two-fields"><label>Branch key<input bind:value={branch.id} required /></label><label>Latitude (optional)<input bind:value={branch.lat} type="number" min="-90" max="90" step="0.0001" /></label><label>Longitude (optional)<input bind:value={branch.lon} type="number" min="-180" max="180" step="0.0001" /></label></div></details>
@@ -2235,6 +2315,11 @@
 <CookiePreferences bind:this={cookiePreferences} bind:open={cookiePreferencesOpen} />
 
 <style>
+  @media(prefers-reduced-motion:no-preference){
+    .workspace-title{animation:destination-enter 150ms ease-out}
+  }
+  @keyframes destination-enter{from{opacity:.7;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
+
   .mfa-qr{display:block;width:240px;max-width:100%;height:auto;margin:auto;background:var(--v7-surface)}.mfa-key{display:block;overflow-wrap:anywhere;margin:12px 0}
   .activation-notice {display:flex;align-items:center;gap:14px;padding:16px 20px;margin-bottom:20px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);color:var(--v7-brand)}
   .activation-notice>div {flex:1;min-width:0}.activation-notice strong {font-size:var(--v7-text-xs);font-weight:700}.activation-notice p {margin:5px 0 0;font-size:var(--v7-text-xs);line-height:1.6;color:var(--v7-muted)}
@@ -2524,7 +2609,7 @@
   .primary,.secondary{min-height:44px;border-radius:var(--v7-radius-control);font-weight:600}.surface{border-radius:var(--v7-radius-panel)}.surface-head{padding:24px}.surface-body{padding:24px}.section-footer{padding:14px 24px;gap:14px;position:sticky;bottom:0;background:var(--v7-surface);z-index:5;border-top:1px solid var(--v7-line);box-shadow:0 -10px 18px -14px #12352a33;border-radius:0 0 var(--v7-radius-panel) var(--v7-radius-panel)}.workspace-retry{border-radius:var(--v7-radius-panel)}.provider-buttons{grid-template-columns:1fr}
   .editor-search{padding:0 24px 20px;display:flex;align-items:center;flex-wrap:wrap;gap:12px}.editor-search label{flex:1;min-width:180px}.editor-search input{max-width:520px}.editor-advanced{margin:10px 0;border:1px solid var(--v7-line);padding:12px 15px;border-radius:var(--v7-radius-control)}.editor-advanced summary{cursor:pointer;font-size:var(--v7-text-xs);min-height:25px;line-height:25px;color:var(--v7-muted)}.editor-advanced[open]>summary{margin-bottom:14px}.draft-strip{display:flex;align-items:center;justify-content:space-between;gap:14px;border:1px solid #decfa9;background:#fffaf0;padding:13px 17px;border-radius:var(--v7-radius-panel);margin-bottom:20px;font-size:var(--v7-text-xs);color:#64501e}.draft-strip button{min-height:44px;border:1px solid #d9cdaa;padding:8px 13px;background:var(--v7-surface);border-radius:var(--v7-radius-control);font:inherit;color:inherit}.editor-count{color:var(--v7-muted);font-size:var(--v7-text-xs)}
   @media(max-width:1100px){.workspace-actions{flex-basis:100%;justify-content:flex-start}.workspace-head{gap:18px}.workspace-actions :global(.section-search){flex:1;max-width:480px}}
-  @media(max-width:850px){.app-shell,.app-shell.nav-collapsed{display:block}.workspace{padding:22px 20px calc(100px + env(safe-area-inset-bottom));max-width:100%}.workspace-head{padding-bottom:20px;margin-bottom:22px}.workspace-head h1{font-size:var(--v7-text-2xl)}.workspace-title{flex-basis:100%}.mobile-brand{display:flex;align-items:center;margin-inline-end:2px}.workspace-actions{gap:12px;width:100%;align-items:flex-end}.workspace-actions :global(.section-search){flex:1 1 180px;min-width:0}.workspace-tabs{gap:5px;margin-bottom:22px;padding-bottom:10px}.workspace-tabs a{min-height:44px;font-size:var(--v7-text-xs);padding:10px 12px}.section-footer{bottom:calc(69px + env(safe-area-inset-bottom))}.surface-head,.surface-body{padding:20px}.editor-search{padding:0 20px 20px}.tenant-picker{min-width:125px;flex:1 1 125px}.draft-strip{align-items:flex-start}}
+  @media(max-width:850px){.app-shell,.app-shell.nav-collapsed{display:block}.workspace{padding:22px 20px calc(100px + env(safe-area-inset-bottom));max-width:100%}.workspace-head{padding-bottom:20px;margin-bottom:22px}.workspace-head h1{font-size:var(--v7-text-2xl)}.workspace-title{flex-basis:100%}.mobile-brand{display:flex;align-items:center;margin-inline-end:2px}.workspace-actions{gap:12px;width:100%;align-items:flex-end}.workspace-actions :global(.section-search){flex:1 1 100%;max-width:none;min-width:0}.workspace-tabs{gap:5px;margin-bottom:22px;padding-bottom:10px}.workspace-tabs a{min-height:44px;font-size:var(--v7-text-xs);padding:10px 12px}.section-footer{bottom:calc(69px + env(safe-area-inset-bottom))}.surface-head,.surface-body{padding:20px}.editor-search{padding:0 20px 20px}.tenant-picker{min-width:125px;flex:1 1 125px}.draft-strip{align-items:flex-start}}
 
  .catalog-category{margin:0 24px 20px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-canvas);overflow:hidden}.catalog-category>summary{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:17px 19px;min-height:54px;cursor:pointer;font-size:var(--v7-text-sm);font-weight:600;list-style:none}.catalog-category>summary::after{content:'⌄';font-size:var(--v7-text-lg);color:var(--v7-muted)}.catalog-category>summary small{margin-inline-start:auto;font-size:var(--v7-text-xs);color:var(--v7-muted);font-weight:400}.category-settings{padding:0 18px 18px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:16px}.category-settings>label{flex:1;min-width:180px}.category-settings>.editor-advanced{flex:1;min-width:180px;margin:0;background:var(--v7-surface)}.category-settings>.danger{min-height:44px}.offering-cards{display:grid;grid-template-columns:1fr;gap:12px;padding:0 18px}.offering-card{background:var(--v7-surface);padding:20px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel)}.offering-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(100px,.6fr) minmax(90px,.7fr) auto;gap:14px;align-items:end}.offering-main .stock-toggle{min-height:44px;padding:8px}.offering-advanced{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.offering-footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px}.offering-footer small{font-size:var(--v7-text-xs);color:var(--v7-muted)}.catalog-category>.add-row{margin:12px 18px 18px;width:calc(100% - 36px)}.catalog-category .editor-advanced{background:var(--v7-canvas)}.workspace-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:20px}.workspace-toolbar>label:first-child{flex:1;min-width:160px}.workspace-toolbar select{min-width:120px}
  @media(max-width:1100px){.offering-main{grid-template-columns:repeat(2,minmax(0,1fr))}.offering-name{grid-column:1/-1}.offering-main .stock-toggle{grid-column:1/-1;justify-self:start}}

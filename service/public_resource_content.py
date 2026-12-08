@@ -4,8 +4,8 @@ from service.public_site_content import Solution
 
 RESOURCE_PAGES: dict[str, Solution] = {
     '/integrations': {
-        'title': 'V7 Agent Integrations: Website, WhatsApp & API | Vertex Seven',
-        'description': 'Understand V7 website chat, WhatsApp setup, API and MCP access, enquiry forms and native bookings. Check what needs configuration before connecting a business system.',
+        'title': 'V7 Connections: Website Chat and Enquiry Forms | Vertex Seven',
+        'description': 'Understand V7 website chat, enquiry forms, bookings and the setup needed for additional connections. Check what needs configuration before connecting a business system.',
         'label': 'Integrations',
         'h1': 'Connect V7 to your business workflows',
         'intro': 'Start with the channel your customers use and the task you want to finish. V7 provides website chat, configurable enquiry flows and authorised management access. Each connection has its own setup and permissions; adding a website address does not connect every system your business uses.',
@@ -16,15 +16,15 @@ RESOURCE_PAGES: dict[str, Solution] = {
                 'Approved destinations let the assistant offer a button to a relevant product, checkout, booking or support page. A visitor clicking a button opens that destination; it does not prove that an order, payment or booking was completed there.',
             ]},
             {'heading': 'WhatsApp needs a provider connection', 'paragraphs': [
-                'Website and WhatsApp agent software are included in the plans. WhatsApp also requires an eligible business number and a configured Meta or Twilio provider connection. Phone numbers, number rental and provider messaging charges are separate from the V7 subscription and prepaid AI credit.',
+                'Website chat is included in every plan. Business adds email. WhatsApp is planned for Scale, which is coming soon. WhatsApp also requires an eligible business number and a configured Meta or Twilio provider connection. Number rental and WhatsApp provider messaging charges are separate from the V7 subscription and prepaid AI credit.',
                 'Confirm number eligibility and provider configuration during onboarding, then test inbound messages and replies. Website chat works independently of WhatsApp. A plan purchase alone does not finish provider setup.',
             ]},
             {'heading': 'Enquiries and V7-native consultation bookings', 'paragraphs': [
                 'When enabled by the business, the assistant can open quote, callback or consultation forms. A customer must submit the form successfully to create a request. Consultation slots come from the business configuration; a confirmed appointment requires a successful slot submission.',
                 'V7-native booking management can be enabled so customers use their private booking-management link to cancel or move an eligible consultation to an available configured slot. This changes the V7 booking, not an appointment in an external calendar. Keep the private link private and provide a staff contact for exceptions.',
             ]},
-            {'heading': 'API and MCP management access', 'paragraphs': [
-                'Authorised API and MCP clients can access the business records and operations their account is permitted to use. MCP exposes defined tools for reading business information and selected catalogue or offer updates. Write operations require write permission and the relevant current record revision.',
+            {'heading': 'Optional management connections', 'paragraphs': [
+                'If you need to connect another app to manage your business information, ask us before buying. API and ChatGPT/MCP setup depends on what is enabled for your business and the permissions you grant. It is not needed for website chat.',
                 'Management access is separate from customer-facing chat. A business owner connecting a management client does not give anonymous visitors access to private orders, account details or administrative tools. Review the actual permissions and available operations in your workspace.',
             ]},
             {'heading': 'External orders, refunds and calendars', 'paragraphs': [
@@ -60,7 +60,7 @@ RESOURCE_PAGES: dict[str, Solution] = {
                 'If two sources disagree, correct the conflict instead of expecting the assistant to guess. Test a clear factual question, a policy exception and something your information does not answer. The response should distinguish the supplied facts from missing details and offer a suitable contact path.',
             ]},
             {'heading': 'Use conversation memory for follow-ups', 'paragraphs': [
-                'Conversation memory helps the assistant use earlier messages in the same session. The API settings provide controls for enabling memory, history message count, context budget and memory duration. These settings bound what earlier context is available; they are not permanent customer identity or a substitute for managed company knowledge.',
+                'Conversation memory helps the assistant use earlier messages in the same session. Workspace settings let you choose how much previous conversation the assistant can use and for how long. These settings bound what earlier context is available; they are not permanent customer identity or a substitute for managed company knowledge.',
                 'Including more previous text can increase model input cost. Longer replies, the selected model and additional calls also affect usage. Review the usage ledger with realistic conversations before increasing context limits. Changing active memory duration does not delete separately retained conversation or audit records.',
             ]},
             {'heading': 'Keep a small launch checklist', 'paragraphs': [
@@ -148,3 +148,13 @@ RESOURCE_PAGES: dict[str, Solution] = {
         'caution': 'Results depend on your information, configuration and team follow-up. V7 does not guarantee sales, staff savings or successful outcomes, and additional business-system operations need an implemented connection.',
     },
 }
+
+# Illustrations use fictional enquiries and do not imply a completed integration.
+RESOURCE_PAGES['/guides/business-use-cases']['sections'].extend([
+    {'heading': 'Retail example: compare two products before checkout', 'paragraphs': [
+        'A visitor asks, "Which jacket is waterproof and under £80?" Load current catalogue prices, waterproof ratings, sizes and a delivery policy. Test the same question with one product out of stock and with a lower budget. A useful answer states the supported differences and links to the matching product page; it does not invent stock or complete a purchase.',
+        'Then ask, "Will it arrive by Friday?" Keep delivery estimates and dispatch cut-offs in a reviewed policy. If the necessary location or deadline is missing, the assistant should ask or route the question to your team. Check the actual product link, answer accuracy and processing cost in your own test conversation. This is a fictional test scenario, not a customer result.']},
+    {'heading': 'Service example: qualify an enquiry without promising a booking', 'paragraphs': [
+        'For a vehicle-detailing business, supply service areas, package descriptions, starting prices, exclusions and a working contact destination. Test an enquiry for a large vehicle with heavy staining. The assistant should explain the relevant package, request the details your team needs for a quote and distinguish a starting price from a confirmed quote.',
+        'Ask for a specific appointment next. Unless an authorised booking integration actually confirms availability and saves the booking, the response should offer a contact or enquiry route and describe it as a request. Submit the form, find the saved lead and complete the human follow-up before launch. This example is illustrative and does not promise more sales.']}
+])

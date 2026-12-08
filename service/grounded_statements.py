@@ -389,6 +389,93 @@ def _option_summary(row, question):
     return '. Catalogue options — ' + '; '.join(shown) + suffix
 
 
+_EMAIL_OVERVIEW = re.compile(
+    r"\b(?:what (?:is|are|does|do|can)\b|how (?:does|can)\b|tell me about|"
+    r"(?:quick|brief) (?:intro|overview)|(?:know|learn) more about)", re.I)
+_EMAIL_DETAIL = re.compile(
+    r"\b(?:and|compare|difference|both|each|list|steps?|instructions?|details?|in detail|"
+    r"all|setup|set up|install\w*|integrat\w*|connect\w*|how much|pric\w*|cost\w*|plans?)\b", re.I)
+_EMAIL_QUALIFIER = re.compile(
+    r"\b(?:only|except\w*|unless|subject to|must|require[ds]?|however|but|cannot|not|never)\b|[£€$%]|(?<!\w)\d", re.I)
+
+
+def brief_email_overview(question, faqs):
+    """Extract a short introduction only for a single, descriptive enquiry."""
+    from service.agent_knowledge import relevance
+    # The mail adapter may prepend a subject which repeats the body.
+    if question.startswith('Subject: ') and '\n\n' in question:
+        subject, body = question.split('\n\n', 1)
+        if _PROCESS.search(subject) or _EMAIL_DETAIL.search(subject):
+            return ''
+        question = body
+    if (not _EMAIL_OVERVIEW.search(question) or question.count('?') > 1
+            or _PROCESS.search(question) or _OFFER.search(question) or _EMAIL_DETAIL.search(question)):
+        return ''
+    if not faqs:
+        return ''
+    def match(row):
+        title = row.get("question") or ""
+        exact = title.strip().rstrip("?").casefold() == question.strip().rstrip("?").casefold()
+        return exact, relevance(row, question)
+
+    row = max(faqs, key=match)
+    answer = row['answer'].strip()
+    if not any(match(row)) or _PROCESS.search(row.get('question') or ''):
+        return ''
+    # Preserve restrictions, links, lists and figures with their source wording.
+    if _EMAIL_QUALIFIER.search(answer) or '\n' in answer or '://' in answer:
+        return answer
+    sentences = re.split(r'(?<=[.!?])\s+(?=[A-Z])', answer)
+    if len(sentences) > 1 and len(sentences[0].split()) >= 5:
+        return ' '.join(sentences[:2]) if len(' '.join(sentences[:2]).split()) <= 38 else sentences[0]
+    return answer
+
+
+def published_email_facts(sources, knowledge, question):
+    """Build the reply from complete public facts selected by the grounded answer."""
+    if not 1 <= len(sources) <= 3:
+        return ''
+    lines = []
+    faqs = []
+    for key in sources:
+        row = knowledge.get(key)
+        if (not isinstance(row, dict) or row.get('public') is False or row.get('active') is False
+                or row.get('requires_manual_review')):
+            return ''
+        if key.startswith(('faq:', 'matched_faq:', 'policy:')) and row.get('answer_complete') is not False:
+            line = row.get('answer')
+            if key.startswith(('faq:', 'matched_faq:')):
+                faqs.append(row)
+        elif key.startswith(('offering:', 'product:')) and re.search(r'\b(price|cost|how much|pricing|prices)\b', question, re.I):
+            line = _offering_summary(row, product=key.startswith('product:'), question=question)
+        else:
+            return ''
+        if not isinstance(line, str) or not line.strip() or len(line) > 2000:
+            return ''
+        lines.append(line.strip())
+    if faqs and len(faqs) == len(sources):
+        overview = brief_email_overview(question, faqs)
+        if overview:
+            return overview
+    return '\n\n'.join(dict.fromkeys(lines))
+
+
+def public_catalogue_email(answer, sources, knowledge, question):
+    """Recognise answers composed entirely of the published catalogue summaries."""
+    if not sources or len(sources) > 3:
+        return False
+    public_lines = set()
+    for key in sources:
+        row = knowledge.get(key)
+        if (not key.startswith(('product:', 'offering:')) or not isinstance(row, dict)
+                or row.get('public') is False or row.get('active') is False
+                or row.get('requires_manual_review')):
+            return False
+        public_lines.add(_offering_summary(row, product=key.startswith('product:'), question=question))
+    lines = [re.sub(r'^\d+\. ', '', line.strip()) for line in answer.splitlines() if line.strip()]
+    return bool(lines) and all(line in public_lines for line in lines)
+
+
 def _mixed_product_request(question, cited, knowledge):
     if not (_PRODUCT_DETAILS.search(question) or _OPTION_DETAILS.search(question)):
         return False

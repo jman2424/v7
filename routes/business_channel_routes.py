@@ -43,6 +43,11 @@ def _phone_signer():
     return URLSafeTimedSerializer(current_app.secret_key, salt='v7-phone-turn-v1')
 
 
+def _ignored_email(reason):
+    current_app.logger.info('email_intake outcome=ignored reason=%s', reason)
+    return jsonify(ok=True, ignored=True)
+
+
 @bp.post('/email/webhook')
 def email_webhook():
     secret = os.getenv('V7_EMAIL_WEBHOOK_SECRET', '')
@@ -58,7 +63,7 @@ def email_webhook():
     if not isinstance(event, dict):
         abort(400)
     if event.get('type') not in {'email.received', 'inbox.email.received'}:
-        return jsonify(ok=True, ignored=True)
+        return _ignored_email('unsupported_event_type')
     data = event.get('data')
     if (not isinstance(data, dict) or not isinstance(data.get('email_id'), str)
             or not channels.UUID.fullmatch(data['email_id'])):
@@ -72,10 +77,14 @@ def email_webhook():
         inbox_recipient = channels.inbox_bindings().get(data['inbox_id'])
         metadata = data.get('email')
         thread = data.get('thread')
-        if (not inbox_recipient or not isinstance(metadata, dict) or metadata.get('id') != data['email_id']
-                or metadata.get('direction') != 'inbound'
-                or isinstance(thread, dict) and thread.get('folder') == 'spam'):
-            return jsonify(ok=True, ignored=True)
+        if not inbox_recipient:
+            return _ignored_email('mailbox_not_connected')
+        if not isinstance(metadata, dict) or metadata.get('id') != data['email_id']:
+            return _ignored_email('email_metadata_unavailable')
+        if metadata.get('direction') != 'inbound':
+            return _ignored_email('not_inbound')
+        if isinstance(thread, dict) and thread.get('folder') == 'spam':
+            return _ignored_email('spam_folder')
         extras = {'inbox_id': data['inbox_id'], 'thread_id': data['thread_id']}
     try:
         sender, recipients = business_email.envelope(metadata)
@@ -85,27 +94,31 @@ def email_webhook():
     matched = [(recipient, routes[recipient]) for recipient in recipients if recipient in routes]
     # A multi-tenant email cannot inherit one tenant's context by list order.
     if len(matched) != 1:
-        return jsonify(ok=True, ignored=True)
+        return _ignored_email('ambiguous_recipient' if matched else 'unknown_recipient')
     recipient, tenant = matched[0]
     if (inbox_recipient and inbox_recipient != recipient
             or not inbox_recipient and recipient in channels.inbox_bindings().values()):
         # Subscribe to the Inbox event for configured inboxes, never both
         # delivery products for one address, even if provider IDs differ.
-        return jsonify(ok=True, ignored=True)
+        return _ignored_email('mailbox_route_mismatch')
     container = get_container()
-    if not container.storage.tenant_exists(tenant) or not channels.active(container.storage, tenant, 'email'):
-        return jsonify(ok=True, ignored=True)
+    if not container.storage.tenant_exists(tenant):
+        return _ignored_email('workspace_not_found')
+    if not channels.active(container.storage, tenant, 'email'):
+        return _ignored_email('email_channel_disabled')
     if inbox_recipient and isinstance(data.get('thread'), dict) and data['thread'].get('folder') == 'trash':
         if not operations.previously_trashed(tenant, data['inbox_id'], data['thread_id']):
-            return jsonify(ok=True, ignored=True)
+            return _ignored_email('trashed_thread')
         extras['restore_thread'] = True
     config = channels.settings(container.storage, tenant)['email']
     sending_address = channels.email_senders().get(recipient)
     if not sending_address:
         abort(503)
+    conversation_key = (f"{data['inbox_id']}:{data['thread_id']}:{sender}"
+                        if inbox_recipient else data['email_id'])
     try:
         job, created = operations.enqueue(tenant, 'email', data['email_id'],
-            'email:'+hashlib.sha256((tenant+'\0'+data['email_id']).encode()).hexdigest(), sender,
+            'email:'+hashlib.sha256((tenant+'\0'+conversation_key).encode()).hexdigest(), sender,
             {'email_id': data['email_id'], 'recipient': recipient, 'sending_address': sending_address,
              'mode_at_intake': config['mode'], **extras},
             daily_limit=config['daily_limit'])
@@ -113,6 +126,7 @@ def email_webhook():
         if str(exc) in {'channel_daily_limit', 'channel_sender_limit'}:
             return jsonify(ok=True, limited=True)
         abort(400)
+    current_app.logger.info('email_intake outcome=%s', 'queued' if created else 'duplicate_event')
     channel_worker.wake()
     return jsonify(ok=True, queued=created, reference=job['id'])
 
@@ -203,7 +217,7 @@ def _end_call(response, language, key):
     return _xml(response)
 
 
-def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=False):
+def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
     language, mode = config['language'], config['mode']
     if not job or job['state'] == 'expired':
         return _end_call(response, language, 'unavailable')
@@ -217,6 +231,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=
     if mode_changed or timed_out:
         reason = 'call_review_mode_changed' if mode_changed else 'call_reply_timed_out'
         if operations.expire_call_turn(call.tenant, job['id'], reason=reason):
+            if timed_out and _automatic_transfer(config, call):
+                return _hand_over(response, call, turn, config, mode)
             return _end_call(response, language, 'followup')
         # Generation or a manual review may have won the race with deferral.
         job = operations.get(call.tenant, job['id'])
@@ -227,6 +243,9 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=
 
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
+        if turn < _MAX_CALL_TURNS and job['reply'].rstrip().endswith(('?', '؟', '？')):
+            _gather(response, call, turn+1, language, job['reply'], call_mode='automatic')
+            return _xml(response)
         response.say(job['reply'], language=language)
         if turn < _MAX_CALL_TURNS:
             _gather(response, call, turn+1, language,
@@ -236,17 +255,21 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, announce=
         return _end_call(response, language, 'end')
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
-        if announce:
+        if polls == 2:
             response.say(phone_copy(language, 'waiting'), language=language)
         delay = min(1 if polls < 3 else 2, max(1, math.ceil(remaining)))
         response.pause(length=delay)
-        token = call.proof(job=job['id'], turn=turn, poll=polls if announce else polls+1)
+        token = call.proof(job=job['id'], turn=turn, poll=polls+1)
         response.redirect('/channels/phone/poll?token='+token, method='POST')
         return _xml(response)
 
     if not automatic_intake and (pending or job['state'] == 'needs_review'):
         return _end_call(response, language, 'saved')
     if job['state'] == 'needs_review':
+        if (automatic_intake and _automatic_transfer(config, call)
+                and job['error_code'] in {'call_followup_required', 'call_reply_timed_out', 'channel_processing_failed',
+                                          'channel_invalid_answer', 'channel_unapproved_link', 'channel_answer_too_long'}):
+            return _hand_over(response, call, turn, config, mode)
         return _end_call(response, language, 'followup')
     return _end_call(response, language, 'unavailable')
 
@@ -322,7 +345,15 @@ def phone_turn():
         raise
     if job['state'] in {'queued', 'processing'}:
         channel_worker.wake()
-    return _reply_to_phone_job(response, call, job, turn, config, announce=True)
+    if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
+        return _hand_over(response, call, turn, config, call_mode)
+    return _reply_to_phone_job(response, call, job, turn, config)
+
+
+def _automatic_transfer(config, call):
+    return (config['mode'] == 'automatic' and config.get('auto_transfer')
+            and config['handover_number'] not in (call.source, call.recipient)
+            and config['handover_number'] not in channels.bindings('phone'))
 
 
 def _hand_over(response, call, turn, config, call_mode):
@@ -343,12 +374,16 @@ def _hand_over(response, call, turn, config, call_mode):
         raise
     channel_worker.wake()
     response.say(phone_copy(language, 'connecting', handover=True), language=language)
-    proof = call.proof(turn=turn, call_mode=call_mode, handover=True)
+    return _dial_team(response, call, turn, call_mode, config['handover_number'])
+
+
+def _dial_team(response, call, turn, call_mode, number, *, backup=False):
+    proof = call.proof(turn=turn, call_mode=call_mode, handover=True, dialed=hashlib.sha256(number.encode()).hexdigest(), backup=backup)
     # No caller ID is set: the team sees the caller's own number. The transfer
     # rings for 20 seconds and a connected call is capped at 15 minutes.
     dial = response.dial(action='/channels/phone/handover?token='+proof, method='POST',
                          timeout=20, time_limit=900, answer_on_bridge=True)
-    dial.number(config['handover_number'])
+    dial.number(number)
     return _xml(response)
 
 
@@ -367,6 +402,12 @@ def phone_handover():
     if request.form.get('DialCallStatus', '') == 'completed':
         response.hangup()
         return _xml(response)
+    backup = config.get('backup_number')
+    if (request.form.get('DialCallStatus') in {'busy', 'no-answer', 'failed'} and not proof.get('backup')
+            and proof.get('dialed') == hashlib.sha256(config['handover_number'].encode()).hexdigest() and backup
+            and backup not in (call.source, call.recipient, config['handover_number'])
+            and backup not in channels.bindings('phone')):
+        return _dial_team(response, call, turn, call_mode, backup, backup=True)
     response.say(phone_copy(language, 'no_answer', handover=True), language=language)
     _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
     return _xml(response)

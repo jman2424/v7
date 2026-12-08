@@ -58,6 +58,17 @@ def test_empty_details_are_a_draft_without_invented_legal_values(privacy_app):
     assert "privacy@example.test" not in response.text
 
 
+def test_public_call_notice_uses_business_phone_retention(privacy_app):
+    from service import business_channels
+    privacy_app.container.storage.write_json('ALPHA', business_channels.FILENAME, {'phone': {'retention_days': 17}})
+    client = privacy_app.test_client()
+    page = client.get('/privacy?tenant=ALPHA')
+    assert page.status_code == 200
+    assert 'phone activity retention period to 17 days' in page.text
+    assert 'V7 does not record the call audio' in page.text
+    assert 'phone activity retention period to 17 days' not in client.get('/privacy').text
+
+
 def test_completed_platform_policy_is_separate_from_tenant_notices(privacy_app, monkeypatch):
     monkeypatch.setenv("V7_PRIVACY_CONTROLLER", "Synthetic Sole Trader trading as Platform")
     monkeypatch.setenv("V7_PRIVACY_CONTACT_EMAIL", "data@example.test")
@@ -96,7 +107,7 @@ def test_cookie_policy_lists_session_storage_and_has_direct_preference_controls(
     assert "up to 24 hours" in response.text
     assert "does not delete server records" in response.text
     assert 'id="site-cookie-banner"' in response.text
-    assert 'src="/static/js/ui-i18n.js"' in response.text
+    assert 'src="/static/js/public-cookie-preferences.js"' in response.text
     assert "data-open-cookie-preferences" in response.text
     assert 'data-consent-analytics checked' not in response.text
     assert "v7-public-analytics-config" not in response.text
@@ -300,6 +311,15 @@ def test_support_email_processor_disclosure_does_not_expose_other_mailboxes(priv
     assert any('support email receiving' in row['purpose'] for row in public)
     assert not any('support email receiving' in row['purpose'] for row in other)
     assert 'private-inbound' not in str(own+other+public)
+
+
+def test_phone_processor_is_listed_for_assigned_calls_without_exposing_numbers(privacy_app, monkeypatch):
+    from service.privacy_settings import processors
+    monkeypatch.setenv("V7_PHONE_ROUTES_JSON", '{"+447700900123":"ALPHA"}')
+    for tenant in ("ALPHA", "BETA", None):
+        rows = processors(privacy_app.container, tenant)
+        assert any(row["name"] == "Twilio" and "Incoming business calls" in row["purpose"] for row in rows) == (tenant != "BETA")
+        assert "+447700900123" not in str(rows)
 
 
 def test_own_account_export_requires_current_session_and_ignores_other_tenant(privacy_app):

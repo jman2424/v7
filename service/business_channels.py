@@ -17,7 +17,7 @@ DEFAULTS = {channel: {'enabled': False, 'mode': 'review', 'daily_limit': 50,
                       'retention_days': 30, 'privacy_confirmed': False, 'language': 'en-GB'} for channel in CHANNELS}
 DEFAULTS['email'].update(provider_cleanup='keep', cleanup_confirmed=False)
 # Optional number a caller is passed to when they ask for a person.
-DEFAULTS['phone'].update(handover_number='')
+DEFAULTS['phone'].update(handover_number='', backup_number='', auto_transfer=False)
 LANGUAGES = ('en-GB', 'en-US', 'fr-FR', 'es-ES', 'de-DE')
 PHONE = re.compile(r'\+[1-9][0-9]{7,14}\Z')
 UUID = re.compile(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\Z')
@@ -67,6 +67,11 @@ def validate(value):
                 raise ValueError('email_cleanup_confirmation_required')
         if channel == 'phone':
             number = row['handover_number']
+            backup = row['backup_number']
+            if (type(row['auto_transfer']) is not bool or not isinstance(backup, str)
+                    or (backup and (not number or not PHONE.fullmatch(backup) or backup == number or backup in bindings('phone')))
+                    or (row['auto_transfer'] and not number)):
+                raise ValueError('invalid_channel_settings')
             # A routed assistant number would hand a call back to the assistant.
             if (not isinstance(number, str) or number and (not PHONE.fullmatch(number) or number in bindings('phone'))):
                 raise ValueError('invalid_channel_settings')
@@ -167,6 +172,22 @@ def inbox_bindings():
             if not UUID.fullmatch(identifier) or recipient not in routes:
                 return {}
             result[identifier] = recipient
+        from service import channel_routes
+        # An operator-verified forwarding address may replace the public address
+        # of the same mailbox. Conflicting claims disable that inbox.
+        claims = {}
+        for identifier, tenant, recipient, sender in channel_routes.stored_inboxes():
+            claims.setdefault(identifier, set()).add((tenant, recipient, sender))
+        for identifier, owners in claims.items():
+            if len(owners) == 1:
+                tenant, recipient, sender = next(iter(owners))
+                prior = result.get(identifier)
+                if (routes.get(recipient) == tenant and
+                        (prior is None or prior == recipient or
+                         (prior == sender and routes.get(prior) == tenant))):
+                    result[identifier] = recipient
+                    continue
+            result.pop(identifier, None)
         return result
     except (ValueError, TypeError, RecursionError):
         return {}

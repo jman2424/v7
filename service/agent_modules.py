@@ -128,7 +128,7 @@ def effective_actions(storage, tenant, config=None):
     from service.conversion_actions import load_actions
     value = load_actions(storage, tenant) if config is None else config
     state = decisions(storage, tenant, ('consultation', 'quote', 'callback', 'booking_management'))
-    result = {name: row.copy() for name, row in value.items()}
+    result = {name: value[name].copy() for name in ('consultation', 'quote', 'callback') if name in value}
     for name in ('consultation', 'quote', 'callback'):
         if name in result and not state[name]['allowed']:
             result[name]['enabled'] = False

@@ -198,3 +198,23 @@ def test_older_facts_follow_tenant_scope_and_memory_disable(shared):
     from unittest.mock import patch
     with patch.object(memory, 'profile', return_value=({**memory.DEFAULTS, 'enabled': False}, 'disabled')):
         assert alpha.get('same', 'conversation_customer_facts') is None
+
+
+def test_whatsapp_remembers_more_turns_across_workers_within_owner_limits(shared, monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(memory.time, 'time', lambda: clock[0])
+    worker = memory.ConversationMemory(shared, 'ALPHA')
+    rows = [{'role': 'user', 'content': str(i)} for i in range(18)]
+    for channel in ('web', 'whatsapp'):
+        with worker.turn(channel, channel=channel):
+            worker.set(channel, 'conversation_history', memory.bounded_history(rows, worker.configuration()))
+    clock[0] += 61 * 60
+    worker = memory.ConversationMemory(shared, 'ALPHA')
+    with worker.turn('web', channel='web'):
+        assert worker.get('web', 'conversation_history') is None
+    with worker.turn('whatsapp', channel='whatsapp'):
+        assert worker.get('whatsapp', 'conversation_history') == rows[-16:]
+    shared.data['ALPHA'] = {'memory': {'retention_minutes': 5, 'history_messages': 4}}
+    with worker.turn('whatsapp', channel='whatsapp'):
+        assert worker.configuration()['history_messages'] == 4
+        assert worker.get('whatsapp', 'conversation_history') is None
