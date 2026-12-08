@@ -28,8 +28,9 @@ def seed(root, business):
     from service.business_core import empty_core
     from service.conversion_actions import DEFAULT_ACTIONS
     knowledge = business['knowledge']
-    info = knowledge['business:identity']
+    info = knowledge.get('business:identity') or knowledge.get('business') or {'name': business['tenant'], 'description': ''}
     directory = root / 'business' / business['tenant']
+    directory.mkdir(parents=True, exist_ok=True)
     core = empty_core()
     core['industry'] = 'Fictional benchmark business'
     for key, row in knowledge.items():

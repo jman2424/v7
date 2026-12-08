@@ -930,6 +930,7 @@ class MessageHandlerV7:
             lambda: relevant_passages(self.website_knowledge, question, limit=6), [])
         follow_up = len(re.findall(r'\w+', question)) <= 10 and bool(re.search(
             r'\b(?:it|its|my|they|them|their|that|those|one|ones|option|first|second|third|'
+            r'cheaper|else|instead|difference|'
             r'eso|esa|ellos|ellas|primero|segundo|tercero|cela|celui|celle|premier|deuxième|troisième|'
             r'هذا|ذلك|تلك|الأول|الثاني|الثالث)\b|^\s*[1-3١-٣]\s*[.)]?\s*$', question, re.I))
         last_assistant = next((str(row.get('content', '')) for row in reversed(history)
@@ -1038,29 +1039,33 @@ class MessageHandlerV7:
         if self.faq:
             rows = self._optional_faq_rows()[:120]
             from service.agent_knowledge import relevance
-            matched = [row for row in rows if isinstance(row, dict) and relevance(
-                {'question': row.get('q'), 'answer': row.get('a'), 'tags': row.get('tags')}, faq_question) > 0]
+            matched_ids = {id(row) for row in rows if isinstance(row, dict) and relevance(
+                {'question': row.get('q'), 'answer': row.get('a'), 'tags': row.get('tags')}, faq_question) > 0}
             # No lexical evidence calls for the broader fallback. On focused
             # turns keep matching FAQs plus pricing/inspection conditions for
             # catalogue questions, preserving complete statement text.
-            if matched:
-                price_rules = [row for row in rows if isinstance(row, dict) and re.search(
-                    r'\b(?:pricing|prices?|estimates?|quotes?|inspection|deposits?|fees?|minimum)\b',
-                    str(row.get('q') or '')+' '+' '.join(row.get('tags') or []), re.I)] if catalog and catalogue_needed else []
+            price_rule_ids = {id(row) for row in rows if isinstance(row, dict) and re.search(
+                r'\b(?:pricing|prices?|estimates?|quotes?|inspection|deposits?|fees?|minimum)\b',
+                str(row.get('q') or '')+' '+' '.join(row.get('tags') or []), re.I)} if matched_ids and catalog and catalogue_needed else set()
+            matched_faq_pairs = {
+                (value.get('question'), value.get('answer'))
+                for key, value in knowledge.items()
+                if key.startswith('matched_faq:') and isinstance(value, dict)
+            }
             for index, row in enumerate(rows):
-                if matched and row not in matched and row not in price_rules:
+                if matched_ids and id(row) not in matched_ids and id(row) not in price_rule_ids:
                     continue
                 if isinstance(row, dict) and row.get('active') is not False and row.get('public') is not False:
                     raw_answer = row.get('a')
-                    if any(key.startswith('matched_faq:') and value.get('question') == str(row.get('q') or '')[:500]
-                           and value.get('answer') == str(raw_answer or '')[:2000]
-                           for key, value in knowledge.items() if isinstance(value, dict)):
+                    q_text = str(row.get('q') or '')[:500]
+                    a_text = str(raw_answer or '')[:2000]
+                    if (q_text, a_text) in matched_faq_pairs:
                         # One public FAQ must not have two citation/statement IDs.
                         # Mirrored IDs caused otherwise valid provider selections
                         # to fail the cited-statement consistency check.
                         continue
-                    knowledge[f'faq:{index}'] = {'question': str(row.get('q') or '')[:500],
-                                               'answer': str(raw_answer or '')[:2000],
+                    knowledge[f'faq:{index}'] = {'question': q_text,
+                                               'answer': a_text,
                                                'answer_complete': isinstance(raw_answer, str)
                                                and bool(raw_answer.strip()) and len(raw_answer) <= 2000}
         if self.policy:

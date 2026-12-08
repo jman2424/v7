@@ -102,6 +102,7 @@ class FAQStore:
             f["_tags_norm"] = [ _norm(t) for t in (f.get("tags") or []) ]
             f['_question_topics'] = _meaningful_tokens(
                 ' '.join([str(f.get('q', '')), ' '.join(str(t) for t in (f.get('tags') or []))]))
+            f['_question_topics_set'] = set(f['_question_topics'])
             f["_topic_tokens"] = _meaningful_tokens(
                 " ".join(
                     [
@@ -111,6 +112,7 @@ class FAQStore:
                     ]
                 )
             )
+            f['_topic_tokens_set'] = set(f['_topic_tokens'])
 
     # -------- internal --------
 
@@ -145,28 +147,32 @@ class FAQStore:
         """
         q_tokens = _tokenize(user_question)
         topic_tokens = _meaningful_tokens(user_question)
+        topics = set(topic_tokens)
+        user_norm = _norm(user_question)
         tagset = set(_norm(t) for t in (hint_tags or []))
 
         scored: List[Tuple[float, Dict[str, Any]]] = []
         for f in safe_public_faqs(self._faqs):
             if f.get('active') is False or f.get('public') is False:
                 continue
-            if not topic_tokens and _norm(user_question) != f['_q_norm']:
+            if not topic_tokens and user_norm != f['_q_norm']:
                 continue
             candidate_topics = f.get("_topic_tokens") or []
             # Topic coverage is intentionally based on the customer's terms,
             # not sentence filler. Answers are included so that a tenant can
             # support terms such as a certification that appear in the answer.
-            primary = set(f.get('_question_topics') or [])
-            topics = set(topic_tokens)
+            primary = f.get('_question_topics_set') or set(f.get('_question_topics') or [])
+            candidate_set = f.get('_topic_tokens_set') or set(candidate_topics)
             # A question/tag match outranks incidental words in a long answer.
             # Keep distinctive answer-only terms (e.g. HMC) retrievable, without
             # making every generic service/price word a high-confidence FAQ.
             sim = 0.0
             if topic_tokens and candidate_topics:
-                overlap = len(topics & set(candidate_topics))
+                overlap = len(topics & candidate_set)
                 primary_overlap = len(topics & primary)
-                sim = primary_overlap / len(topics) + 0.2 * _jaccard(topic_tokens, list(primary))
+                union_len = len(topics | primary)
+                primary_jaccard = (primary_overlap / union_len) if union_len else 0.0
+                sim = primary_overlap / len(topics) + 0.2 * primary_jaccard
                 answer_score = 0.9 * overlap / len(topics)
                 if len(candidate_topics) > 60:
                     answer_score = min(answer_score, 0.35)
@@ -175,7 +181,7 @@ class FAQStore:
                 sim = _jaccard(q_tokens, f["_q_tokens"])
             if tagset and tagset.intersection(f["_tags_norm"]):
                 sim += 0.05
-            if _tokenize(user_question) == f['_q_tokens']:
+            if q_tokens == f['_q_tokens']:
                 sim += 2.0
             if sim >= min_sim:
                 scored.append((sim, f))

@@ -69,6 +69,9 @@ def _safe_int(v: Any, default: int) -> int:
         return default
 
 
+_WAL_INITIALIZED: set[tuple[str, int]] = set()
+
+
 def _conn() -> sqlite3.Connection:
     if _using_postgres():
         raise RuntimeError("Analytics database caller requires PostgreSQL port")
@@ -76,7 +79,19 @@ def _conn() -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH, timeout=30, check_same_thread=False)
     con.row_factory = sqlite3.Row
     try:
-        con.execute("PRAGMA journal_mode=WAL;")
+        try:
+            st = os.stat(DB_PATH)
+            key = (DB_PATH, st.st_ino) if st.st_size > 0 else None
+        except OSError:
+            key = None
+        if key is None or key not in _WAL_INITIALIZED:
+            con.execute("PRAGMA journal_mode=WAL;")
+            try:
+                st = os.stat(DB_PATH)
+                if st.st_size > 0:
+                    _WAL_INITIALIZED.add((DB_PATH, st.st_ino))
+            except OSError:
+                pass
         con.execute("PRAGMA synchronous=NORMAL;")
         con.execute("PRAGMA busy_timeout=30000;")
         con.execute("PRAGMA foreign_keys=ON;")

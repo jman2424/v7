@@ -46,10 +46,11 @@ def readable_reply(text: str) -> str:
         block = '\n'.join(prose)
         prose.clear()
         # These clients render safe plain text, not Markdown. Do not expose
-        # model emphasis delimiters as literal clutter; keep code spans intact.
+        # model emphasis or heading delimiters as literal clutter; keep code spans intact.
         chunks = re.split(r'(`[^`\n]+`)', block)
         block = ''.join(chunk if index % 2 else re.sub(r'\*\*([^*\n]+)\*\*', r'\1', chunk)
                         for index, chunk in enumerate(chunks))
+        block = re.sub(r'(?m)^#{1,6}\s+(?=\S)', '', block)
         # Whitespace is enforced here as well as requested from the model, so
         # narrow widgets do not run consecutive multi-line choices together.
         block = re.sub(r'(?<=\S)\n(?=(?:[-*•]|\d+[.)])\s)', '\n\n', block)

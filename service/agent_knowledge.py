@@ -15,8 +15,38 @@ _STOP_WORDS = frozenset({
 })
 
 
+_TERM_CANONICAL = {
+    'price': 'price', 'prices': 'price', 'pricing': 'price', 'cost': 'price', 'costs': 'price',
+    'fee': 'price', 'fees': 'price', 'charge': 'price', 'charges': 'price',
+    'deliver': 'delivery', 'delivers': 'delivery', 'delivery': 'delivery', 'deliveries': 'delivery',
+    'shipping': 'delivery', 'postage': 'delivery',
+    'return': 'return', 'returns': 'return', 'returning': 'return',
+    'refund': 'return', 'refunds': 'return', 'exchange': 'return', 'exchanges': 'return',
+    'cancel': 'cancel', 'cancels': 'cancel', 'cancellation': 'cancel', 'cancellations': 'cancel',
+    'unsubscribe': 'cancel',
+    'book': 'booking', 'books': 'booking', 'booking': 'booking', 'bookings': 'booking',
+    'appointment': 'booking', 'appointments': 'booking',
+    'reserve': 'booking', 'reservation': 'booking', 'reservations': 'booking',
+    'discount': 'offer', 'discounts': 'offer', 'offer': 'offer', 'offers': 'offer',
+    'deal': 'offer', 'deals': 'offer', 'promo': 'offer', 'promotion': 'offer', 'promotions': 'offer',
+    'branch': 'location', 'branches': 'location', 'store': 'location', 'stores': 'location',
+    'location': 'location', 'locations': 'location', 'shop': 'location', 'shops': 'location',
+}
+
+
+def _normalize_term(word):
+    mapped = _TERM_CANONICAL.get(word)
+    if mapped is not None:
+        return mapped
+    if len(word) > 4 and word.endswith('ies'):
+        return word[:-3] + 'y'
+    if len(word) > 3 and word.endswith('s') and not word.endswith(('ss', 'us', 'is')):
+        return word[:-1]
+    return word
+
+
 def _terms(value):
-    return {'price' if word in {'price','prices','pricing','cost','costs'} else word
+    return {_normalize_term(word)
             for word in re.findall(r'[^\W_]+', str(value or '').casefold())
             if len(word) > 2 and word not in _STOP_WORDS}
 
@@ -33,8 +63,7 @@ def _public_text(value, depth=0):
     return ''
 
 
-def relevance(record, question):
-    words = _terms(question)
+def _relevance_for_terms(record, words):
     if not words:
         return 0
     title = ' '.join(str(record.get(key) or '') for key in ('name', 'title', 'question', 'sku', 'id')) \
@@ -42,12 +71,17 @@ def relevance(record, question):
     return 4 * len(words & _terms(title)) + len(words & _terms(_public_text(record)))
 
 
+def relevance(record, question):
+    return _relevance_for_terms(record, _terms(question))
+
+
 def rank_public_records(rows, question, selected_ids=()):
     """Stable ranking; callers remain responsible for tenant/public filtering."""
     selected = set(selected_ids or ())
+    words = _terms(question)
     return sorted(rows, key=lambda row: (
         isinstance(row, dict) and row.get('id') in selected,
-        relevance(row, question),
+        _relevance_for_terms(row, words),
     ), reverse=True)
 
 
@@ -121,7 +155,10 @@ def displayed_catalogue_ids(text,knowledge):
 
 def response_focus(question, remembered):
     """Cheap task hints, never a source of facts, permissions or canned answers."""
-    personal_choice = re.search(r'\b(?:recommend|suggest|help me (?:choose|pick|decide)|right plan|which plan)\b', question, re.I)
+    personal_choice = re.search(
+        r'\b(?:recommend|suggest|advise|help me (?:choose|pick|decide|find)|'
+        r'right (?:plan|option|service|product)|which (?:plan|one|option|service)|'
+        r'what(?:\'s| is| would) (?:best|suit|right) for)\b', question, re.I)
     previous = remembered.get('previous_agent', {})
     if previous.get('qualification_declined') is True or previous.get('qualification_paused') is True:
         return 'answer_current_question'
@@ -134,6 +171,8 @@ def response_focus(question, remembered):
         known = previous.get('requirements', []) or remembered.get('customer_statements', [])
         # Context may be incomplete; its presence never proves suitability.
         return 'reason_about_personalised_choice' if known or re.search(r'\d', question) else 'ask_one_missing_requirement_before_recommending'
+    if re.search(r'\b(?:compare|comparison|difference between|versus|which is better)\b|\bvs\.?(?=\s|$)', question, re.I):
+        return 'compare_options_clearly'
     if not catalogue and (customer_scenario or previous.get('intent') == 'setup'):
         return 'apply_configurable_capabilities_to_customer_problem'
     return 'answer_current_question'
@@ -156,6 +195,7 @@ def prioritize_knowledge(knowledge, question, remembered):
     faq_rows = [row for key, row in knowledge.items() if key.startswith(('faq:', 'matched_faq:'))]
     safe_faqs = {id(row) for row in safe_public_faqs(faq_rows)}
     words = _terms(question)
+    scores = {key: _relevance_for_terms(row, words) for key, row in knowledge.items()}
     faq_titles = {key: _terms(row.get('question', ''))
                      for key, row in knowledge.items()
                      if key.startswith(('faq:', 'matched_faq:')) and isinstance(row, dict)
@@ -167,7 +207,7 @@ def prioritize_knowledge(knowledge, question, remembered):
     # with repeated generic words in a long, unrelated FAQ answer.
     answer_only_terms = words - set().union(*faq_titles.values())
     catalogue_task = any(
-        relevance(row, question) > 0 and (key.startswith(('product:', 'offering:'))
+        scores[key] > 0 and (key.startswith(('product:', 'offering:'))
             or key.startswith(('faq:', 'matched_faq:')) and isinstance(row, dict) and re.search(
                 r'\b(?:classif\w*|sizing|size (?:bands?|guide|categor\w*))\b',
                 str(row.get('question', '')), re.I))
@@ -207,7 +247,7 @@ def prioritize_knowledge(knowledge, question, remembered):
             and isinstance(row,dict) and re.search(
                 r'\b(?:classif\w*|sizing|size (?:bands?|guide|categor\w*))\b',
                 str(row.get('question',''))+' '+str(row.get('answer',''))[:160],re.I)]
-        guides.sort(key=lambda key:relevance(knowledge[key],question),reverse=True)
+        guides.sort(key=lambda key: scores[key], reverse=True)
         # Keep the specific clarification plus the core band examples; one
         # generic guide must not displace either side of that decision.
         pinned += guides[:3]
@@ -216,9 +256,9 @@ def prioritize_knowledge(knowledge, question, remembered):
     candidates = [(key, row) for key, row in knowledge.items() if key not in ordered and usable(key, row)]
     related = [(key, row) for key, row in candidates
                if not key.startswith('website:') and key != 'business_core'
-               and (key.startswith('matched_faq:') or relevance(row, question) > 0
+               and (key.startswith('matched_faq:') or scores[key] > 0
                     or (key.startswith('faq:') and catalogue_condition(row)))]
-    related.sort(key=lambda pair: relevance(pair[1], question), reverse=True)
+    related.sort(key=lambda pair: scores[pair[0]], reverse=True)
     has_faq_match = any(key.startswith(('faq:', 'matched_faq:')) for key, _ in related)
     for key, row in related[:16] if narrow else related:
         ordered[key] = row
@@ -237,9 +277,9 @@ def prioritize_knowledge(knowledge, question, remembered):
     for key, row in candidates if not narrow or not related else []:
         if len(ordered) >= 24:
             break
-        if has_faq_match and key.startswith(('faq:', 'matched_faq:')) and relevance(row, question) == 0:
+        if has_faq_match and key.startswith(('faq:', 'matched_faq:')) and scores[key] == 0:
             continue
-        if scenario and key not in {'business', 'business:identity', 'business_core'} and relevance(row, question) == 0:
+        if scenario and key not in {'business', 'business:identity', 'business_core'} and scores[key] == 0:
             # Rebuilt each turn: a customer problem is not a request to preview
             # every tariff and formal policy. Explicit follow-up pricing and
             # policy requests retain the normal broad-context fallback.
