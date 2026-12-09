@@ -428,20 +428,36 @@ class MessageHandlerV7:
             # Current billing plans must not be compared as retail SKUs (where
             # a setup fee and a subscription can share a plan-name keyword).
             from service.platform_offer_knowledge import (
-                automatic_buyer_answer, automatic_plan_answer, public_destinations, public_plan_context,
+                automatic_buyer_response, automatic_plan_answer, public_destinations, public_plan_context,
             )
             platform_terms = public_plan_context(self.tenant_key)
             platform_history = sess.get('conversation_history')
-            plan_answer = (automatic_buyer_answer(user_text, platform_terms, platform_history)
-                           or automatic_plan_answer(user_text, platform_terms, platform_history))
+            buyer_match = automatic_buyer_response(user_text, platform_terms, platform_history)
+            if buyer_match:
+                plan_answer, target_dest_id = buyer_match
+            else:
+                plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history)
+                target_dest_id = 'platform_plans'
             if plan_answer:
                 from flask import current_app
-                pricing_url = current_app.container.settings.BASE_URL.rstrip('/') + '/#pricing'
+                origin = current_app.container.settings.BASE_URL.rstrip('/')
+                destination_urls = {
+                    'platform_plans': origin + '/#pricing',
+                    'platform_plan_starter': origin + '/console/subscription?plan=starter',
+                    'platform_plan_business': origin + '/console/subscription?plan=business',
+                    'platform_plan_scale': origin + '/console/subscription?plan=scale',
+                    'platform_apply': origin + '/console/?apply=1',
+                    'platform_contact': origin + '/contact',
+                    'platform_quote_example': origin + '/#enquiry-example',
+                    'platform_credit_terms': origin + '/ai-usage-pricing',
+                    'platform_demo': origin + '/#demo',
+                }
+                target_url = destination_urls.get(target_dest_id, origin + '/#pricing')
                 targets = public_destinations(self.tenant_key, self.website_destinations)
                 targets += [row for row in self.website_destinations
-                            if row.get('enabled') and row.get('url') == pricing_url]
+                            if row.get('enabled') and (row.get('id') == target_dest_id or row.get('url') == target_url)]
                 actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
-                           for row in targets if row['url'] == pricing_url]
+                           for row in targets if row.get('id') == target_dest_id or row.get('url') == target_url][:1]
                 return self._wrap_reply(request_id=request_id, t0=t0, reply=plan_answer,
                     intent='faq', plan=None, facts={'source':'current_platform_plans'}, entities={}, items=[], actions=actions)
 
@@ -1509,6 +1525,14 @@ class MessageHandlerV7:
         # Search accepts partial tokens (e.g. "are" in "care"). It is a
         # retrieval tool, not an intent classifier for arbitrary questions.
         if re.match(r'^(?:who|where|when)\b', t):
+            return False
+        if re.search(
+            r'\b(?:stay\s+within|keep\s+(?:my\s+|ai\s+)?(?:spend|spending|budget|costs?)\s+(?:under|within|below)|'
+            r'cap\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|'
+            r'(?:ai\s+)?(?:prepaid\s+)?credit\s+(?:runs?\s+out|leftover|unused)|'
+            r'for\s+(?:around|about)\s+\d+\s+(?:enquir\w*|messages?|chats?|conversations?))\b',
+            t,
+        ):
             return False
         if self._PRICE_REQUEST.search(t):
             return True
