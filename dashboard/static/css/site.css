@@ -17,6 +17,28 @@ body {
   -webkit-font-smoothing: antialiased;
   caret-color: var(--v7-accent);
   scrollbar-color: var(--v7-control-line) transparent;
+  transition: background-color 0.25s var(--v7-ease-out), color 0.2s var(--v7-ease-out);
+}
+.theme-toggle {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 2.75rem; height: 2.75rem; padding: 0;
+  border: 1px solid var(--v7-line); border-radius: var(--v7-radius-control);
+  background: var(--v7-surface); color: var(--v7-ink);
+  transition: background-color 0.18s var(--v7-ease-out), border-color 0.18s var(--v7-ease-out), transform 0.15s var(--v7-ease-out);
+}
+.theme-toggle:hover { background: var(--v7-soft); border-color: var(--v7-accent); transform: translateY(-1px); }
+.theme-toggle:active { transform: translateY(0); }
+.theme-toggle svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .brand { background: var(--v7-logo-surface); padding: 6px 10px; border-radius: var(--v7-radius-control); }
+:root[data-theme="dark"] .brand-caption { color: #46574d; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
+  :root:not([data-theme="light"]) .brand { background: var(--v7-logo-surface); padding: 6px 10px; border-radius: var(--v7-radius-control); }
+  :root:not([data-theme="light"]) .brand-caption { color: #46574d; }
 }
 ::selection { background: var(--v7-mint); color: var(--v7-on-mint); }
 h1, h2, h3, p { margin: 0; }

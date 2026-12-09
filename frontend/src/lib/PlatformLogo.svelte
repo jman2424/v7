@@ -61,7 +61,7 @@
 </span>
 
 <style>
-  .platform-logo { display: inline-flex; align-items: center; justify-content: center; width: var(--logo-size); height: var(--logo-size); flex: none; overflow: hidden; background: var(--v7-surface); border-radius: var(--v7-radius-panel); }
+  .platform-logo { display: inline-flex; align-items: center; justify-content: center; width: var(--logo-size); height: var(--logo-size); flex: none; overflow: hidden; background: var(--v7-logo-surface, #ffffff); border-radius: var(--v7-radius-panel); }
   svg { display: block; width: calc(100% - 8px); height: calc(100% - 8px); }
   .lockup { height: auto; aspect-ratio: 1; border-radius: 0; }
   .lockup svg { width: 100%; height: 100%; }

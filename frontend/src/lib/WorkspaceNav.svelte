@@ -15,13 +15,29 @@
   export let onSignOut:()=>void;
   let moreOpen=false;
   let moreMenu:HTMLDetailsElement;
+  let darkMode=false;
+  function applyTheme(next:boolean){
+    darkMode=next;
+    document.documentElement.dataset.theme=next?'dark':'light';
+    try{localStorage.setItem('v7.theme',next?'dark':'light');}catch{/* Storage is optional. */}
+  }
+  function toggleTheme(){applyTheme(!darkMode);}
   function closeMore(){moreOpen=false;if(moreMenu)moreMenu.open=false;}
   function toggleSidebar(){
     collapsed=!collapsed;
     try { localStorage.setItem('v7.sidebar.collapsed',String(collapsed)); } catch { /* Storage is optional. */ }
   }
   onMount(()=>{
-    try { collapsed=localStorage.getItem('v7.sidebar.collapsed')==='true'; } catch { /* Keep the desktop default. */ }
+    try {
+      collapsed=localStorage.getItem('v7.sidebar.collapsed')==='true';
+      const savedTheme=localStorage.getItem('v7.theme');
+      if(savedTheme==='dark'||savedTheme==='light'){
+        darkMode=savedTheme==='dark';
+        document.documentElement.dataset.theme=savedTheme;
+      }else{
+        darkMode=matchMedia('(prefers-color-scheme: dark)').matches;
+      }
+    } catch { /* Keep defaults. */ }
     const desktop=matchMedia('(min-width:851px)');
     desktop.addEventListener('change',closeMore);
     const closeOutside=(event:PointerEvent)=>{if((moreOpen||moreMenu?.open)&&event.target instanceof Node&&!moreMenu?.contains(event.target))closeMore();};
@@ -48,6 +64,7 @@
     {/each}
   </nav>
   <div class="sidebar-bottom">
+    <button class="collapse-control" type="button" aria-pressed={darkMode} on:click={toggleTheme} aria-label={darkMode?'Switch to light mode':'Switch to dark mode'} title={darkMode?'Switch to light mode':'Switch to dark mode'}>{#if darkMode}<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4"/></svg>{:else}<svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>{/if}<span>{darkMode?$t('Light mode'):$t('Dark mode')}</span></button>
     <button class="collapse-control" type="button" aria-expanded={!collapsed} on:click={toggleSidebar} aria-label={collapsed?'Expand navigation':'Collapse navigation'} title={collapsed?'Expand navigation':'Collapse navigation'}><svg class="glyph" class:flipped={collapsed} viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6 M20 4v16"/></svg><span>{$t('Collapse navigation')}</span></button>
     <div class="account-strip"><span class="avatar" aria-hidden="true">{email.charAt(0).toUpperCase()||'V'}</span><div><strong>{platform?$t('Platform operator'):$t('Your account')}</strong><small>{email}</small></div><button on:click={onSignOut} aria-label={$t('Sign out')} title={$t('Sign out')}><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4 M10 8l4 4-4 4 M14 12H4"/></svg></button></div>
   </div>
@@ -62,6 +79,7 @@
       <div class="more-menu" role="group" aria-label="More workspaces">
         {#each more as item}<a aria-current={active===item.id?'page':undefined} href={hrefFor(item)} data-sveltekit-reload={item.id==='channels'||undefined} on:click={closeMore}><NavigationIcon section={item.icon}/><span>{$t(item.label)}</span></a>{/each}
         {#if administrator}<a href={workspaceHref(base,platform?'home':'platform','overview',tenant)}>{$t(platform?'Business workspace':'Platform administration')}</a>{/if}
+        <button type="button" on:click={()=>{toggleTheme();closeMore();}}>{darkMode?$t('Light mode'):$t('Dark mode')}</button>
         <button on:click={onSignOut}>{$t('Sign out')}</button>
       </div>
     </details>
@@ -95,7 +113,7 @@
   /* November 2026 refresh */
   .glyph{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s var(--v7-ease-out)}.glyph.flipped{transform:scaleX(-1)}
   .primary-sidebar{padding:22px 14px 14px;color:var(--v7-on-brand);border-inline-end:1px solid var(--v7-brand-deep)}
-  .brand{margin:0 2px 22px;padding:9px 11px;border-radius:var(--v7-radius-control);box-shadow:0 2px 10px #0b262033;transition:transform .16s var(--v7-ease-out)}.brand:hover{transform:translateY(-1px)}
+  .brand{margin:0 2px 22px;padding:9px 11px;border-radius:var(--v7-radius-control);background:var(--v7-logo-surface,#ffffff);box-shadow:0 2px 10px #0b262033;transition:transform .16s var(--v7-ease-out)}.brand:hover{transform:translateY(-1px)}
   .nav-caption{margin:0 12px 10px;color:var(--v7-on-brand-muted);font-weight:600;opacity:.85}
   nav{gap:4px}nav>a{min-height:44px;padding:10px 12px;border-radius:var(--v7-radius-control);color:var(--v7-on-brand-muted);transition:background-color .15s,color .15s,box-shadow .15s}
   nav>a:hover{background:var(--v7-brand-line);color:var(--v7-on-brand)}

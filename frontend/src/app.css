@@ -18,7 +18,7 @@
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; font-size: var(--v7-text-sm); line-height: 1.55; caret-color: var(--v7-accent); scrollbar-color: var(--v7-control-line) transparent; }
+body { margin: 0; min-width: 320px; font-size: var(--v7-text-sm); line-height: 1.55; caret-color: var(--v7-accent); scrollbar-color: var(--v7-control-line) transparent; transition: background-color .25s var(--v7-ease-out), color .2s var(--v7-ease-out); }
 ::selection { background: var(--v7-mint); color: var(--v7-on-mint); }
 ::placeholder { color: var(--v7-muted); opacity: .78; }
 h1, h2 { font-family: var(--v7-font-display); letter-spacing: -0.025em; }

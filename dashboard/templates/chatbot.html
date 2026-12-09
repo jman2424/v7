@@ -14,7 +14,9 @@
   <div id="chat-widget" class="widget">
     <header class="widget__header">
       <div class="widget__identity">
-        <img class="widget__avatar" src="{{ branding.widget.avatar if branding and branding.widget and branding.widget.avatar else url_for('static', filename='img/logo.svg', v='20261019svg') }}" alt="" />
+        {% set has_custom_avatar = branding and branding.widget and branding.widget.avatar %}
+        {% set has_company_logo = branding and branding.widget and branding.widget.company_logo_url %}
+        <img class="widget__avatar" src="{{ branding.widget.avatar if has_custom_avatar else (branding.widget.company_logo_url if has_company_logo else url_for('static', filename='img/logo.svg', v='20261020svg')) }}" alt="" />
         <div class="widget__titles">
           {% set chat_title = branding.widget.chat_title if branding and branding.widget and branding.widget.chat_title else 'Sales Assistant' %}
           {% set assistant_name = branding.widget.assistant_name if branding and branding.widget and branding.widget.assistant_name else chat_title %}
@@ -22,7 +24,7 @@
           {% if chat_title != assistant_name %}<p class="widget__subtitle">{{ chat_title }}</p>{% endif %}
         </div>
       </div>
-      {% if branding and branding.widget and branding.widget.company_logo_url %}<img class="widget__brand-logo" src="{{ branding.widget.company_logo_url }}" alt="Company logo" />{% endif %}
+      {% if has_custom_avatar and has_company_logo and branding.widget.company_logo_url != branding.widget.avatar %}<img class="widget__brand-logo" src="{{ branding.widget.company_logo_url }}" alt="Company logo" />{% endif %}
       {% if closable %}<button id="chat-close" type="button" class="widget__close" aria-label="Close chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>{% endif %}
     </header>
 
