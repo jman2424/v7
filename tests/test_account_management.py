@@ -189,7 +189,7 @@ def test_managed_accounts_and_password_resets_preserve_long_passwords(app):
         "roles": ["business_staff"],
     })
     stored = app.container.storage.read_json("EXAMPLE", ACCOUNT_FILE)[0]
-    assert stored["password_hash"].startswith("scrypt:")
+    assert stored["password_hash"].startswith("$argon2id$")
     assert verify_password(prefix + "original", stored["password_hash"])
     assert not verify_password(prefix + "different", stored["password_hash"])
     service.update_account("EXAMPLE", account["id"], {"password": prefix + "reset"})

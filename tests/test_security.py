@@ -48,7 +48,7 @@ def test_password_hash_and_verify():
 @pytest.mark.parametrize("password", ["a" * 72 + "original", "🔐" * 25 + "original"])
 def test_new_password_hashes_preserve_the_full_password(password):
     hashed = hash_password(password)
-    assert hashed.startswith("scrypt:")
+    assert hashed.startswith("$argon2id$")
     assert verify_password(password, hashed)
     assert not verify_password(password.removesuffix("original") + "different", hashed)
 

@@ -195,11 +195,27 @@ def prioritize_knowledge(knowledge, question, remembered):
     faq_rows = [row for key, row in knowledge.items() if key.startswith(('faq:', 'matched_faq:'))]
     safe_faqs = {id(row) for row in safe_public_faqs(faq_rows)}
     words = _terms(question)
-    scores = {key: _relevance_for_terms(row, words) for key, row in knowledge.items()}
+    faq_doc_terms = {key: _terms(_public_text(row))
+                     for key, row in knowledge.items()
+                     if key.startswith(('faq:', 'matched_faq:')) and isinstance(row, dict)}
+    faq_df = {word: sum(1 for terms in faq_doc_terms.values() if word in terms) for word in words}
+    unique_faq_words = {word for word, count in faq_df.items() if count == 1}
     faq_titles = {key: _terms(row.get('question', ''))
                      for key, row in knowledge.items()
                      if key.startswith(('faq:', 'matched_faq:')) and isinstance(row, dict)
                      and id(row) in safe_faqs}
+
+    def _score(key, row):
+        base = _relevance_for_terms(row, words)
+        if key in faq_doc_terms and unique_faq_words:
+            # Specific brand/model/topic terms that appear in only one FAQ should
+            # outrank generic terms shared across many general guides.
+            title_hits = len(unique_faq_words & faq_titles.get(key, set()))
+            body_hits = len(unique_faq_words & faq_doc_terms[key])
+            base += 4 * title_hits + 2 * body_hits
+        return base
+
+    scores = {key: _score(key, row) for key, row in knowledge.items()}
     title_matches = {key: len(words & title) for key, title in faq_titles.items()}
     focused = any(title_matches.values())
     # A certification, date or model appearing only in an answer can still be

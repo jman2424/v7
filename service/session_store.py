@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -91,6 +92,7 @@ def postgres_connection(authorized_tenant=None, *, repeatable_read=False):
 
 
 _INITIALIZED_SQLITE: set[tuple[str, int]] = set()
+_SQLITE_INIT_LOCK = threading.Lock()
 
 
 @contextmanager
@@ -101,23 +103,30 @@ def connection():
         raise RuntimeError("Security database caller requires PostgreSQL port")
     path = security_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=10)
+    db = sqlite3.connect(path, timeout=30)
     try:
+        db.execute("PRAGMA busy_timeout=30000")
         db.execute("PRAGMA synchronous=NORMAL")
-        db.execute("PRAGMA busy_timeout=10000")
         try:
             st = path.stat()
             key = (str(path), st.st_ino) if st.st_size > 0 else None
         except OSError:
             key = None
         if key is None or key not in _INITIALIZED_SQLITE:
-            db.execute("PRAGMA journal_mode=WAL")
-            db.execute("CREATE TABLE IF NOT EXISTS management_sessions (token_hash TEXT PRIMARY KEY, identity TEXT NOT NULL, revision TEXT NOT NULL, expires REAL NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS login_attempts (ip_hash TEXT NOT NULL, attempted REAL NOT NULL)")
-            db.execute("CREATE INDEX IF NOT EXISTS login_attempts_ip ON login_attempts(ip_hash, attempted)")
-            db.execute("CREATE TABLE IF NOT EXISTS auth_login_failures (attempt TEXT PRIMARY KEY, subject_hash TEXT NOT NULL, attempted REAL NOT NULL)")
-            db.execute("CREATE INDEX IF NOT EXISTS auth_login_failures_subject_time ON auth_login_failures(subject_hash, attempted)")
-            db.commit()
+            with _SQLITE_INIT_LOCK:
+                try:
+                    st = path.stat()
+                    key = (str(path), st.st_ino) if st.st_size > 0 else None
+                except OSError:
+                    key = None
+                if key is None or key not in _INITIALIZED_SQLITE:
+                    db.execute("PRAGMA journal_mode=WAL")
+                    db.execute("CREATE TABLE IF NOT EXISTS management_sessions (token_hash TEXT PRIMARY KEY, identity TEXT NOT NULL, revision TEXT NOT NULL, expires REAL NOT NULL)")
+                    db.execute("CREATE TABLE IF NOT EXISTS login_attempts (ip_hash TEXT NOT NULL, attempted REAL NOT NULL)")
+                    db.execute("CREATE INDEX IF NOT EXISTS login_attempts_ip ON login_attempts(ip_hash, attempted)")
+                    db.execute("CREATE TABLE IF NOT EXISTS auth_login_failures (attempt TEXT PRIMARY KEY, subject_hash TEXT NOT NULL, attempted REAL NOT NULL)")
+                    db.execute("CREATE INDEX IF NOT EXISTS auth_login_failures_subject_time ON auth_login_failures(subject_hash, attempted)")
+                    db.commit()
             try:
                 st = path.stat()
                 if st.st_size > 0:

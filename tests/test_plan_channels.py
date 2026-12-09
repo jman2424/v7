@@ -15,7 +15,7 @@ def policy_environment(monkeypatch):
 
 def test_catalogue_lists_the_channels_of_each_plan():
     assert plan_catalog.get_plan('starter')['channels'] == ('web',)
-    assert plan_catalog.get_plan('business')['channels'] == ('web', 'email')
+    assert plan_catalog.get_plan('business')['channels'] == ('web', 'email', 'whatsapp')
     assert plan_catalog.get_plan('scale')['channels'] == ('web', 'email', 'whatsapp', 'phone')
 
 
@@ -60,7 +60,7 @@ def test_owner_cannot_enable_a_channel_outside_the_plan(client, configured, monk
 
 def test_whatsapp_status_explains_a_plan_without_whatsapp(client, configured, monkeypatch):
     from service import whatsapp_configuration as whatsapp
-    billing = {'kind': 'tiered', 'plan': {'id': 'business'}, 'allowance': None, 'ai_processing_paused': False}
+    billing = {'kind': 'tiered', 'plan': {'id': 'starter'}, 'allowance': None, 'ai_processing_paused': False}
     monkeypatch.setattr(whatsapp, 'setup_billing', lambda *args, **kwargs: billing)
     with client.application.app_context():
         codes = [row['code'] for row in whatsapp.setup_status(configured, 'EXAMPLE')['blockers']]

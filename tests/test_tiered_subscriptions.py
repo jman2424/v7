@@ -149,7 +149,9 @@ def test_tiered_activation_needs_only_a_paid_subscription(historical_scale_sales
     assert tenant_access.activation('EXAMPLE')['active']
 
 
-def test_scale_sales_are_closed_even_with_saved_selection(client, stripe):
+def test_scale_sales_are_closed_even_with_saved_selection(client, stripe, monkeypatch):
+    from service import plan_catalog
+    monkeypatch.setitem(plan_catalog.PLANS['scale'], 'purchasable', False)
     identity(client, 'business_owner')
     with subscriptions.connection('EXAMPLE') as db:
         db.execute("INSERT INTO billing_plan_state (tenant,selected_plan) VALUES ('EXAMPLE','scale')")

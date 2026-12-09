@@ -39,7 +39,7 @@ def test_plan_reasoning_uses_current_enforced_entitlements_without_legacy_quotas
         assert actual['analytics'] == expected['analytics']
     assert 'website_conversations' not in json.dumps(context)
     assert 'whatsapp_messages' not in json.dumps(context)
-    assert 'separately prepaid' in context['usage'] and 'separate costs' in context['whatsapp']
+    assert 'separately prepaid' in context['usage'] and 'charges are separate' in context['whatsapp']
     from service.grounded_money import monetary_claims_supported
     evidence = [{'name': 'Fictional platform', 'subscription_plans': context}]
     # Limits are not a bag of price amounts. Prices keep their own catalogue
@@ -229,9 +229,9 @@ def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client,
             return response['reply']
 
         channels = ask('Which channels are included? Does Starter come with WhatsApp or phone calls?')
-        assert 'Starter includes website chat' in channels and 'Business includes website chat and email' in channels
-        assert 'WhatsApp is planned for Scale, which is not open for new subscriptions' in channels
-        assert 'Phone handling is not offered' in channels
+        assert 'Starter includes website chat' in channels and 'Business includes website chat, email and whatsapp' in channels
+        assert 'Scale includes website chat, email, whatsapp and phone (experimental)' in channels
+        assert 'business phone number' in channels
         credit = ask('What are the prepaid AI credit packs?')
         assert '£10, £25 and £50' in credit and 'No AI credit is included' in credit
         assert '£5,' not in credit and '£20' not in credit
@@ -243,12 +243,12 @@ def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client,
         plumbing = ask('I run a small plumbing business. Can I buy phone or WhatsApp today, '
                        'and what would I actually pay in my first month for just website chat?')
         assert 'Starter is £99/month' in plumbing and '£109' in plumbing
-        assert '£209' not in plumbing and 'Phone handling is not offered' in plumbing
+        assert '£209' not in plumbing and 'Business includes website chat, email and whatsapp' in plumbing
         also = ask('What is the total first month with £25 AI credit?', {
             'conversation_history': [{'role': 'user', 'content': 'What about the Business plan?'}],
         })
         assert 'Business is £199/month' in also and '£224' in also
-        assert 'Scale is not open for new subscriptions' in ask('How much to pay for Scale in the first month?')
+        assert 'Scale is £349/month' in ask('How much to pay for Scale in the first month?')
         setup = ask('Does your setup assistance install the widget for me?')
         assert '£100' in setup and 'your team or website developer' in setup
         assert platform_offer_knowledge.automatic_buyer_answer('Is WhatsApp included?', None) is None
@@ -272,5 +272,5 @@ def test_widget_buyer_answer_overrides_stale_saved_faq(client, monkeypatch):
     assert result.status_code == 200
     answer = result.json['reply']
     assert '£109' in answer and '£10, £25 and £50' in answer
-    assert 'not open for new subscriptions' in answer and 'Phone handling is not offered' in answer
+    assert 'Business includes website chat, email and whatsapp' in answer and 'phone (experimental)' in answer
     assert 'WhatsApp is included every month' not in answer
