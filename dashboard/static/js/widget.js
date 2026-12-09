@@ -97,6 +97,7 @@
   let token = "";
   let actionToken = "";
   let busy = false;
+  let retryText = '';
   let actionBusy = false;
   let conversationGeneration = 0, replyController = null;
   let activeAction = "";
@@ -540,7 +541,9 @@
     message_limit_reached: "You've reached today's message limit for this chat. Please try again tomorrow.",
     business_unavailable: "This assistant is currently unavailable. Please contact the business directly.",
     rate_limited: "Too many messages. Please wait a moment before trying again.",
-    service_unavailable: "The chat service is temporarily unavailable or starting up. Please wait a moment and try again."
+    service_unavailable: "Chat is temporarily unavailable. Wait a moment, then send your message again.",
+    interrupted_reply: "The reply was interrupted. Send your message again to try again.",
+    request_failed: "Chat couldn't show a reply. Send your message again to retry."
   };
   form.addEventListener("submit", async event => {
     event.preventDefault();
@@ -570,7 +573,11 @@
     stopRecording(true);
     releaseMicrophone();
     microphoneState(false);
-    add(text, "me"); input.value = "";
+    const retrying = text === retryText;
+    retryText = '';
+    input.value = "";
+    if (!retrying) add(text, "me");
+    else saveTranscript();
     const controller = new AbortController();
     replyController = controller;
     const timer = setTimeout(() => controller.abort(), 45000);
@@ -631,7 +638,12 @@
           data = await response.json();
         }
       }
-      catch { throw new Error(response.status >= 500 ? 'service_unavailable' : 'request_failed'); }
+      catch (error) {
+        if (error?.name === "AbortError") throw error;
+        if (response.status === 429) throw new Error("rate_limited");
+        if (response.status >= 500) throw new Error("service_unavailable");
+        throw new Error(contentType.includes("text/event-stream") ? "interrupted_reply" : "request_failed");
+      }
       if (generation !== conversationGeneration) return;
       if (!response.ok) {
         if (data && data.error === "conversation_expired") {
@@ -650,11 +662,13 @@
         if (data && data.error === "tester_daily_limit") throw new Error("tester_daily_limit");
         if (data && data.error === "business_awaiting_activation") throw new Error("business_unavailable");
         if (response.status === 429) throw new Error("rate_limited");
+        if (response.status >= 500) throw new Error("service_unavailable");
         throw new Error("request_failed");
       }
       if (!data || typeof data.reply !== "string" || !data.reply.trim()) throw new Error("request_failed");
-      remember(data.conversation_token);
+      chatStatus.textContent = "";
       pendingText = '';
+      remember(data.conversation_token);
       if (progressRow) { progressRow.remove();progressRow=null; }
       const bubble = add(data.reply, "bot");
       painted();
@@ -672,11 +686,12 @@
       if (generation !== conversationGeneration) return;
       if (progressRow) progressRow.remove();
       const message = error && error.name === "AbortError"
-        ? "The reply took too long. Please try again."
+        ? "The reply took too long. Send your message again to retry."
         : error instanceof Error && typeof error.reply === "string" ? error.reply
         : error instanceof Error && Object.prototype.hasOwnProperty.call(chatErrors, error.message)
-          ? chatErrors[error.message] : "The message could not be completed. Please try again.";
-      add(message + (reference ? ' Reference: ' + reference : ''), "bot");
+          ? chatErrors[error.message] : chatErrors.request_failed;
+      retryText = text;
+      chatStatus.textContent = message + (reference ? ' Reference: ' + reference : '');
       // Keep a new draft typed while this reply was pending.
       if (!input.value) input.value = text;
     } finally {
@@ -692,7 +707,6 @@
         restoreTranscript(merged, true);
       }
       saveTranscript();
-      chatStatus.textContent = "";
       if (!document.hidden && replySpeechGeneration === speechGeneration && [input, send, dictation, document.body].includes(document.activeElement)) input.focus();
     }
   });
@@ -945,7 +959,7 @@
     remember('');
     try { storage?.removeItem(key); } catch {}
     transcript = []; queuedRows = []; restoredRequests.length = 0;
-    pendingText = ''; input.value = ''; chatStatus.textContent = 'Conversation cleared. Start a new chat.';
+    pendingText = ''; retryText = ''; input.value = ''; chatStatus.textContent = 'Conversation cleared. Start a new chat.';
     log.replaceChildren();
     if (greetingText) {
       const row = document.createElement('div'), bubble = document.createElement('div');
