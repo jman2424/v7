@@ -135,8 +135,8 @@
  .ch-info strong{font-size:var(--v7-text-sm);font-weight:600}
  .ch-title-inline{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}
  .ch-info small{font-size:var(--v7-text-xs);color:var(--v7-muted);line-height:1.4}
- .ch-go{margin-inline-start:auto;color:var(--v7-accent);font-weight:600}
- .exp-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#fff4db;border:1px solid #e6c67c;color:#7a4f00;font-size:11px;font-weight:700}
+ .ch-go{margin-inline-start:auto;color:var(--v7-link);font-weight:600}
+ .exp-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--v7-warning-soft);border:1px solid var(--v7-warning-line);color:var(--v7-warning-ink);font-size:11px;font-weight:700}
 
  .activity-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
  .home-panel button{background:var(--v7-surface);color:var(--v7-ink);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);padding:8px 12px;cursor:pointer;font-size:var(--v7-text-xs);font-weight:600;min-height:36px}

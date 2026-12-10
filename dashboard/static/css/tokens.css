@@ -56,6 +56,7 @@
 
   --v7-accent: #176446;
   --v7-accent-hover: #0f4d35;
+  --v7-link: var(--v7-accent);
   --v7-ink: #14261d;
   --v7-ink-soft: #33473c;
   --v7-muted: #5a6b60;
@@ -72,6 +73,9 @@
   --v7-danger-soft: #fdf1ef;
   --v7-danger-line: #f0d2cd;
   --v7-warning: #805a14;
+  --v7-warning-soft: #fff8e6;
+  --v7-warning-line: #ddc794;
+  --v7-warning-ink: #5f4610;
 
   /* Space, on a 4px base. */
   --v7-space-1: 0.25rem;
@@ -116,75 +120,83 @@
   navigation: auto;
 }
 
-/* Dark mode: deep forest-emerald surfaces with WCAG AA contrast. */
+/* Dark mode: refined obsidian-charcoal surfaces with rich emerald brand contrast (WCAG AA). */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --v7-brand: #0e2c22;
-  --v7-brand-deep: #081c16;
-  --v7-brand-line: #23493b;
-  --v7-on-brand: #f2f8f3;
-  --v7-on-brand-muted: #b3cbbd;
+  --v7-brand: #113428;
+  --v7-brand-deep: #092018;
+  --v7-brand-line: #275343;
+  --v7-on-brand: #f4f8f5;
+  --v7-on-brand-muted: #bdd2c5;
 
-  --v7-accent: #4fd1a5;
-  --v7-accent-hover: #72e0ba;
-  --v7-mint: #86e3c8;
-  --v7-mint-soft: #15352b;
-  --v7-mint-line: #285747;
+  --v7-accent: #1d835c;
+  --v7-accent-hover: #259c6f;
+  --v7-link: #5ee0b4;
+  --v7-mint: #7ce6c4;
+  --v7-mint-soft: #132c23;
+  --v7-mint-line: #245040;
   --v7-on-mint: #d9f8ee;
 
-  --v7-ink: #edf4ef;
-  --v7-ink-soft: #c5d6cb;
-  --v7-muted: #93aba0;
-  --v7-surface: #12211b;
-  --v7-canvas: #0b1612;
-  --v7-soft: #182b23;
-  --v7-tint: #163026;
-  --v7-tint-line: #274a3c;
-  --v7-line: #22382f;
-  --v7-control-line: #345245;
+  --v7-ink: #f1f6f3;
+  --v7-ink-soft: #c7d5ce;
+  --v7-muted: #8fa399;
+  --v7-surface: #131a18;
+  --v7-canvas: #0b0f0e;
+  --v7-soft: #1a2320;
+  --v7-tint: #142a22;
+  --v7-tint-line: #24483a;
+  --v7-line: #222d29;
+  --v7-control-line: #32443e;
   --v7-focus: #f4c542;
-  --v7-danger: #ff8c82;
-  --v7-danger-soft: #311716;
-  --v7-danger-line: #5b2926;
+  --v7-danger: #f88279;
+  --v7-danger-soft: #2c1517;
+  --v7-danger-line: #5e292d;
   --v7-warning: #f4c542;
+  --v7-warning-soft: #2b2310;
+  --v7-warning-line: #5b481b;
+  --v7-warning-ink: #f7d77e;
 
-  --v7-shadow-raised: 0 1px 2px #00000040, 0 10px 26px -12px #00000075;
-  --v7-shadow-float: 0 4px 12px #00000055, 0 24px 48px -20px #00000099;
+  --v7-shadow-raised: 0 1px 2px #0000004d, 0 10px 26px -12px #00000080;
+  --v7-shadow-float: 0 4px 14px #00000066, 0 24px 48px -20px #000000a6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --v7-brand: #0e2c22;
-    --v7-brand-deep: #081c16;
-    --v7-brand-line: #23493b;
-    --v7-on-brand: #f2f8f3;
-    --v7-on-brand-muted: #b3cbbd;
+    --v7-brand: #113428;
+    --v7-brand-deep: #092018;
+    --v7-brand-line: #275343;
+    --v7-on-brand: #f4f8f5;
+    --v7-on-brand-muted: #bdd2c5;
 
-    --v7-accent: #4fd1a5;
-    --v7-accent-hover: #72e0ba;
-    --v7-mint: #86e3c8;
-    --v7-mint-soft: #15352b;
-    --v7-mint-line: #285747;
+    --v7-accent: #1d835c;
+    --v7-accent-hover: #259c6f;
+    --v7-link: #5ee0b4;
+    --v7-mint: #7ce6c4;
+    --v7-mint-soft: #132c23;
+    --v7-mint-line: #245040;
     --v7-on-mint: #d9f8ee;
 
-    --v7-ink: #edf4ef;
-    --v7-ink-soft: #c5d6cb;
-    --v7-muted: #93aba0;
-    --v7-surface: #12211b;
-    --v7-canvas: #0b1612;
-    --v7-soft: #182b23;
-    --v7-tint: #163026;
-    --v7-tint-line: #274a3c;
-    --v7-line: #22382f;
-    --v7-control-line: #345245;
+    --v7-ink: #f1f6f3;
+    --v7-ink-soft: #c7d5ce;
+    --v7-muted: #8fa399;
+    --v7-surface: #131a18;
+    --v7-canvas: #0b0f0e;
+    --v7-soft: #1a2320;
+    --v7-tint: #142a22;
+    --v7-tint-line: #24483a;
+    --v7-line: #222d29;
+    --v7-control-line: #32443e;
     --v7-focus: #f4c542;
-    --v7-danger: #ff8c82;
-    --v7-danger-soft: #311716;
-    --v7-danger-line: #5b2926;
+    --v7-danger: #f88279;
+    --v7-danger-soft: #2c1517;
+    --v7-danger-line: #5e292d;
     --v7-warning: #f4c542;
+    --v7-warning-soft: #2b2310;
+    --v7-warning-line: #5b481b;
+    --v7-warning-ink: #f7d77e;
 
-    --v7-shadow-raised: 0 1px 2px #00000040, 0 10px 26px -12px #00000075;
-    --v7-shadow-float: 0 4px 12px #00000055, 0 24px 48px -20px #00000099;
+    --v7-shadow-raised: 0 1px 2px #0000004d, 0 10px 26px -12px #00000080;
+    --v7-shadow-float: 0 4px 14px #00000066, 0 24px 48px -20px #000000a6;
   }
 }

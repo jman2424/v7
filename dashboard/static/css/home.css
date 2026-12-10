@@ -40,7 +40,7 @@
 .demo-heading strong { font-size: var(--v7-text-sm); font-weight: 650; color: var(--v7-on-brand); }
 .demo-heading span { display: inline-flex; align-items: center; gap: 0.4rem; font-size: var(--v7-text-xs); color: var(--v7-on-brand-muted); }
 .demo-heading span::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--v7-mint); box-shadow: 0 0 0 3px #86e3c833; }
-.live-widget-panel { display: block; width: 100%; height: min(36rem, 72vh); border: 0; border-radius: var(--v7-radius-panel); background: var(--v7-surface); }
+.live-widget-panel { display: block; width: 100%; height: min(36rem, 72vh); border: 0; border-radius: var(--v7-radius-panel); background: #ffffff; color-scheme: light; }
 .demo-launch { display: grid; justify-items: start; gap: var(--v7-space-4); padding: var(--v7-space-5); border-radius: var(--v7-radius-panel); background: var(--v7-brand); }
 .demo-launch p { font-size: var(--v7-text-md); line-height: 1.55; color: var(--v7-on-brand); max-width: 36ch; }
 .live-widget-unavailable { padding: var(--v7-space-5); border-radius: var(--v7-radius-panel); background: var(--v7-surface); color: var(--v7-ink); }
@@ -70,7 +70,7 @@
 .workflow li, .steps li { padding-block-start: var(--v7-space-4); border-block-start: 2px solid var(--v7-mint); }
 .workflow li > span, .steps li > span {
   display: block; font-family: var(--v7-font-display); font-size: var(--v7-text-2xl); font-weight: 600;
-  line-height: 1; letter-spacing: -0.03em; color: var(--v7-accent); font-variant-numeric: tabular-nums;
+  line-height: 1; letter-spacing: -0.03em; color: var(--v7-link); font-variant-numeric: tabular-nums;
 }
 .workflow strong, .steps h3 { display: block; margin-block-start: var(--v7-space-4); font-family: var(--v7-font-display); font-size: var(--v7-text-xl); font-weight: 600; line-height: 1.25; letter-spacing: -0.015em; }
 .workflow small, .steps p { display: block; margin-block-start: var(--v7-space-2); font-size: var(--v7-text-md); line-height: 1.55; color: var(--v7-muted); }
@@ -104,12 +104,12 @@
 #solutions .solution-links span { color: var(--v7-muted); }
 #solutions .solution-links a:hover > * { transform: translateX(var(--v7-space-2)); }
 [dir=rtl] #solutions .solution-links a:hover > * { transform: translateX(calc(-1 * var(--v7-space-2))); }
-#solutions .solution-links a:hover strong { color: var(--v7-accent); }
+#solutions .solution-links a:hover strong { color: var(--v7-link); }
 
 /* The questions customers actually ask */
 .use-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--v7-space-6); margin-block-start: var(--v7-space-7); }
-.use-grid article { display: flex; flex-direction: column; padding: var(--v7-space-5); border-radius: var(--v7-radius-panel); background: var(--v7-mint-soft); }
-.use-grid h3 { font-family: var(--v7-font-body); font-size: var(--v7-text-sm); font-weight: 700; letter-spacing: 0; color: var(--v7-accent); }
+.use-grid article { display: flex; flex-direction: column; padding: var(--v7-space-5); border: 1px solid var(--v7-mint-line); border-radius: var(--v7-radius-panel); background: var(--v7-mint-soft); }
+.use-grid h3 { font-family: var(--v7-font-body); font-size: var(--v7-text-sm); font-weight: 700; letter-spacing: 0; color: var(--v7-link); }
 .use-grid p { margin-block: var(--v7-space-4) var(--v7-space-5); font-family: var(--v7-font-display); font-size: var(--v7-text-2xl); font-weight: 600; line-height: 1.15; letter-spacing: -0.025em; color: var(--v7-ink); }
 .use-grid article > span { margin-block-start: auto; color: var(--v7-ink-soft); font-size: 0.9375rem; }
 
@@ -118,8 +118,8 @@
 .buying-resource-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--v7-space-6); margin-block-start: var(--v7-space-6); border-block-start: 1px solid var(--v7-line); }
 .buying-resource-links a { display: grid; align-content: start; gap: 0.375rem; padding-block: var(--v7-space-5); border-block-end: 1px solid var(--v7-line); }
 .buying-resource-links strong { font-size: var(--v7-text-md); font-weight: 650; color: var(--v7-ink); }
-.buying-resource-links strong span { display: inline-block; color: var(--v7-accent); transition: transform 0.2s var(--v7-ease-out); }
-.buying-resource-links a:hover strong { color: var(--v7-accent); }
+.buying-resource-links strong span { display: inline-block; color: var(--v7-link); transition: transform 0.2s var(--v7-ease-out); }
+.buying-resource-links a:hover strong { color: var(--v7-link); }
 .buying-resource-links a:hover strong span { transform: translateX(3px); }
 .buying-resource-links a > span { color: var(--v7-muted); font-size: var(--v7-text-sm); }
 
@@ -140,12 +140,12 @@
 .plan-highlights li { position: relative; padding-inline-start: 1.5rem; }
 .plan-highlights li::before {
   content: ""; position: absolute; inset-inline-start: 0.125rem; inset-block-start: 0.4em;
-  width: 0.7rem; height: 0.4rem; border: solid var(--v7-accent); border-width: 0 0 2px 2px; transform: rotate(-45deg);
+  width: 0.7rem; height: 0.4rem; border: solid var(--v7-link); border-width: 0 0 2px 2px; transform: rotate(-45deg);
 }
 [dir=rtl] .plan-highlights li::before { transform: scaleX(-1) rotate(-45deg); }
 .plan-exclusion { margin-block: var(--v7-space-5) auto; font-size: var(--v7-text-sm); color: var(--v7-muted); }
 .pricing-plans .feature .button { align-self: stretch; margin-block-start: var(--v7-space-5); }
-.pricing-plans .feature-green { background: var(--v7-brand); border-color: var(--v7-brand); color: var(--v7-on-brand); }
+.pricing-plans .feature-green { background: var(--v7-brand); border-color: var(--v7-brand-line); color: var(--v7-on-brand); }
 .pricing-plans .feature-green :is(.plan-name, .plan-price) { color: var(--v7-on-brand); }
 .pricing-plans .feature-green :is(.card-number, .plan-price small, .plan-tax, .plan-exclusion) { color: var(--v7-on-brand-muted); }
 .pricing-plans .feature-green .plan-tax strong { color: var(--v7-on-brand); }
@@ -159,10 +159,10 @@
 .referral-offer {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--v7-space-5);
   margin-block: var(--v7-space-5); padding: var(--v7-space-5) var(--v7-space-6);
-  border-radius: var(--v7-radius-panel); background: var(--v7-tint);
+  border: 1px solid var(--v7-tint-line); border-radius: var(--v7-radius-panel); background: var(--v7-tint);
 }
 .referral-offer > div { flex: 1 1 22rem; min-width: 0; }
-.offer-label { font-size: var(--v7-text-sm); font-weight: 700; color: var(--v7-accent); }
+.offer-label { font-size: var(--v7-text-sm); font-weight: 700; color: var(--v7-link); }
 .referral-offer h3 { margin-block: 0.25rem var(--v7-space-2); font-size: var(--v7-text-xl); }
 .referral-offer p { font-size: 0.9375rem; color: var(--v7-ink-soft); }
 .referral-offer .referral-terms { margin-block-start: var(--v7-space-2); font-size: var(--v7-text-xs); color: var(--v7-muted); }
@@ -176,7 +176,7 @@
 .plan-comparison tbody th small { font-weight: 400; color: var(--v7-muted); }
 .plan-comparison td { color: var(--v7-ink-soft); }
 .plan-comparison tbody tr:hover > * { background: var(--v7-canvas); }
-.pricing-api { margin-block-start: var(--v7-space-5); padding: var(--v7-space-5) var(--v7-space-6); border-radius: var(--v7-radius-panel); background: var(--v7-canvas); }
+.pricing-api { margin-block-start: var(--v7-space-5); padding: var(--v7-space-5) var(--v7-space-6); border: 1px solid var(--v7-line); border-radius: var(--v7-radius-panel); background: var(--v7-surface); }
 .pricing-api h3 { font-size: var(--v7-text-lg); }
 .pricing-api p { max-width: 90ch; margin-block-start: var(--v7-space-2); font-size: var(--v7-text-sm); color: var(--v7-muted); }
 
@@ -194,13 +194,13 @@
 .faq-list summary::-webkit-details-marker { display: none; }
 .faq-list summary::after {
   content: ""; flex: none; width: 0.75rem; height: 0.75rem;
-  background: linear-gradient(var(--v7-accent), var(--v7-accent)) center / 100% 2px no-repeat, linear-gradient(var(--v7-accent), var(--v7-accent)) center / 2px 100% no-repeat;
+  background: linear-gradient(var(--v7-link), var(--v7-link)) center / 100% 2px no-repeat, linear-gradient(var(--v7-link), var(--v7-link)) center / 2px 100% no-repeat;
   transition: transform 0.3s var(--v7-ease-out);
 }
 .faq-list details[open] summary::after { transform: rotate(135deg); }
-.faq-list summary:hover { color: var(--v7-accent); }
+.faq-list summary:hover { color: var(--v7-link); }
 .faq-list details p { max-width: 68ch; padding-block-end: var(--v7-space-5); color: var(--v7-ink-soft); }
-.faq-list details a { color: var(--v7-accent); text-decoration: underline; }
+.faq-list details a { color: var(--v7-link); text-decoration: underline; }
 
 /* Contact and close */
 #contact > h2 { max-width: 20ch; }

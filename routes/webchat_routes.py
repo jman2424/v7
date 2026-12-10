@@ -153,8 +153,19 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
   var preloadTimer = null;
   var frameId = 'v7-widget-' + Math.random().toString(36).slice(2);
 
+  var darkPresets = {{midnight:true,neon:true,glass:true}};
+  function hexIsDark(value) {{
+    if (typeof value !== 'string' || !/^#[0-9a-fA-F]{{6}}$/.test(value)) return null;
+    var r = parseInt(value.slice(1, 3), 16) / 255;
+    var g = parseInt(value.slice(3, 5), 16) / 255;
+    var b = parseInt(value.slice(5, 7), 16) / 255;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.45;
+  }}
+  var bgDark = hexIsDark(config.background);
+  var widgetScheme = (bgDark === null ? Boolean(darkPresets[config.style || 'midnight']) : bgDark) ? 'dark' : 'light';
+
   root.id = rootId;
-  root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font-family:system-ui,-apple-system,Segoe UI,sans-serif;';
+  root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:' + widgetScheme + ';';
   launcher.type = 'button';
   launcher.setAttribute('aria-expanded', 'false');
   launcher.setAttribute('aria-controls', frameId);
@@ -170,7 +181,7 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
     soft: 'border-radius:24px;border:1px solid ' + config.primary + ';box-shadow:0 8px 24px rgba(15,23,42,.10);',
     bold: 'border-radius:10px;border:2px solid ' + config.primary + ';box-shadow:4px 4px 0 rgba(15,23,42,.20);'
   }};
-  launcher.style.cssText = 'display:inline-flex;align-items:center;gap:9px;border:0;background:' + config.primary + ';color:' + config.onPrimary + ';min-height:44px;padding:0 16px;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;' + (launcherStyles[config.style] || launcherStyles.midnight);
+  launcher.style.cssText = 'display:inline-flex;align-items:center;gap:9px;border:0;background:' + config.primary + ';color:' + config.onPrimary + ';min-height:44px;padding:0 16px;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;color-scheme:' + widgetScheme + ';' + (launcherStyles[config.style] || launcherStyles.midnight);
   launcher.style.background = config.launcherBackground;
   launcher.style.color = config.launcherText;
   if (config.logo) {{
@@ -255,9 +266,9 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
   launcher.addEventListener('focus', preloadFrame);
   launcher.addEventListener('touchstart', preloadFrame, {{passive:true}});
   var frameRadius = {{midnight:'16px',daylight:'12px',minimal:'3px',editorial:'2px',neon:'16px',warm:'24px',glass:'18px',studio:'12px',soft:'24px',bold:'10px'}};
-  frame.style.cssText = 'display:none;position:absolute;right:0;bottom:56px;height:min(620px,calc(100vh - 104px));border:0;border-radius:' + (frameRadius[config.style] || '16px') + ';box-shadow:0 16px 42px rgba(15,23,42,.28);background:' + config.background + ';overflow:hidden;';
+  frame.style.cssText = 'display:none;position:absolute;right:0;bottom:56px;height:min(620px,calc(100vh - 104px));border:0;border-radius:' + (frameRadius[config.style] || '16px') + ';box-shadow:0 16px 42px rgba(15,23,42,.28);background:' + config.background + ';overflow:hidden;color-scheme:' + widgetScheme + ';';
   frame.style.visibility = 'hidden';
-  loadingPane.style.cssText = 'display:none;position:absolute;right:0;bottom:56px;height:min(620px,calc(100vh - 104px));border-radius:' + (frameRadius[config.style] || '16px') + ';box-shadow:0 16px 42px rgba(15,23,42,.28);box-sizing:border-box;padding:24px;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;background:' + config.launcherBackground + ';color:' + config.launcherText + ';';
+  loadingPane.style.cssText = 'display:none;position:absolute;right:0;bottom:56px;height:min(620px,calc(100vh - 104px));border-radius:' + (frameRadius[config.style] || '16px') + ';box-shadow:0 16px 42px rgba(15,23,42,.28);box-sizing:border-box;padding:24px;align-items:center;justify-content:center;flex-direction:column;gap:12px;text-align:center;background:' + config.launcherBackground + ';color:' + config.launcherText + ';color-scheme:' + widgetScheme + ';';
   loadingPane.setAttribute('role', 'status');
   loadingPane.setAttribute('aria-live', 'polite');
   var loadingTitle = document.createElement('strong');

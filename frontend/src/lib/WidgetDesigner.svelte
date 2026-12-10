@@ -27,6 +27,14 @@
   ];
 
   $: theme = widgetTheme(widget, previewTheme);
+  function hexLuminance(value: string): number {
+    if (!/^#[0-9a-fA-F]{6}$/.test(value || '')) return 0.5;
+    const r = parseInt(value.slice(1, 3), 16) / 255;
+    const g = parseInt(value.slice(3, 5), 16) / 255;
+    const b = parseInt(value.slice(5, 7), 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  $: previewScheme = hexLuminance(theme.surface) > 0.45 ? 'light' : 'dark';
   let previewFrame: HTMLIFrameElement | undefined;
   let previewReady = false;
 
@@ -276,6 +284,8 @@
         title="Live preview of your chat widget"
         bind:this={previewFrame}
         src={asset('/chat_ui?tenant=' + encodeURIComponent(tenant) + '&embed=panel&preview=1')}
+        style:color-scheme={previewScheme}
+        style:background={theme.background}
         loading="lazy"
       ></iframe>
 
@@ -387,7 +397,7 @@
   .identity-grid input, .identity-grid textarea { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color: var(--v7-ink); font: inherit; font-size: var(--v7-text-sm); }
   .identity-grid textarea { resize: vertical; line-height: 1.55; }
 
-  .text-button { padding: 6px 10px; min-height: 36px; border: 1px solid transparent; border-radius: var(--v7-radius-control); background: transparent; color: var(--v7-accent); font-size: var(--v7-text-xs); font-weight: 650; }
+  .text-button { padding: 6px 10px; min-height: 36px; border: 1px solid transparent; border-radius: var(--v7-radius-control); background: transparent; color: var(--v7-link); font-size: var(--v7-text-xs); font-weight: 650; }
   .text-button:hover:not(:disabled) { background: var(--v7-tint); }
   .note { margin-top: 16px; font-size: var(--v7-text-xs); color: var(--v7-muted); line-height: 1.6; }
 
@@ -412,11 +422,11 @@
   .backdrop-switch button.active { background: var(--v7-surface); color: var(--v7-ink); box-shadow: 0 1px 2px #00000018; }
 
   .stage-canvas { padding: 16px; border-radius: var(--v7-radius-panel); border: 1px solid var(--v7-line); transition: background-color .22s var(--v7-ease-out); }
-  .stage-canvas[data-backdrop="light"] { background: #ffffff; }
-  .stage-canvas[data-backdrop="soft"] { background: var(--v7-canvas); }
-  .stage-canvas[data-backdrop="dark"] { background: #0d1612; border-color: #21372e; }
+  .stage-canvas[data-backdrop="light"] { background: #ffffff; color-scheme: light; }
+  .stage-canvas[data-backdrop="soft"] { background: #edf2e8; border-color: #d5e0d7; color-scheme: light; }
+  .stage-canvas[data-backdrop="dark"] { background: #0c1210; border-color: #22322b; color-scheme: dark; }
 
-  .widget-preview { display: block; width: 100%; height: min(520px, 64vh); border: 1px solid var(--v7-line); border-radius: var(--v7-radius-panel); background: var(--v7-surface); box-shadow: var(--v7-shadow-raised); }
+  .widget-preview { display: block; width: 100%; height: min(520px, 64vh); border: 1px solid var(--v7-line); border-radius: var(--v7-radius-panel); box-shadow: var(--v7-shadow-raised); }
   .launcher-preview { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 14px 0 0 auto; max-width: 100%; padding: 10px 14px; font-size: var(--v7-text-xs); font-weight: 650; overflow-wrap: anywhere; box-shadow: var(--v7-shadow-raised); transition: transform .16s var(--v7-ease-out); }
   .launcher-preview:hover { transform: translateY(-1px); }
   .launcher-preview img { width: 22px; height: 22px; object-fit: contain; border-radius: 4px; }
@@ -427,7 +437,7 @@
 
   .preview-foot { display: grid; gap: 6px; }
   .preview-foot .note { margin-top: 0; }
-  .preview-foot a { display: inline-flex; align-items: center; min-height: 36px; width: fit-content; color: var(--v7-accent); font-size: var(--v7-text-xs); font-weight: 650; text-decoration: none; }
+  .preview-foot a { display: inline-flex; align-items: center; min-height: 36px; width: fit-content; color: var(--v7-link); font-size: var(--v7-text-xs); font-weight: 650; text-decoration: none; }
   .preview-foot a:hover { text-decoration: underline; }
 
   :is(button, input, textarea, a):focus-visible { outline: 3px solid var(--v7-focus); outline-offset: 2px; }

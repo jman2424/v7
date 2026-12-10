@@ -169,6 +169,6 @@
   .check-summary { margin-top:20px; font-size:var(--v7-text-xs); font-weight:600; }
   .check-result { display:inline-block; padding:5px 8px; border-radius:var(--v7-radius-control); background:var(--v7-canvas,var(--v7-canvas)); color:var(--v7-muted); font-size:var(--v7-text-xs); font-weight:600; white-space:nowrap; }
   .check-result.passed { background:var(--v7-soft,var(--v7-tint)); color:var(--v7-accent); }
-  .check-result.attention { background:#fff3e7; color:#9c3a10; }
+  .check-result.attention { background:var(--v7-warning-soft); color:var(--v7-warning-ink); }
   @media(max-width:700px) { .metrics,.breakdowns { grid-template-columns:1fr; } .panel { padding:16px; } .controls { width:100%; } .controls label { flex:1 1 160px; } .controls select { width:100%; } th,td { min-width:110px; } }
 </style>

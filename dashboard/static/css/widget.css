@@ -7,6 +7,7 @@
   every preset and defined once here.
 */
 :root {
+  color-scheme: dark;
   --wbg: #0e1016;
   --wpanel: #131826;
   --wfield: #191e2a;
@@ -271,6 +272,7 @@ body.widget-page--embedded .widget { width: 100%; height: 100dvh; border: 0; bor
 
 /* Styles are explicit tenant presets; the accent remains owner controlled. */
 body[data-style="daylight"] {
+  color-scheme: light;
   --wbg: #f3f6fa; --wpanel: #ffffff; --wfield: #f7f9fc; --wtext: #182338;
   --wmuted: #48576e; --wborder: #c9d2de; --wme: #e8f3ee;
   --wshadow: 0 18px 44px #1b315426; --wradius: 12px;
@@ -281,6 +283,7 @@ body[data-style="daylight"] .msg__bubble { border-radius: 12px 12px 12px 2px; bo
 body[data-style="daylight"] .msg--me .msg__bubble { border-radius: 12px 12px 2px 12px; }
 
 body[data-style="minimal"] {
+  color-scheme: light;
   --wbg: #ffffff; --wpanel: #ffffff; --wfield: #ffffff; --wtext: #202422;
   --wmuted: #505a53; --wborder: #d8dfda; --wme: #f1f6f2;
   --wshadow: 0 14px 40px #172b1a14; --wradius: 2px;
@@ -299,6 +302,7 @@ body[data-style="minimal"] .widget__composer { border-top: 1px solid var(--wbord
 body[data-style="minimal"] #chat-input { border: 0; border-bottom: 1px solid var(--wborder); border-radius: 0; }
 
 body[data-style="editorial"] {
+  color-scheme: light;
   --wbg: #f5f0e6; --wpanel: #fffaf0; --wfield: #fffdf7; --wtext: #2b281f;
   --wmuted: #60594e; --wborder: #a89f8f; --wme: #eee8d8;
   --wshadow: 6px 8px 0 #463f3026; --wradius: 0;
@@ -314,6 +318,7 @@ body[data-style="editorial"] .widget__primary-button, body[data-style="editorial
 body[data-style="editorial"] #chat-input { border-radius: 0; }
 
 body[data-style="neon"] {
+  color-scheme: dark;
   --wbg: #080c16; --wpanel: #101729; --wfield: #0d1628; --wtext: #eff8ff;
   --wmuted: #b8cbe5; --wborder: #50617d; --wme: #142a32;
   --wshadow: 0 0 0 1px var(--waccent), 0 20px 60px #030814a8; --wradius: 6px;
@@ -327,6 +332,7 @@ body[data-style="neon"] .msg--intro .msg__bubble { box-shadow: 0 0 15px color-mi
 body[data-style="neon"] .widget__primary-button, body[data-style="neon"] #chat-send { border-radius: 4px; box-shadow: 0 0 15px color-mix(in srgb, var(--waccent) 35%, transparent); }
 
 body[data-style="warm"] {
+  color-scheme: light;
   --wbg: #f7eee6; --wpanel: #fff8f1; --wfield: #fffaf5; --wtext: #3e2d2b;
   --wmuted: #705b55; --wborder: #d4bdb0; --wme: #f4e3d9;
   --wshadow: 0 18px 36px #7748372b; --wradius: 28px;
@@ -340,6 +346,7 @@ body[data-style="warm"] .msg--me .msg__bubble { border-radius: 18px 18px 5px 18p
 body[data-style="warm"] #chat-input, body[data-style="warm"] #chat-send { border-radius: 18px; }
 
 body[data-style="glass"] {
+  color-scheme: dark;
   --wbg: #19365d; --wpanel: #243f63; --wfield: #2c496f; --wtext: #ffffff;
   --wmuted: #e1ecf8; --wborder: #829db9; --wme: #35577a;
   --wshadow: 0 20px 60px #04102366; --wradius: 24px;
@@ -352,20 +359,20 @@ body[data-style="glass"] .widget__log { background: var(--wbg); }
 body[data-style="glass"] .msg__bubble { border-radius: 17px; backdrop-filter: blur(10px); }
 body[data-style="glass"] .widget__composer { background: var(--wpanel); }
 
-body[data-style="studio"] { --wbg: #f4f5f7; --wpanel: #ffffff; --wfield: #f7f8fa; --wtext: #202933; --wmuted: #576371; --wborder: #cbd3dc; --wme: #e8edf4; --wradius: 12px; --wshadow: 0 12px 36px #172b2620; }
+body[data-style="studio"] { color-scheme: light; --wbg: #f4f5f7; --wpanel: #ffffff; --wfield: #f7f8fa; --wtext: #202933; --wmuted: #576371; --wborder: #cbd3dc; --wme: #e8edf4; --wradius: 12px; --wshadow: 0 12px 36px #172b2620; }
 body[data-style="studio"] .widget__header { padding: 18px; background: var(--wpanel); border-top: 3px solid var(--waccent); }
 body[data-style="studio"] .widget__avatar { width: 42px; height: 42px; border-radius: 12px; }
 body[data-style="studio"] .msg__bubble { border-radius: 10px; box-shadow: 0 2px 6px #172b2609; }
 body[data-style="studio"] .widget__title { font-size: 1.08rem; letter-spacing: -.02em; }
 
-body[data-style="soft"] { --wbg: #eef5f1; --wpanel: #fbfdfb; --wfield: #f1f7f2; --wtext: #233d30; --wmuted: #526c5c; --wborder: #becfc3; --wme: #dcefe3; --wradius: 24px; --wshadow: 0 18px 44px #2043321c; }
+body[data-style="soft"] { color-scheme: light; --wbg: #eef5f1; --wpanel: #fbfdfb; --wfield: #f1f7f2; --wtext: #233d30; --wmuted: #526c5c; --wborder: #becfc3; --wme: #dcefe3; --wradius: 24px; --wshadow: 0 18px 44px #2043321c; }
 body[data-style="soft"] .widget__header { padding: 18px; background: var(--wpanel); }
 body[data-style="soft"] .widget__avatar { width: 44px; height: 44px; border: 2px solid var(--waccent); }
 body[data-style="soft"] .msg__bubble { border-radius: 20px 20px 20px 5px; border: 0; padding: 12px 14px; }
 body[data-style="soft"] .msg--me .msg__bubble { border-radius: 20px 20px 5px 20px; }
 body[data-style="soft"] #chat-input, body[data-style="soft"] #chat-send { border-radius: 18px; }
 
-body[data-style="bold"] { --wbg: #f4f5f5; --wpanel: #ffffff; --wfield: #eef1f0; --wtext: #142b23; --wmuted: #52665d; --wborder: #bac9c1; --wme: #e4f4eb; --wradius: 10px; --wshadow: 0 16px 42px #172b2624; }
+body[data-style="bold"] { color-scheme: light; --wbg: #f4f5f5; --wpanel: #ffffff; --wfield: #eef1f0; --wtext: #142b23; --wmuted: #52665d; --wborder: #bac9c1; --wme: #e4f4eb; --wradius: 10px; --wshadow: 0 16px 42px #172b2624; }
 body[data-style="bold"] .widget__header { padding: 18px; background: var(--waccent); color: var(--waccent-text); border-bottom: 0; }
 body[data-style="bold"] .widget__subtitle { color: inherit; }
 body[data-style="bold"] .widget__title { font-size: 1.18rem; font-weight: 800; }

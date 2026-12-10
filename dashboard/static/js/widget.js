@@ -175,7 +175,14 @@
   const panelText = textOn(panel);
   const muted = mix(foreground, background, 0.18);
   // Body-scoped properties override preset palettes while keeping their shapes.
+  // Explicitly pin color-scheme from the widget's own panel luminance so a dark-mode
+  // host page never tints the iframe canvas, scrollbars or native form controls.
+  const widgetScheme = luminance(panel) > 0.45 ? "light" : "dark";
+  if (document.documentElement && document.documentElement.style) {
+    document.documentElement.style.colorScheme = widgetScheme;
+  }
   const style = document.body.style;
+  style.colorScheme = widgetScheme;
   style.setProperty("--wbg", background);
   style.setProperty("--wpanel", panel);
   style.setProperty("--wfield", field);
