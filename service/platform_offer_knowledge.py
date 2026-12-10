@@ -511,11 +511,11 @@ def _evaluate_plan_fit(
                 'experimental phone calling alongside website chat, email and WhatsApp.'
             )
         details = (
-            f'Scale includes {scale["channel_summary"].lower()}, up to {scale["locations"]} locations and '
-            f'{scale["staff_accounts"]} staff accounts plus the business owner. AI credit is separately prepaid '
-            f'(packs from {_money(min_pack_pence)}), and WhatsApp/phone require your own business number and '
-            'provider setup (Meta or Twilio; separate charges). Apply first with no payment taken — you choose your '
-            'plan after approval.'
+            f'• Includes: {scale["channel_summary"].lower()}, up to {scale["locations"]} locations and '
+            f'{scale["staff_accounts"]} staff accounts plus the business owner.\n'
+            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}) and your own business number '
+            'plus Meta/Twilio provider setup for WhatsApp or phone.\n'
+            '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
     elif chosen['id'] == 'business':
         if profile.staff_count > int(starter['staff_accounts']):
@@ -537,9 +537,11 @@ def _evaluate_plan_fit(
                 f'{business["staff_accounts"]} staff accounts plus the business owner.'
             )
         details = (
-            f'AI credit is separately prepaid (packs from {_money(min_pack_pence)}), and WhatsApp requires your own '
-            'business number and Meta/Twilio provider setup (provider charges are separate). Apply first with no '
-            'payment taken — you choose your plan after approval.'
+            f'• Includes: {business["channel_summary"].lower()}, up to {business["locations"]} locations and '
+            f'{business["staff_accounts"]} staff accounts plus the business owner.\n'
+            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}) and your own business number '
+            'plus Meta/Twilio provider setup for WhatsApp.\n'
+            '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
     else:
         lead = (
@@ -547,12 +549,13 @@ def _evaluate_plan_fit(
             'business that only needs website chat enquiries.'
         )
         details = (
-            f'It covers website chat, {starter["locations"]} location, and up to {starter["staff_accounts"]} staff '
-            f'accounts plus the business owner — you do not need {_money(business["monthly_pence"])}/month Business '
-            'unless you want email/WhatsApp or more staff and locations. Prepaid AI credit is separate (smallest pack '
-            f'{_money(min_pack_pence)}, making {_money(starter["monthly_pence"] + min_pack_pence)}/month example '
-            'first-month spend before applicable tax without optional £100 setup assistance). Apply first with no '
-            'payment taken — you choose your plan after approval.'
+            f'• Includes: website chat, {starter["locations"]} location, and up to {starter["staff_accounts"]} staff '
+            f'accounts plus the business owner (no need for {_money(business["monthly_pence"])}/month Business unless '
+            'you want email, WhatsApp, or more staff/locations).\n'
+            f'• AI credit: separately prepaid (smallest pack {_money(min_pack_pence)}, making '
+            f'{_money(starter["monthly_pence"] + min_pack_pence)} example first-month spend before applicable tax, '
+            'without optional £100 setup assistance).\n'
+            '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
 
     paragraphs = [lead, details]
@@ -580,16 +583,15 @@ def _credit_budget_reply(cap_pence: int, packs: list[dict[str, Any]]) -> str:
     if cap_pence < min_pack_pence:
         return (
             f'No — you cannot buy a prepaid AI credit pack within a {cap_label} limit.\n\n'
-            f'The smallest prepaid AI credit pack is {min_pack_str} before applicable tax (available packs are '
-            f'{pack_list}). Optional £5 automatic recharge only tops up an existing active workspace after you '
-            'explicitly authorise a saved card — it cannot be purchased as a standalone starting pack.'
+            f'• Smallest starting pack: {min_pack_str} before applicable tax (packs are {pack_list}).\n'
+            '• Auto-recharge note: optional £5 automatic recharge only tops up an active balance after you '
+            'authorise a saved card — it is not a standalone starting pack.'
         )
     return (
-        f'To stay within a {cap_label} AI budget, load a single prepaid credit pack (starting from {min_pack_str}) '
-        'and leave automatic recharge turned off — it is off by default.\n\n'
-        'Paid AI replies pause automatically when your balance runs out, with no automatic overage charges. To '
-        'stretch your credit across more enquiries, choose a lower-cost model in AI Budget and keep instructions '
-        'concise; actual usage depends on model rates and reply length.'
+        f'To stay within a {cap_label} AI budget, load one prepaid pack (from {min_pack_str}) and keep automatic '
+        'recharge turned off (it is off by default).\n\n'
+        '• Hard cap: paid AI replies pause automatically when credit runs out — no automatic overage charges.\n'
+        '• Stretch further: pick a lower-cost model in AI Budget and keep business instructions concise.'
     )
 
 
@@ -677,18 +679,19 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if live_takeover and quote_capture_q:
         reply = (
-            'Yes — once you turn on quote or callback requests in your workspace, the chat can collect a boiler quote '
-            'or callback enquiry (name, contact details and job description) and save it in Sales & Customers so your '
-            'team can follow up; nothing is booked or charged automatically.\n\n'
-            'No — V7 does not offer live chat takeover where a receptionist or staff member joins the same chat '
-            'window. Instead, your team follows up from the saved request by phone or email.'
+            'Yes — once you turn on quote or callback requests, V7 collects the enquiry for your team, and no — '
+            'V7 does not offer live chat takeover.\n\n'
+            '• Quote & callback capture: collects name, contact details and job description (such as boiler details '
+            'or postcode) and saves it in Sales & Customers for your team to follow up; nothing is booked or charged automatically.\n'
+            '• Human handoff: No — V7 does not offer live chat takeover where a receptionist or staff member joins '
+            'the same chat window; your team follows up from the saved request by phone or email.'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
     if live_takeover:
         reply = (
             'No — V7 does not offer live chat takeover where your staff or receptionist join the same chat window.\n\n'
-            'Instead, when a visitor asks for a person, V7 shares your team’s contact details or captures a quote or '
-            'callback request in your workspace so your staff can follow up by email or phone.'
+            '• What it does instead: shares your team’s contact details or captures a quote or callback request in '
+            'your workspace so your staff can follow up by email or phone.'
         )
         return _finalize_buyer_reply(reply, 'platform_contact', question)
 
@@ -701,13 +704,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if cancellation_q:
         reply = (
-            'You can cancel renewal anytime in Subscription (using the Stripe billing controls), and your plan and '
-            'chat widget keep working until the end of your current paid billing period unless suspended earlier '
-            'for a policy breach or a disputed charge.\n\n'
-            'Unused prepaid AI credit carries forward while your account is active, is non-transferable, and is not '
-            'refunded at our discretion on cancellation, suspension or termination. Statutory rights and corrections '
-            'of duplicate, erroneous or unauthorised charges remain unaffected — email support@vertex-seven.com for '
-            'billing or credit questions.'
+            'Cancel renewal anytime in Subscription (via Stripe) — your plan and chat widget keep working until the '
+            'end of your current paid billing period.\n\n'
+            '• Timing exception: access can end earlier only for a policy breach or disputed charge.\n'
+            '• Unused prepaid AI credit: carries forward while active, is non-transferable, and is not refunded at '
+            'our discretion on cancellation (statutory rights and billing-error corrections remain unaffected — email '
+            'support@vertex-seven.com for billing questions).'
         )
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
@@ -716,8 +718,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         reply = (
             'There isn’t an interactive quote form you can submit in this public Vertex Seven demo, because it is set '
             'up to answer questions about V7 itself.\n\n'
-            'You can see how a plumber boiler quote works in our homepage walkthrough (“From a question to a quote '
-            'request”) — note that it is an illustrated 3-step walkthrough rather than a live form.'
+            '• Walkthrough: open “From a question to a quote request” below to see the 3-step boiler quote flow '
+            '(illustrated walkthrough, not a live form).'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
 
@@ -725,11 +727,11 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if quote_capture_q:
         reply = (
             'Yes — once you turn on quote or callback requests in your workspace, the chat can collect a quote enquiry '
-            'for a callback directly from website visitors.\n\n'
-            'It checks your saved services and coverage areas, collects the customer’s name, contact details and job '
-            'description (such as boiler details or postcode) in the built-in chat form, and saves the enquiry under '
-            'Sales & Customers in your workspace so your team can call or email them back to follow up. Nothing is '
-            'booked, confirmed or charged automatically.'
+            'for a callback directly from visitors.\n\n'
+            '• What it collects: checks your saved services and areas, then captures the customer’s name, contact '
+            'details and job description (e.g. boiler details or postcode).\n'
+            '• Where it goes: saved under Sales & Customers in your workspace for your team to call or email back '
+            'to follow up — nothing is booked or charged automatically.'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
 

@@ -276,7 +276,7 @@ def prioritize_knowledge(knowledge, question, remembered):
                     or (key.startswith('faq:') and catalogue_condition(row)))]
     related.sort(key=lambda pair: scores[pair[0]], reverse=True)
     has_faq_match = any(key.startswith(('faq:', 'matched_faq:')) for key, _ in related)
-    for key, row in related[:16] if narrow else related:
+    for key, row in related[:12] if narrow else related:
         ordered[key] = row
     # Bounded business rules and details supplement individually cited offerings.
     if 'business_core' in knowledge:
@@ -284,14 +284,15 @@ def prioritize_knowledge(knowledge, question, remembered):
     for key, row in candidates:
         if key.startswith('website:'):
             ordered[key] = row
-            if narrow and sum(name.startswith('website:') for name in ordered) >= 3:
+            if narrow and sum(name.startswith('website:') for name in ordered) >= 2:
                 break
     # Do not send every unrelated FAQ and catalogue record on every turn.
     # Context is rebuilt for each question; current matches and remembered
     # choices have already been prioritised above. A small preview still helps
     # broad discovery requests that share no literal product-name vocabulary.
+    max_items = 18 if narrow and len(related) >= 3 else 24
     for key, row in candidates if not narrow or not related else []:
-        if len(ordered) >= 24:
+        if len(ordered) >= max_items:
             break
         if has_faq_match and key.startswith(('faq:', 'matched_faq:')) and scores[key] == 0:
             continue

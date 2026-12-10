@@ -416,3 +416,41 @@ def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypat
         assert 'https://vertex-seven.com/contact' in urls
         assert 'https://vertex-seven.com/console/?apply=1' in urls
         assert not any('/console/subscription?plan=' in u for u in urls)
+
+
+def test_27_token_reduction_and_scannable_reply_polish():
+    from service import grounded_conversation as gc
+
+    # 1) bounded_knowledge strips empty/bloat fields & collapses spaces while preserving explicit in_stock=None.
+    raw = {
+        'product:1': {
+            'name': 'Boiler   Service',
+            'price': 99,
+            'in_stock': None,
+            'empty_str': '',
+            'empty_list': [],
+            'empty_dict': {},
+            'none_field': None,
+        },
+        'empty:record': {},
+    }
+    compacted = gc.bounded_knowledge(raw)
+    assert 'empty:record' not in compacted
+    item = compacted['product:1']
+    assert item['name'] == 'Boiler Service'
+    assert 'in_stock' in item and item['in_stock'] is None
+    assert 'empty_str' not in item and 'empty_list' not in item and 'empty_dict' not in item and 'none_field' not in item
+
+    # 2) history_rows preserves user detail while capping verbose assistant turns to reduce input tokens.
+    hist = gc.history_rows([
+        {'role': 'user', 'content': 'u' * 900},
+        {'role': 'assistant', 'content': 'a' * 1100},
+    ])
+    assert len(hist[0]['content']) == 900
+    assert len(hist[1]['content']) == 600
+
+    # 3) _polish_scannable_reply strips hollow AI filler openers and excessive blank lines.
+    polished = gc._polish_scannable_reply(
+        "Great question! Sure, I'd be happy to help with that. Starter is £99/month.\n\n\n\n• Website chat included."
+    )
+    assert polished == 'Starter is £99/month.\n\n• Website chat included.'

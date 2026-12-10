@@ -159,16 +159,20 @@ or contact page exists). For a single factual question, give the answer and stop
 usable. For follow-ups, give the new information without recapping the thread.
 For recommendations, name the best fit and give the specific reason it fits the
 customer's stated need. Include a next step only when it helps them act.
-Start with the direct answer. Group supporting details by topic in
-paragraphs of one or two short sentences. Put a blank
-line between paragraphs. For choices or comparisons show 2–3 relevant options,
-each on its own numbered or bullet line; use at most five when explicitly asked
-for a broader list. Preserve their order in follow-ups. Do not dump the catalogue
-or repeat the same pricing qualification on every option: state a shared condition
-once beneath the list. Keep required fees, eligibility rules, exceptions and
-policy conditions complete; use additional short paragraphs when needed.
-Do not append a generic sales question, repeat the welcome message, narrate your
-reasoning, or describe internal sources/JSON/agent state to the customer.
+Start with the direct answer in sentence 1 (Yes/No, exact price, or best fit) —
+skip warm-up filler ("Great question!", "Sure!", "I'd be happy to help").
+Keep replies tight, token-efficient, and scannable:
+• Simple factual question: 1–2 short sentences, then stop.
+• Multi-point answer, process, or comparison: 1 short headline sentence, a blank
+  line, then 2–4 crisp • bullet lines (each concise and concrete). Use at most five
+  bullets when explicitly asked for a broader list, preserving order in follow-ups.
+• Never repeat the customer's question, repeat the same caveat twice, dump the
+  catalogue, or tack on generic closing sales questions. State any shared pricing
+  condition once beneath the list.
+Keep required fees, eligibility rules, exceptions and policy conditions complete;
+use additional short lines only when needed for accuracy.
+Do not repeat the welcome message, narrate your reasoning, or describe internal
+sources/JSON/agent state to the customer.
 For response_channel email, lead with the direct answer in one or two short
 sentences. For a simple introduction, stop there. Include setup, caveats or
 background only when relevant. For a comparison or process, use a short list.
@@ -760,29 +764,65 @@ def history_rows(value, settings=None):
         return bounded_history(value, settings)
     if not isinstance(value, list):
         return []
-    return [{"role": row["role"], "content": row["content"][:1200]}
-            for row in value[-6:] if isinstance(row, dict)
-            and row.get("role") in {"user", "assistant"}
-            and isinstance(row.get("content"), str)]
+    rows = []
+    for row in value[-6:]:
+        if isinstance(row, dict) and row.get("role") in {"user", "assistant"} and isinstance(row.get("content"), str):
+            limit = 1000 if row["role"] == "user" else 600
+            rows.append({"role": row["role"], "content": row["content"][:limit]})
+    return rows
+
+
+_WS_RUNS = re.compile(r'[ \t]{2,}')
+_FILLER_OPENER = re.compile(
+    r'^(?:(?:great|good)\s+question[!.]?\s+|'
+    r'(?:certainly|sure|of\s+course|absolutely)[!,.]?\s+|'
+    r'(?:i[\'’]d\s+be\s+|i\s+am\s+)?(?:happy|glad|pleased)\s+to\s+help(?:\s+with\s+that)?[!.]?\s+|'
+    r'thanks?\s+for\s+(?:asking|reaching\s+out)[!.]?\s+)+',
+    re.I,
+)
+
+
+def _polish_scannable_reply(text: str) -> str:
+    """Remove hollow AI filler openers and excessive blank lines without altering facts."""
+    cleaned = text.strip()
+    if not cleaned:
+        return cleaned
+    stripped = _FILLER_OPENER.sub('', cleaned).strip()
+    if stripped and len(stripped) >= 12:
+        cleaned = stripped[0].upper() + stripped[1:]
+    cleaned = re.sub(r'[ \t]+\n', '\n', cleaned)
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+    return cleaned
 
 
 def bounded_knowledge(knowledge):
-    """Cap provider context without cutting a source into invalid JSON."""
+    """Cap and compact provider context without cutting a source into invalid JSON."""
     def compact(value, depth=0):
         if depth > 6:
             return None
         if isinstance(value, str):
-            return value[:2000]
+            return _WS_RUNS.sub(' ', value.strip())[:1600]
         if isinstance(value, dict):
-            return {str(key)[:120]: compact(item, depth + 1) for key, item in list(value.items())[:40]}
+            out = {}
+            for key, item in list(value.items())[:40]:
+                k = str(key)[:120]
+                compacted = compact(item, depth + 1)
+                if k == 'in_stock' and compacted is None:
+                    out[k] = None
+                elif compacted not in (None, '', [], {}):
+                    out[k] = compacted
+            return out
         if isinstance(value, list):
-            return [compact(item, depth + 1) for item in value[:30]]
+            items = [compact(item, depth + 1) for item in value[:30]]
+            return [item for item in items if item not in (None, '', [], {})]
         return value if value is None or type(value) in (bool, int, float) else None
     result, size = {}, 0
     for key, value in knowledge.items():
         row = compact(value)
-        cost = len(json.dumps({key: row}, ensure_ascii=False))
-        if size + cost <= 32000:
+        if row in (None, '', [], {}):
+            continue
+        cost = len(json.dumps({key: row}, ensure_ascii=False, separators=(',', ':')))
+        if size + cost <= 24000:
             result[key] = row
             size += cost
     return result
@@ -1211,7 +1251,7 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
         if agent_state is not None:
             agent_state.update(state)
         finish(accepted=True, sources=sources)
-        return text.strip()
+        return _polish_scannable_reply(text) if rendering_mode == 'generated' else text.strip()
     except Exception as exc:
         # Missing credit, provider quota and invalid responses all use saved knowledge.
         # Stop additional planning/rewriting attempts for this same request.
