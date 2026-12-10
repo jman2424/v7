@@ -79,6 +79,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   overflow: hidden;
+  transition: background-color .22s var(--wease), color .18s var(--wease), border-color .2s var(--wease);
 }
 body.widget-page--embedded { padding: 0; display: block; }
 body.widget-page--embedded .widget { width: 100%; height: 100dvh; border: 0; border-radius: 0; box-shadow: none; }
@@ -91,6 +92,7 @@ body.widget-page--embedded .widget { width: 100%; height: 100dvh; border: 0; bor
   padding: var(--wgap-3) var(--wgap-4);
   border-bottom: 1px solid var(--wborder);
   background: var(--wpanel);
+  transition: background-color .22s var(--wease), color .18s var(--wease), border-color .2s var(--wease);
 }
 .widget__identity { display: flex; align-items: center; gap: var(--wgap-3); min-width: 0; flex: 1; }
 .widget__avatar {
@@ -124,6 +126,7 @@ body.widget-page--embedded .widget { width: 100%; height: 100dvh; border: 0; bor
   background: var(--wbg);
   scrollbar-color: var(--wborder) transparent;
   scrollbar-width: thin;
+  transition: background-color .22s var(--wease), color .18s var(--wease);
 }
 .msg { display: flex; gap: 10px; margin: var(--wgap-2) 0; }
 .msg + .msg--me, .msg--me + .msg:not(.msg--me) { margin-top: var(--wgap-3); }
@@ -211,7 +214,7 @@ body.widget-page--embedded .widget { width: 100%; height: 100dvh; border: 0; bor
 #chat-send, .widget__primary-button, .widget__action-button, .widget__secondary-button { min-height: var(--wcontrol); }
 
 /* Composer */
-.widget__composer { padding: var(--wgap-3) var(--wgap-4); border-top: 1px solid var(--wborder); background: var(--wpanel); color: var(--wpanel-text); }
+.widget__composer { padding: var(--wgap-3) var(--wgap-4); border-top: 1px solid var(--wborder); background: var(--wpanel); color: var(--wpanel-text); transition: background-color .22s var(--wease), color .18s var(--wease), border-color .2s var(--wease); }
 #chat-form { display: flex; gap: var(--wgap-2); }
 #chat-input {
   flex: 1;

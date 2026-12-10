@@ -34,21 +34,34 @@
     const b = parseInt(value.slice(5, 7), 16) / 255;
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   }
-  $: previewScheme = hexLuminance(theme.surface) > 0.45 ? 'light' : 'dark';
+  $: baseScheme = hexLuminance(theme.surface) > 0.45 ? 'light' : 'dark';
+  $: previewHostTheme = backdrop === 'dark' ? 'dark' : 'light';
+  $: previewScheme = widget.dynamic_theme ? previewHostTheme : baseScheme;
+  $: previewLauncherBg = (widget.dynamic_theme && previewHostTheme !== baseScheme)
+    ? (previewHostTheme === 'dark' ? '#16201C' : '#FFFFFF')
+    : theme.launcherBackground;
+  $: previewLauncherText = (widget.dynamic_theme && previewHostTheme !== baseScheme)
+    ? (previewHostTheme === 'dark' ? '#F1F6F3' : '#172B26')
+    : theme.launcherText;
+  $: previewBg = (widget.dynamic_theme && previewHostTheme !== baseScheme)
+    ? (previewHostTheme === 'dark' ? '#0E1311' : '#F4F6F5')
+    : theme.background;
   let previewFrame: HTMLIFrameElement | undefined;
   let previewReady = false;
 
-  function sendPreview(current: Widget) {
+  function sendPreview(current: Widget, currentBackdrop: BackdropMode = backdrop) {
     if (!previewReady || !previewFrame?.contentWindow) return;
     const {
       style, accent_color, background_color, surface_color, text_color, bubble_color,
-      assistant_name, chat_title, greeting, avatar, company_logo_url
+      assistant_name, chat_title, greeting, avatar, company_logo_url, dynamic_theme
     } = current;
     previewFrame.contentWindow.postMessage({
       type: 'V7_WIDGET_PREVIEW',
+      hostTheme: currentBackdrop === 'dark' ? 'dark' : 'light',
       appearance: {
         style, accent_color, background_color, surface_color, text_color, bubble_color,
-        assistant_name, chat_title, greeting, avatar, company_logo_url
+        assistant_name, chat_title, greeting, avatar, company_logo_url,
+        dynamic_theme: Boolean(dynamic_theme)
       }
     }, window.location.origin);
   }
@@ -57,7 +70,7 @@
     if (event.origin !== window.location.origin || event.source !== previewFrame?.contentWindow
         || event.data?.type !== 'V7_WIDGET_PREVIEW_READY') return;
     previewReady = true;
-    sendPreview(widget);
+    sendPreview(widget, backdrop);
   }
 
   onMount(() => {
@@ -66,7 +79,7 @@
   });
 
   $: if (tenant) previewReady = false;
-  $: sendPreview(widget);
+  $: sendPreview(widget, backdrop);
 
   const asset = (url: string) => import.meta.env.DEV && url.startsWith('/') && !url.startsWith('//') ? '/api' + url : url;
   function setColour(key: ColourKey, value: string) { widget = { ...widget, [key]: value.toUpperCase() }; }
@@ -124,6 +137,30 @@
                 {/each}
               </div>
             {/if}
+
+            <label class="dynamic-mode-card" class:enabled={Boolean(widget.dynamic_theme)}>
+              <div class="dynamic-mode-copy">
+                <div class="dynamic-mode-heading">
+                  <strong>Dynamic dark/light mode</strong>
+                  <span class="dynamic-pill" class:on={Boolean(widget.dynamic_theme)}>
+                    {widget.dynamic_theme ? 'On · Adapts to site & visitor' : 'Off · Fixed colours'}
+                  </span>
+                </div>
+                <small>
+                  Automatically adapt chat surfaces between light and dark to match your website’s theme toggle or each visitor’s system dark mode while keeping your brand accent and style.
+                  {#if widget.dynamic_theme}Switch the preview backdrop between Light and Dark to test both.{/if}
+                </small>
+              </div>
+              <span class="switch-control">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="Dynamic dark and light mode"
+                  bind:checked={widget.dynamic_theme}
+                />
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
 
             <div class="style-grid" role="radiogroup" aria-label="Widget layout styles">
               {#each widgetStyles as option}
@@ -285,14 +322,14 @@
         bind:this={previewFrame}
         src={asset('/chat_ui?tenant=' + encodeURIComponent(tenant) + '&embed=panel&preview=1')}
         style:color-scheme={previewScheme}
-        style:background={theme.background}
+        style:background={previewBg}
         loading="lazy"
       ></iframe>
 
       <div
         class="launcher-preview"
         data-style={widget.style}
-        style={'background:' + theme.launcherBackground + ';color:' + theme.launcherText + ';border-radius:' + theme.launcherRadius + 'px;--launcher-accent:' + theme.accent}
+        style={'background:' + previewLauncherBg + ';color:' + previewLauncherText + ';border-radius:' + theme.launcherRadius + 'px;--launcher-accent:' + theme.accent}
       >
         {#if widget.company_logo_url}
           <img src={asset(widget.company_logo_url)} alt="" />
@@ -346,6 +383,23 @@
   .preset-swatches i { width: 16px; height: 28px; display: block; }
   .preset-pill { font-size: 11px; font-weight: 650; padding: 4px 10px; border-radius: 999px; background: var(--v7-surface); border: 1px solid var(--v7-line); color: var(--v7-ink-soft); flex: none; }
   .preset-pill.applied { background: var(--v7-accent); border-color: var(--v7-accent); color: #ffffff; }
+
+  .dynamic-mode-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; padding: 14px 16px; border: 1px solid var(--v7-line); border-radius: var(--v7-radius-control); background: var(--v7-canvas); cursor: pointer; transition: border-color .16s, background-color .16s; }
+  .dynamic-mode-card:hover { border-color: var(--v7-accent); }
+  .dynamic-mode-card.enabled { border-color: var(--v7-accent); background: var(--v7-mint-soft); }
+  .dynamic-mode-copy { display: grid; gap: 4px; min-width: 0; }
+  .dynamic-mode-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dynamic-mode-heading strong { font-size: var(--v7-text-sm); font-weight: 650; color: var(--v7-ink); }
+  .dynamic-mode-copy small { font-size: var(--v7-text-xs); line-height: 1.5; color: var(--v7-muted); }
+  .dynamic-pill { font-size: 11px; font-weight: 650; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--v7-line); background: var(--v7-surface); color: var(--v7-muted); }
+  .dynamic-pill.on { border-color: var(--v7-accent); background: var(--v7-accent); color: #ffffff; }
+  .switch-control { position: relative; display: inline-flex; flex: none; }
+  .switch-control input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch-track { width: 46px; height: 26px; border-radius: 999px; background: var(--v7-control-line); padding: 3px; display: inline-flex; align-items: center; transition: background-color .18s var(--v7-ease-out); }
+  .switch-thumb { width: 20px; height: 20px; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 3px #00000038; transition: transform .18s var(--v7-ease-out); }
+  .switch-control input:checked + .switch-track { background: var(--v7-accent); }
+  .switch-control input:checked + .switch-track .switch-thumb { transform: translateX(20px); }
+  .switch-control input:focus-visible + .switch-track { outline: 3px solid var(--v7-focus); outline-offset: 2px; }
 
   .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; }
   .style-option { position: relative; display: grid; gap: 10px; padding: 11px; border: 1px solid var(--v7-line); border-radius: var(--v7-radius-control); background: var(--v7-canvas); cursor: pointer; transition: border-color .16s, background-color .16s, transform .15s var(--v7-ease-out), box-shadow .16s; }

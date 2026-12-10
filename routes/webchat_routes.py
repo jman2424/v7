@@ -99,6 +99,7 @@ def _public_widget_branding(branding: Dict[str, Any]) -> Dict[str, Any]:
     stored_style = widget.get("style")
     widget["style"] = stored_style if isinstance(stored_style, str) and stored_style in _WIDGET_STYLES else "midnight"
     widget["accent_color"] = _public_widget_color(widget.get("accent_color"), "#3EEA8C")
+    widget["dynamic_theme"] = bool(widget.get("dynamic_theme", False))
     for field in _WIDGET_CUSTOM_COLORS:
         widget[field] = _public_widget_color(widget.get(field))
     public["widget"] = widget
@@ -129,10 +130,24 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
         "studio": "#172B26", "soft": "#172B26",
     }.get(style, on_primary)
     launcher_text = _widget_foreground(launcher_background, widget.get("text_color") or default_text)
+    dynamic_theme = bool(widget.get("dynamic_theme", False))
+    dark_launcher_bg = {
+        "warm": "#2A1F1B", "editorial": "#25211A", "neon": "#101322", "glass": "#182634",
+    }.get(style, "#16201C")
+    dark_launcher_text = _widget_foreground(dark_launcher_bg, "#F1F6F3")
+    dark_bg = {"warm": "#181311", "editorial": "#17140F", "neon": "#080C16", "glass": "#132844"}.get(style, "#0E1311")
+    light_launcher_bg = {
+        "warm": "#FFF8F1", "editorial": "#FFFDF7", "soft": "#F1F8F5",
+    }.get(style, "#FFFFFF")
+    light_launcher_text = _widget_foreground(light_launcher_bg, "#172B26")
+    light_bg = {"warm": "#F7EEE6", "editorial": "#F5F0E6", "soft": "#EEF5F1"}.get(style, "#F4F6F5")
     config = json.dumps({"tenant": tenant, "title": title, "logo": logo, "style": style,
                          "primary": primary, "onPrimary": on_primary,
                          "launcherBackground": launcher_background, "launcherText": launcher_text,
-                         "background": widget.get("background_color") or "#FFFFFF"})
+                         "background": widget.get("background_color") or ("#0E1016" if style in {"midnight", "neon", "glass"} else "#FFFFFF"),
+                         "dynamicTheme": dynamic_theme,
+                         "darkLauncherBackground": dark_launcher_bg, "darkLauncherText": dark_launcher_text, "darkBackground": dark_bg,
+                         "lightLauncherBackground": light_launcher_bg, "lightLauncherText": light_launcher_text, "lightBackground": light_bg})
 
     return f"""(function () {{
   var config = {config};
@@ -162,7 +177,23 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
     return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.45;
   }}
   var bgDark = hexIsDark(config.background);
-  var widgetScheme = (bgDark === null ? Boolean(darkPresets[config.style || 'midnight']) : bgDark) ? 'dark' : 'light';
+  var baseScheme = (bgDark === null ? Boolean(darkPresets[config.style || 'midnight']) : bgDark) ? 'dark' : 'light';
+  var hostMedia = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function detectHostTheme() {{
+    var docEl = document.documentElement;
+    var bodyEl = document.body;
+    var attrs = ['data-theme', 'data-bs-theme', 'data-color-mode'];
+    for (var i = 0; i < attrs.length; i++) {{
+      var v = (docEl && docEl.getAttribute(attrs[i])) || (bodyEl && bodyEl.getAttribute(attrs[i])) || '';
+      v = String(v).toLowerCase();
+      if (v === 'dark' || v === 'light') return v;
+    }}
+    var cls = ((docEl && docEl.className) || '') + ' ' + ((bodyEl && bodyEl.className) || '');
+    if (/\b(?:dark|theme-dark|dark-mode)\b/i.test(cls)) return 'dark';
+    if (/\b(?:light|theme-light|light-mode)\b/i.test(cls)) return 'light';
+    return hostMedia && hostMedia.matches ? 'dark' : 'light';
+  }}
+  var widgetScheme = config.dynamicTheme ? detectHostTheme() : baseScheme;
 
   root.id = rootId;
   root.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color-scheme:' + widgetScheme + ';';
@@ -181,7 +212,7 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
     soft: 'border-radius:24px;border:1px solid ' + config.primary + ';box-shadow:0 8px 24px rgba(15,23,42,.10);',
     bold: 'border-radius:10px;border:2px solid ' + config.primary + ';box-shadow:4px 4px 0 rgba(15,23,42,.20);'
   }};
-  launcher.style.cssText = 'display:inline-flex;align-items:center;gap:9px;border:0;background:' + config.primary + ';color:' + config.onPrimary + ';min-height:44px;padding:0 16px;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;color-scheme:' + widgetScheme + ';' + (launcherStyles[config.style] || launcherStyles.midnight);
+  launcher.style.cssText = 'display:inline-flex;align-items:center;gap:9px;border:0;background:' + config.primary + ';color:' + config.onPrimary + ';min-height:44px;padding:0 16px;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;color-scheme:' + widgetScheme + ';transition:background-color .22s ease,color .2s ease,border-color .2s ease;' + (launcherStyles[config.style] || launcherStyles.midnight);
   launcher.style.background = config.launcherBackground;
   launcher.style.color = config.launcherText;
   if (config.logo) {{
@@ -255,7 +286,8 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
     clearTimeout(preloadTimer);
     if (frame.hasAttribute('src')) return;
     frame.loading = 'eager';
-    frame.src = frameUrl + '&v7_load=' + (++loadId);
+    var themeParam = config.dynamicTheme ? ('&host_theme=' + encodeURIComponent(detectHostTheme())) : '';
+    frame.src = frameUrl + themeParam + '&v7_load=' + (++loadId);
   }}
   function preloadFrame() {{
     if (document.hidden || current.dataset.preload === 'false'
@@ -365,6 +397,37 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
   root.addEventListener('keydown', function (event) {{
     if (event.key === 'Escape') closeChat();
   }});
+  function syncHostTheme() {{
+    if (!config.dynamicTheme) return;
+    var active = detectHostTheme();
+    widgetScheme = active;
+    var matchesBase = active === baseScheme;
+    var lBg = matchesBase ? config.launcherBackground : (active === 'dark' ? config.darkLauncherBackground : config.lightLauncherBackground);
+    var lText = matchesBase ? config.launcherText : (active === 'dark' ? config.darkLauncherText : config.lightLauncherText);
+    var fBg = matchesBase ? config.background : (active === 'dark' ? config.darkBackground : config.lightBackground);
+    root.style.colorScheme = active;
+    launcher.style.colorScheme = active;
+    launcher.style.background = lBg;
+    launcher.style.color = lText;
+    frame.style.colorScheme = active;
+    frame.style.background = fBg;
+    loadingPane.style.colorScheme = active;
+    loadingPane.style.background = lBg;
+    loadingPane.style.color = lText;
+    if (ready && frame.contentWindow) {{
+      frame.contentWindow.postMessage({{type: 'V7_HOST_THEME', theme: active}}, host);
+    }}
+  }}
+  if (config.dynamicTheme) {{
+    syncHostTheme();
+    if (typeof MutationObserver === 'function') {{
+      var themeObserver = new MutationObserver(syncHostTheme);
+      var watchOpts = {{attributes: true, attributeFilter: ['data-theme', 'data-bs-theme', 'data-color-mode', 'class']}};
+      themeObserver.observe(document.documentElement, watchOpts);
+      if (document.body) themeObserver.observe(document.body, watchOpts);
+    }}
+    if (hostMedia && hostMedia.addEventListener) hostMedia.addEventListener('change', syncHostTheme);
+  }}
   window.addEventListener('message', function (event) {{
     if (event.origin !== host || event.source !== frame.contentWindow || !event.data) return;
     if (event.data.type === 'V7_WIDGET_READY' && frame.hasAttribute('src') && event.data.loadId === String(loadId)) {{
@@ -373,6 +436,7 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
       frame.style.visibility = 'visible';
       loadingPane.style.display = 'none';
       loadingPane.setAttribute('aria-busy', 'false');
+      syncHostTheme();
       retryButton.hidden = true;
       if (frame.style.display !== 'none') frame.contentWindow.postMessage({{type:'V7_WIDGET_SHOW'}}, host);
     }} else if (event.data.type === 'V7_WIDGET_CLOSE') closeChat();

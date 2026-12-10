@@ -534,6 +534,7 @@
       avatar:text('avatar'), company_logo_url:text('company_logo_url'), style:text('style','midnight'),
       accent_color:colour('accent_color','#3EEA8C'), background_color:colour('background_color'),
       surface_color:colour('surface_color'), text_color:colour('text_color'), bubble_color:colour('bubble_color'),
+      dynamic_theme:Boolean(source.dynamic_theme),
       allowed_origins:stringList(source.allowed_origins) };
   }
 
@@ -1284,6 +1285,7 @@
       surface_color: widget.surface_color,
       text_color: widget.text_color,
       bubble_color: widget.bubble_color,
+      dynamic_theme: Boolean(widget.dynamic_theme),
       allowed_origins: originText.split('\n').map((value) => value.trim()).filter(Boolean)
     };
     try {

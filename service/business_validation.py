@@ -47,7 +47,7 @@ _SETTINGS = {
             "avatar": _text(500), "greeting": _text(240), "chat_title": _text(80),
             "assistant_name": _text(80), "company_logo_url": _text(500),
             "style": {"type": "string", "enum": ["midnight", "daylight", "minimal", "editorial", "neon", "warm", "glass", "studio", "soft", "bold"]},
-            "accent_color": _COLOR, "allowed_origins": _ORIGINS,
+            "accent_color": _COLOR, "allowed_origins": _ORIGINS, "dynamic_theme": _BOOL,
             **{key: _OPTIONAL_COLOR for key in ("background_color", "surface_color", "text_color", "bubble_color")},
         }),
         "logo": _object({"light": _text(2000), "dark": _text(2000)}),

@@ -156,20 +156,56 @@
     soft: {background: "#eef5f1", panel: "#fbfdfb", field: "#f1f7f2", text: "#233d30", bubble: "#dcefe3"},
     bold: {background: "#f4f5f5", panel: "#ffffff", field: "#eef1f0", text: "#142b23", bubble: "#e4f4eb"}
   };
+  const dynamicDarkPalettes = {
+    daylight: {background: "#0f141c", panel: "#161e2a", field: "#1d2736", text: "#edf3fc"},
+    minimal: {background: "#101312", panel: "#161a18", field: "#1d2220", text: "#eff4f1"},
+    editorial: {background: "#171410", panel: "#211d17", field: "#2a251e", text: "#f4eee2"},
+    warm: {background: "#181311", panel: "#231c19", field: "#2d2420", text: "#f8efe8"},
+    studio: {background: "#0e1318", panel: "#151c23", field: "#1c252e", text: "#edf3f8"},
+    soft: {background: "#0e1512", panel: "#15201c", field: "#1c2a25", text: "#edf6f2"},
+    bold: {background: "#0e1512", panel: "#151f1b", field: "#1c2924", text: "#eff6f2"}
+  };
+  const dynamicLightPalettes = {
+    midnight: {background: "#f3f6fa", panel: "#ffffff", field: "#f5f8fc", text: "#162233"},
+    neon: {background: "#f2f6fb", panel: "#ffffff", field: "#eef4fb", text: "#122036"},
+    glass: {background: "#edf4fb", panel: "#ffffff", field: "#f4f8fd", text: "#162b46"}
+  };
+  const systemDarkQuery = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  let hostTheme = (() => {
+    try {
+      const value = new URLSearchParams(window.location.search).get("host_theme");
+      return value === "dark" || value === "light" ? value : null;
+    } catch { return null; }
+  })();
   const applyAppearance = () => {
-  const preset = presets[document.body.dataset.style] || presets.midnight;
+  const styleKey = document.body.dataset.style || "midnight";
+  const preset = presets[styleKey] || presets.midnight;
   const theme = config.theme || {};
   const colours = config.colors || {};
   const primary = hex(theme.primary_color) || "#274060";
   const accent = hex(config.accentColor) || hex(theme.accent_color) || primary;
-  const customBackground = hex(colours.background) || (document.body.dataset.style === "midnight" ? hex(theme.secondary_color) : null);
-  const background = customBackground || preset.background;
+  const customBackground = hex(colours.background) || (styleKey === "midnight" ? hex(theme.secondary_color) : null);
+  let background = customBackground || preset.background;
   const surfaceDirection = luminance(background) > 0.45 ? "#000000" : "#ffffff";
   const customPanel = hex(colours.surface);
-  const panel = customPanel || (customBackground ? mix(background, surfaceDirection, 0.04) : preset.panel);
-  const field = customPanel || customBackground ? mix(panel, readable(panel), 0.04) : preset.field;
-  const myBubble = hex(colours.bubble) || (customBackground ? mix(background, accent, 0.16) : preset.bubble);
-  const preferredText = hex(colours.text) || (document.body.dataset.style === "midnight" ? hex(theme.text_color) : null) || preset.text;
+  let panel = customPanel || (customBackground ? mix(background, surfaceDirection, 0.04) : preset.panel);
+  let field = customPanel || customBackground ? mix(panel, readable(panel), 0.04) : preset.field;
+  let myBubble = hex(colours.bubble) || (customBackground ? mix(background, accent, 0.16) : preset.bubble);
+  let preferredText = hex(colours.text) || (styleKey === "midnight" ? hex(theme.text_color) : null) || preset.text;
+  if (config.dynamicTheme) {
+    const targetTheme = hostTheme || (systemDarkQuery && systemDarkQuery.matches ? "dark" : "light");
+    const baseIsDark = luminance(panel) <= 0.45;
+    if ((targetTheme === "dark") !== baseIsDark) {
+      const adapted = targetTheme === "dark"
+        ? (dynamicDarkPalettes[styleKey] || {background: "#0e1412", panel: "#151e1b", field: "#1c2824", text: "#eff6f2"})
+        : (dynamicLightPalettes[styleKey] || {background: "#f3f6fa", panel: "#ffffff", field: "#f6f8fb", text: "#162233"});
+      background = adapted.background;
+      panel = adapted.panel;
+      field = adapted.field;
+      preferredText = adapted.text;
+      myBubble = mix(background, accent, targetTheme === "dark" ? 0.24 : 0.16);
+    }
+  }
   const textOn = surface => contrast(preferredText, surface) >= 4.5 ? preferredText : readable(surface);
   const foreground = textOn(background);
   const panelText = textOn(panel);
@@ -186,7 +222,7 @@
   style.setProperty("--wbg", background);
   style.setProperty("--wpanel", panel);
   style.setProperty("--wfield", field);
-  style.setProperty("--wborder", mix(panel, readable(panel), 0.5));
+  style.setProperty("--wborder", mix(panel, readable(panel), widgetScheme === "dark" ? 0.22 : 0.35));
   style.setProperty("--wtext", foreground);
   style.setProperty("--wpanel-text", panelText);
   style.setProperty("--wfield-text", textOn(field));
@@ -204,6 +240,17 @@
   }
   };
   applyAppearance();
+  if (systemDarkQuery && typeof systemDarkQuery.addEventListener === "function") {
+    systemDarkQuery.addEventListener("change", () => { if (config.dynamicTheme && !hostTheme) applyAppearance(); });
+  }
+  if (!config.preview) {
+    window.addEventListener("message", event => {
+      if (event.source !== window.parent || !event.data || event.data.type !== "V7_HOST_THEME") return;
+      if (event.data.theme !== "dark" && event.data.theme !== "light") return;
+      hostTheme = event.data.theme;
+      if (config.dynamicTheme) applyAppearance();
+    });
+  }
 
   const speechAvailable = "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
   let speakingButton = null;
@@ -1016,6 +1063,8 @@
       if (!next || typeof next !== "object") return;
       document.body.dataset.style = Object.hasOwn(presets, next.style) ? next.style : defaultStyle;
       config.accentColor = text(next.accent_color, 7);
+      config.dynamicTheme = Boolean(next.dynamic_theme);
+      hostTheme = event.data.hostTheme === "dark" || event.data.hostTheme === "light" ? event.data.hostTheme : null;
       config.colors = {background: text(next.background_color, 7), surface: text(next.surface_color, 7),
                        text: text(next.text_color, 7), bubble: text(next.bubble_color, 7)};
       for (const name of ["--wbg", "--wpanel", "--wfield", "--wborder", "--wtext", "--wpanel-text",

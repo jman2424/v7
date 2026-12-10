@@ -978,6 +978,14 @@ def _clean_widget_custom_color(value: Any, field: str) -> str:
     return value.strip().upper()
 
 
+def _clean_widget_bool(value: Any, default: bool = False) -> bool:
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        abort(400, description="invalid_widget_dynamic_theme")
+    return value
+
+
 def _public_widget_color(value: Any, default: str = "") -> str:
     return value.strip().upper() if isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value.strip()) else default
 
@@ -1047,6 +1055,7 @@ def _widget_response(tenant: str, branding: Dict[str, Any]) -> Dict[str, Any]:
             "company_logo_url": logo,
             "style": style,
             "accent_color": _public_widget_color(widget.get("accent_color"), "#3EEA8C"),
+            "dynamic_theme": bool(widget.get("dynamic_theme", False)),
             **{field: _public_widget_color(widget.get(field)) for field in _WIDGET_CUSTOM_COLORS},
             "allowed_origins": allowed_origins_from_branding(branding),
         },
@@ -1525,6 +1534,7 @@ def api_widget_put():
         "company_logo_url": _clean_widget_logo(data.get("company_logo_url", existing.get("company_logo_url", ""))),
         "style": _clean_widget_style(data.get("style", existing.get("style", "midnight"))),
         "accent_color": _clean_widget_accent(data.get("accent_color", existing.get("accent_color"))),
+        "dynamic_theme": _clean_widget_bool(data.get("dynamic_theme"), bool(existing.get("dynamic_theme", False))),
         **{field: _clean_widget_custom_color(data.get(field, existing.get(field, "")), field)
            for field in _WIDGET_CUSTOM_COLORS},
         "allowed_origins": _clean_allowed_origins(data.get("allowed_origins", [])),

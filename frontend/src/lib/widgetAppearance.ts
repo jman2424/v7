@@ -2,6 +2,7 @@ export type Widget = {
   chat_title: string; assistant_name: string; greeting: string; avatar: string;
   company_logo_url: string; style: string; accent_color: string; allowed_origins: string[];
   background_color: string; surface_color: string; text_color: string; bubble_color: string;
+  dynamic_theme?: boolean;
 };
 export type ColourKey = 'accent_color' | 'background_color' | 'surface_color' | 'text_color' | 'bubble_color';
 export type PreviewTheme = Partial<Record<'primary_color' | 'secondary_color' | 'text_color' | 'accent_color' | 'font_family', string>>;
