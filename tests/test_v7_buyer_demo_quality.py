@@ -454,3 +454,87 @@ def test_27_token_reduction_and_scannable_reply_polish():
         "Great question! Sure, I'd be happy to help with that. Starter is £99/month.\n\n\n\n• Website chat included."
     )
     assert polished == 'Starter is £99/month.\n\n• Website chat included.'
+
+
+def test_real_buyer_phrasings_return_direct_answers_and_actions(client, monkeypatch):
+    cases = [
+        (
+            'A customer asks about a broken boiler at 10pm. Can the bot collect their postcode '
+            'and phone number for a quote, and where do I see the request the next morning?',
+            ('Yes', 'postcode', 'Sales & Customers', 'nothing is booked'),
+            '/#enquiry-example',
+        ),
+        (
+            'Can I get a callback from a person at Vertex Seven? Please give me a button to reach the team.',
+            ('Contact Vertex Seven', 'ask for a callback'),
+            '/contact',
+        ),
+        (
+            'My budget is £100 total this month, including AI replies. Is that enough? Keep it to one sentence.',
+            ('No', '£100', '£109'),
+            '/console/?apply=1',
+        ),
+        (
+            'Can I use Starter and a £10 top-up on a £100 first-month budget? Just yes or no, with the total.',
+            ('No', '£100', '£109'),
+            '/console/?apply=1',
+        ),
+        (
+            'Could I top up just £5 once for AI replies, and what does the widget do if my balance runs out?',
+            ('No', '£5', '£10', 'paid AI', 'pause', 'saved business knowledge'),
+            '/ai-usage-pricing',
+        ),
+        (
+            'If I run out of paid AI credit, can the bot still answer from my saved FAQs?',
+            ('pause', 'saved business knowledge', 'FAQs'),
+            '/ai-usage-pricing',
+        ),
+        (
+            'All eight of our staff need their own login. We only want website chat. Which is the cheapest plan that fits?',
+            ('Scale (£349/month', '8 staff', 'Business supports 5'),
+            '/console/?apply=1',
+        ),
+        (
+            'If I change a price on my public website, does the widget pick it up automatically? '
+            'If it quoted an old price, how do I fix that?',
+            ('No', 'Catalogue / Services', 'FAQs', 'Test your assistant'),
+            '/contact',
+        ),
+    ]
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        for prompt, expected, path in cases:
+            res = _ask(handler, prompt)
+            for phrase in expected:
+                assert phrase in res['reply'], (prompt, res['reply'], phrase)
+            assert res['actions'][0]['url'] == 'https://vertex-seven.com' + path, prompt
+            if 'one sentence' in prompt or 'yes or no' in prompt:
+                assert '\n' not in res['reply'], prompt
+
+
+def test_public_chat_route_keeps_mixed_buyer_questions_on_track(client, app, monkeypatch):
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'EXAMPLE')
+    monkeypatch.setattr(
+        app.container, 'settings',
+        replace(app.container.settings, PLATFORM_MARKETING_TENANT='EXAMPLE', BASE_URL='https://vertex-seven.com'),
+    )
+    questions = [
+        ('We have 2 staff and only want website chat. Which plan fits?', 'Starter (£99/month', '/console/?apply=1'),
+        ('All eight of our staff need their own login now. Which is the cheapest plan that fits?',
+         'Scale (£349/month', '/console/?apply=1'),
+        ('Can I get a callback from a person at Vertex Seven? Please give me a button to reach the team.',
+         'ask for a callback', '/contact'),
+        ('Can the widget ask for a phone number and postcode for a quote, and where is it saved?',
+         'Sales & Customers', '/#enquiry-example'),
+    ]
+    token = None
+    for prompt, phrase, path in questions:
+        payload = {'tenant': 'EXAMPLE', 'message': prompt}
+        if token:
+            payload['conversation_token'] = token
+        response = client.post('/chat_api', json=payload)
+        assert response.status_code == 200, response.json
+        assert phrase in response.json['reply'], (prompt, response.json)
+        assert response.json['actions'][0]['url'] == 'https://vertex-seven.com' + path
+        token = response.json['conversation_token']
+        assert token

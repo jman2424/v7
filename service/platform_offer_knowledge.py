@@ -266,7 +266,7 @@ def public_plan_context(tenant):
 
 _BRIEF_REQUEST = re.compile(
     r'\b(?:in (?:one|a single|1) sentence|one sentence|single sentence|1 sentence|'
-    r'briefly|short answer|keep it (?:short|brief)|one[- ]liner|tl;?dr)\b',
+    r'briefly|short answer|keep it (?:short|brief)|(?:just\s+)?yes\s+or\s+no|one[- ]liner|tl;?dr)\b',
     re.I,
 )
 
@@ -278,7 +278,7 @@ def _wants_brief(question: str) -> bool:
 def _first_sentence(text: str) -> str:
     """Return the first complete sentence without splitting on decimals like £99.00."""
     first_para = text.strip().split('\n\n', 1)[0].strip()
-    match = re.search(r'(?<!\d)[.!?](?:\s|$)', first_para)
+    match = re.search(r'[.!?](?:\s|$)', first_para)
     if not match:
         return first_para
     return first_para[:match.start() + 1].strip()
@@ -331,6 +331,7 @@ def _extract_staff_count(text: str) -> int:
     found = [0]
     direct = re.compile(
         rf'\b(\d+|{_WORD_ALT})(?:[- ]+(?:person|member|strong))?\s+'
+        rf'(?:of\s+(?:our|my|the)\s+)?'
         rf'(?:other\s+|active\s+|additional\s+|extra\s+|full[- ]?time\s+|part[- ]?time\s+)?(?:{_STAFF_NOUNS})\b',
         re.I,
     )
@@ -366,11 +367,24 @@ def _extract_location_count(text: str) -> int:
     return max(found)
 
 
+_GBP_AMOUNT = r'(?:£\s*|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?!\d|\.\d)'
+
+
 def _extract_gbp_pence(text: str) -> list[int]:
-    values: list[int] = []
-    for raw in re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', text, re.I):
-        values.append(int((Decimal(raw) * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP)))
-    return values
+    return [int(Decimal(raw) * 100) for raw in re.findall(_GBP_AMOUNT, text, re.I)]
+
+
+def _extract_total_budget_pence(text: str) -> int | None:
+    # Separate the overall limit from other amounts such as “£10 top-up on a £100 budget”.
+    budget_match = re.search(
+        r'\b(?:budget|(?:at\s+)?most|maximum|limit|can\s+only\s+spend)\s+(?:is\s+|of\s+|at\s+|only\s+)?'
+        + _GBP_AMOUNT + r'|' + _GBP_AMOUNT
+        + r'\s+(?:is\s+(?:my|our)\s+)?(?:first[- ]month\s+)?(?:budget|limit|cap|total|all[- ]in)\b',
+        text, re.I,
+    )
+    if budget_match:
+        return int(Decimal(budget_match.group(1) or budget_match.group(2)) * 100)
+    return None
 
 
 @dataclass
@@ -662,10 +676,15 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         re.search(r'\b(?:quote[- ]?form|enquiry[- ]?form|quote)\b', question, re.I)
         and re.search(r'\b(?:example|demo|try\s+(?:it|one)|test\s+(?:it|one)|show\s+me|interactive|see\s+(?:an?|the)\s+example)\b', question, re.I)
     )
+    contact_detail_capture = bool(
+        re.search(r'\b(?:collect|capture|ask\s+for|take|save|record|gather)\b', question, re.I)
+        and re.search(r'\b(?:postcodes?|phone\s+numbers?|contact\s+details?|job\s+details?)\b', question, re.I)
+        and re.search(r'\b(?:quote|estimate|callback|enquiry|inquiry)\b', question, re.I)
+    )
     quote_capture_q = bool(
         not quote_example_q
         and (
-            re.search(
+            (contact_detail_capture or re.search(
                 r'\b(?:quote\s+(?:request|enquiry|inquiry|form)|collect\s+(?:a\s+)?(?:\w+\s+)?(?:quote|callback)|'
                 r'capture\s+(?:a\s+)?(?:\w+\s+)?(?:quote|callback)|take\s+(?:a\s+)?(?:\w+\s+){0,2}(?:quote|callback)|'
                 r'boiler\s+quote|job\s+quote|estimate\s+(?:request|enquiry)|'
@@ -673,7 +692,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                 r'(?:a\s+)?(?:\w+\s+){0,3}(?:quote|callback|enquiry))\b',
                 question,
                 re.I,
-            )
+            ))
             and not re.search(r'\b(?:checkout\s+quote)\b', question, re.I)
         )
     )
@@ -729,15 +748,21 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'Yes — once you turn on quote or callback requests in your workspace, the chat can collect a quote enquiry '
             'for a callback directly from visitors.\n\n'
             '• What it collects: checks your saved services and areas, then captures the customer’s name, contact '
-            'details and job description (e.g. boiler details or postcode).\n'
+            'details and job description. Visitors can leave a callback number and include a postcode in the job details.\n'
             '• Where it goes: saved under Sales & Customers in your workspace for your team to call or email back '
             'to follow up — nothing is booked or charged automatically.'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
 
     # 5) Fixing a wrong price or bad AI answer yourself.
+    website_sync_q = bool(
+        re.search(r'\b(?:pick\s+up\s+(?:website|site|price)\s+changes|update\w*\s+automatically|'
+                  r'automatically\s+(?:update|sync|refresh|pick\s+up)|(?:pick\s+(?:it\s+)?up|sync\w*|refresh\w*)\s+automatically|keep\s+(?:my\s+)?prices?\s+(?:current|up\s+to\s+date)|'
+                  r'if\s+i\s+change\s+(?:my\s+)?(?:website|prices?|a\s+price))\b', question, re.I)
+    )
     fix_answer_q = bool(
-        re.search(r'\b(?:wrong\s+price|quoted\s+the\s+wrong|incorrect\s+price|bad\s+answer|wrong\s+answer|'
+        re.search(r'\b(?:wrong\s+price|old\s+price|stale\s+price|out[- ]of[- ]date\s+price|quoted\s+the\s+wrong|'
+                  r'incorrect\s+price|bad\s+answer|wrong\s+answer|'
                   r'fix\s+(?:a\s+|an\s+|the\s+)?(?:bad|wrong|incorrect)\s+(?:answer|price|reply)|'
                   r'if\s+it\s+(?:quotes?|gives?|says?)\s+(?:the\s+)?wrong)\b', question, re.I)
     )
@@ -749,14 +774,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             '2. Remove or update any older conflicting price in your FAQs or imported website pages.\n'
             '3. Retest the exact question in Test your assistant to confirm the updated reply.'
         )
+        if website_sync_q:
+            reply = ('No — a public website import does not sync automatically; refresh it in your V7 workspace.\n\n'
+                     + reply)
         return _finalize_buyer_reply(reply, 'platform_contact', question)
 
     # 6) Automatic website updates / keeping prices current.
-    website_sync_q = bool(
-        re.search(r'\b(?:pick\s+up\s+(?:website|site|price)\s+changes|update\w*\s+automatically|'
-                  r'automatically\s+(?:update|sync|refresh|pick\s+up)|keep\s+(?:my\s+)?prices?\s+(?:current|up\s+to\s+date)|'
-                  r'if\s+i\s+change\s+(?:my\s+)?(?:website|prices?))\b', question, re.I)
-    )
     if website_sync_q:
         reply = (
             'No — a public website import does not pick up website changes automatically.\n\n'
@@ -788,6 +811,16 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                   r'contact\s+(?:vertex\s*seven|your\s+team|sales|support))\b', question, re.I)
         and not re.search(r'\b(?:live\s+takeover|receptionist|my\s+staff|my\s+team)\b', question, re.I)
     )
+    callback_v7_q = bool(
+        re.search(r'\b(?:callback|call\s+(?:me|us)\s+back)\b', question, re.I)
+        and re.search(r'\b(?:vertex\s*seven|v7\s+team|your\s+team|your\s+sales\s+team)\b', question, re.I)
+    )
+    if callback_v7_q:
+        reply = (
+            'Use the Contact Vertex Seven button below to ask for a callback. '
+            'Leave your number and a good time to reach you in the enquiry; this chat does not book a call.'
+        )
+        return _finalize_buyer_reply(reply, 'platform_contact', question)
     if contact_v7_q:
         reply = (
             'You can reach the Vertex Seven team using the Contact Vertex Seven button below, or email '
@@ -829,10 +862,26 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     # 11) What works without AI credit / when credit runs out.
     no_credit_q = bool(
-        re.search(r'\b(?:without\s+(?:ai\s+)?credit|no\s+(?:ai\s+)?credit|run\s+out\s+of\s+(?:ai\s+)?credit|'
-                  r'runs?\s+out\s+of\s+(?:ai\s+)?credit|when\s+(?:my\s+|the\s+)?(?:ai\s+)?credit\s+(?:runs?\s+out|hits?\s+(?:0|£0|zero)|is\s+(?:0|£0|zero|empty))|'
-                  r'credit\s+is\s+(?:0|£0|zero|empty)|zero\s+credit)\b', question, re.I)
+        re.search(
+            r'\b(?:without\s+(?:(?:paid|prepaid)\s+)?(?:ai\s+)?credit|no\s+(?:ai\s+)?credit|'
+            r'(?:runs?\s+out\s+of|out\s+of)\s+(?:(?:paid|prepaid)\s+)?(?:ai\s+)?credit|'
+            r'(?:credit|balance)\s+(?:runs?\s+out|hits?\s+(?:0|£0|zero)|is\s+(?:0|£0|zero|empty))|'
+            r'zero\s+credit)\b',
+            question, re.I,
+        )
     )
+    one_time_topup = re.search(
+        r'\btop[ -]?up\s+(?:by\s+)?(?:(?:just|only)\s+)?' + _GBP_AMOUNT
+        + r'|' + _GBP_AMOUNT + r'\s+(?:one[- ]time\s+)?top[ -]?up\b',
+        question, re.I,
+    )
+    if one_time_topup and not re.search(r'\b(?:automatic|auto)[ -]?recharge\b', question, re.I):
+        topup_pence = int(Decimal(one_time_topup.group(1) or one_time_topup.group(2)) * 100)
+        if topup_pence < packs[0]['credit_pence']:
+            reply = _credit_budget_reply(topup_pence, packs)
+            if no_credit_q:
+                reply += '\n\n' + knowledge['no_credit_behavior']
+            return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
     if no_credit_q:
         reply = (
             'When prepaid AI credit cannot cover the next paid reply, paid AI replies pause automatically with '
@@ -851,7 +900,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         and re.search(r'\b(?:ai\s+(?:credit|budget|spend|spending|usage)|prepaid\s+credit|credit\s+(?:pack|budget|limit))\b', question, re.I)
         and re.search(r'\b(?:hard\s+limit|limit|max(?:imum)?|budget|cap|only\s+(?:have|spend|want\s+to\s+spend)|'
                       r'can[\'’]?t\s+(?:spend|go)\s+(?:over|above|more)|under|within|enough|buy|afford)\b', question, re.I)
-        and not re.search(r'\b(?:starter|business\s+plan|scale|first\s+month|subscription)\b', question, re.I)
+        and not re.search(r'\b(?:starter|business\s+plan|scale|first[- ]month|subscription|total\s+this\s+month)\b',
+                          question, re.I)
     )
     spending_cap_q = bool(
         credit_budget_limit_q
@@ -870,19 +920,24 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
     # 13) Direct yes/no affordability check (e.g. "Does £100 cover Starter with paid AI replies?").
-    affordability_amounts = _extract_gbp_pence(question)
+    explicit_budget = _extract_total_budget_pence(question)
     affordability_q = bool(
-        affordability_amounts
-        and re.search(r'\b(?:cover|enough\s+for|afford|sufficient\s+for|get\s+started\s+with)\b', question, re.I)
+        spending_amounts
+        and (explicit_budget is not None
+             or re.search(r'\b(?:cover|enough(?:\s+for)?|afford|sufficient\s+for|get\s+started\s+with)\b',
+                          question, re.I))
         and re.search(r'\b(?:starter|business\s+plan|scale|paid\s+ai|ai\s+(?:replies|credit)|plan|month)\b', question, re.I)
     )
     if affordability_q:
         plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
-        budget_pence = affordability_amounts[0]
+        budget_pence = explicit_budget if explicit_budget is not None else spending_amounts[0]
         min_pack = packs[0]['credit_pence']
         min_total = plan['monthly_pence'] + min_pack
         dest_id = ('platform_plan_' + plan['id']) if (profile.existing_customer and plan['purchasable']) else 'platform_apply'
         if budget_pence < min_total:
+            if _wants_brief(question) and re.search(r'\b(?:total|budget)\b', question, re.I):
+                return (f'No — {plan["name"]} plus the smallest AI credit pack costs {_money(min_total)}, '
+                        f'which is over your {_money(budget_pence)} budget.', dest_id)
             reply = (
                 f'No — {_money(budget_pence)} does not cover {plan["name"]} with paid AI replies.\n\n'
                 f'{plan["name"]} is {_money(plan["monthly_pence"])}/month and the smallest prepaid AI credit pack is '
@@ -925,7 +980,9 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         and (
             plan_fit_signal
             or re.search(
-                r'\b(?:which\s+plan|what\s+plan|recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
+                r'\b(?:which\s+(?:is\s+the\s+)?(?:cheapest\s+)?plan|what\s+plan|'
+                r'cheapest\s+(?:plan|tier)\s+(?:that\s+)?(?:fits?|works?|covers?|supports?)|'
+                r'recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
                 r'plan\s+(?:do\s+(?:i|we)\s+need|should\s+(?:i|we)\s+(?:pick|choose|get|buy)|fits?)|'
                 r'help\s+(?:me|us)\s+(?:choose|pick)\s+(?:a\s+)?plan)\b',
                 question,
