@@ -288,33 +288,309 @@ _NUMBER_WORDS: dict[str, int] = {
     'one': 1, 'a': 1, 'single': 1, 'two': 2, 'couple': 2, 'three': 3, 'four': 4, 'five': 5,
     'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11, 'twelve': 12,
     'dozen': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17,
-    'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
+    'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'twenty-five': 25, 'thirty': 30, 'forty': 40,
+    'fifty': 50, 'hundred': 100,
 }
+_WORD_ALT = '|'.join(sorted(_NUMBER_WORDS, key=len, reverse=True))
+_STAFF_NOUNS = (
+    r'staff(?:\s+(?:members?|accounts?))?|employees?|people|person|team\s+members?|users?|'
+    r'advisors?|receptionists?|plumbers?|engineers?|technicians?|office\s+staff|agents?|workers?|others?'
+)
+_LOC_NOUNS = r'locations?|branches?|sites?|offices?|shops?|stores?|depots?'
 
 
-def _extract_count(text: str, noun_pattern: str) -> int:
-    """Extract the largest numeric or spelled-out count preceding a given noun."""
-    word_alt = '|'.join(sorted(_NUMBER_WORDS, key=len, reverse=True))
-    pattern = re.compile(
-        rf'\b(\d+|{word_alt})(?:[- ]+(?:person|member|strong))?\s+(?:other\s+|active\s+|additional\s+|extra\s+)?(?:{noun_pattern})\b',
+def _parse_num(token: str) -> int:
+    low = token.strip().lower()
+    if low.isdigit():
+        return int(low)
+    return _NUMBER_WORDS.get(low, 0)
+
+
+def _extract_staff_count(text: str) -> int:
+    """Extract team/staff headcount from digits, number words, group phrases, or additive breakdowns."""
+    if not text:
+        return 0
+    # "me and 7 others" / "myself plus seven engineers"
+    me_plus = re.findall(
+        rf'\b(?:me|myself|owner)\s+(?:and|plus|\+)\s+(\d+|{_WORD_ALT})\s+(?:{_STAFF_NOUNS})\b',
+        text,
         re.I,
     )
+    if me_plus:
+        return 1 + max(_parse_num(tok) for tok in me_plus)
+
+    # Additive role splits: "6 plumbers and 2 office staff", "six engineers plus two receptionists"
+    additive = re.findall(
+        rf'\b(\d+|{_WORD_ALT})\s+(?:{_STAFF_NOUNS})\s+(?:and|plus|\+)\s+(\d+|{_WORD_ALT})\s+(?:{_STAFF_NOUNS})\b',
+        text,
+        re.I,
+    )
+    if additive:
+        return max(_parse_num(a) + _parse_num(b) for a, b in additive)
+
     found = [0]
-    for raw in pattern.findall(text):
-        token = raw.lower()
-        if token.isdigit():
-            found.append(int(token))
-        elif token in _NUMBER_WORDS:
-            found.append(_NUMBER_WORDS[token])
-    hyphen_pattern = re.compile(rf'\b(\d+|{word_alt})[- ]+(?:person|staff|employee|branch|location)\b', re.I)
-    if 'staff' in noun_pattern or 'person' in noun_pattern:
-        for raw in hyphen_pattern.findall(text):
-            token = raw.lower()
-            if token.isdigit():
-                found.append(int(token))
-            elif token in _NUMBER_WORDS:
-                found.append(_NUMBER_WORDS[token])
+    direct = re.compile(
+        rf'\b(\d+|{_WORD_ALT})(?:[- ]+(?:person|member|strong))?\s+'
+        rf'(?:other\s+|active\s+|additional\s+|extra\s+|full[- ]?time\s+|part[- ]?time\s+)?(?:{_STAFF_NOUNS})\b',
+        re.I,
+    )
+    for raw in direct.findall(text):
+        found.append(_parse_num(raw))
+
+    group = re.compile(
+        rf'\b(?:team\s+of\s+(\d+|{_WORD_ALT})|'
+        rf'(\d+|{_WORD_ALT})\s+of\s+us|'
+        rf'(?:we\s+are|we[\'’]re|there\s+are|there[\'’]s)\s+(\d+|{_WORD_ALT})(?:\s+(?:of\s+us|staff|people|employees?))?|'
+        rf'(\d+|{_WORD_ALT})[- ]+(?:person|staff|employee|man)\b)',
+        re.I,
+    )
+    for groups in group.findall(text):
+        for raw in groups:
+            if raw:
+                found.append(_parse_num(raw))
+
+    if max(found) == 0 and re.search(r'\b(?:just\s+me|only\s+me|sole\s+trader|solo\s+(?:plumber|tradesperson|owner|operator)|one[- ]man\s+band)\b', text, re.I):
+        return 1
+    if max(found) == 0 and re.search(r'\b(?:couple\s+of\s+us|two\s+of\s+us)\b', text, re.I):
+        return 2
     return max(found)
+
+
+def _extract_location_count(text: str) -> int:
+    if not text:
+        return 0
+    found = [0]
+    pattern = re.compile(rf'\b(\d+|{_WORD_ALT})\s+(?:different\s+|separate\s+|active\s+)?(?:{_LOC_NOUNS})\b', re.I)
+    for raw in pattern.findall(text):
+        found.append(_parse_num(raw))
+    return max(found)
+
+
+def _extract_gbp_pence(text: str) -> list[int]:
+    values: list[int] = []
+    for raw in re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', text, re.I):
+        values.append(int((Decimal(raw) * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP)))
+    return values
+
+
+@dataclass
+class _BuyerProfile:
+    staff_count: int = 0
+    location_count: int = 0
+    wants_phone: bool = False
+    wants_whatsapp: bool = False
+    wants_email: bool = False
+    website_only: bool = False
+    credit_budget_pence: int | None = None
+    total_budget_pence: int | None = None
+    existing_customer: bool = False
+
+
+def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
+    """Build an up-to-date buyer constraint profile across turns (latest correction wins)."""
+    turns = [
+        row['content'] for row in (history or [])[-6:]
+        if isinstance(row, dict) and row.get('role') == 'user' and isinstance(row.get('content'), str)
+    ]
+    turns.append(question)
+    profile = _BuyerProfile()
+    for turn in turns:
+        staff = _extract_staff_count(turn)
+        if staff > 0:
+            profile.staff_count = staff
+        locs = _extract_location_count(turn)
+        if locs > 0:
+            profile.location_count = locs
+
+        no_phone = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+(?:phone|calls?|voice)\b', turn, re.I))
+        no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+whats\s*app\b', turn, re.I))
+        no_email = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+email\b', turn, re.I))
+        web_only = bool(re.search(r'\b(?:only\s+(?:want|need)\s+website|just\s+website|website[- ]only|website\s+enquir\w*\s+only|website\s+chat\s+only|only\s+website\s+chat)\b', turn, re.I))
+        if web_only:
+            profile.website_only = True
+            profile.wants_phone = False
+            profile.wants_whatsapp = False
+            profile.wants_email = False
+        if re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*|answer\s+(?:the\s+)?phone)\b', turn, re.I):
+            profile.wants_phone = not no_phone
+            if profile.wants_phone:
+                profile.website_only = False
+        elif no_phone:
+            profile.wants_phone = False
+        if re.search(r'\bwhats\s*app\b', turn, re.I) and not re.search(r'\b(?:does\s+starter\s+come\s+with|included\s+with)\b', turn, re.I):
+            profile.wants_whatsapp = not no_wa
+            if profile.wants_whatsapp:
+                profile.website_only = False
+        elif no_wa:
+            profile.wants_whatsapp = False
+        if re.search(r'\bemail\s+(?:channel|repl\w*|support|enquir\w*|handling|automation)\b', turn, re.I):
+            profile.wants_email = not no_email
+            if profile.wants_email:
+                profile.website_only = False
+        elif no_email:
+            profile.wants_email = False
+
+        amounts = _extract_gbp_pence(turn)
+        if amounts:
+            is_credit_budget = bool(
+                re.search(r'\b(?:ai\s+(?:credit|budget|spend|spending|usage)|prepaid\s+credit|credit\s+(?:pack|budget|limit))\b', turn, re.I)
+                and re.search(r'\b(?:hard\s+limit|limit|max(?:imum)?|budget|cap|only\s+(?:have|spend|want\s+to\s+spend)|'
+                              r'can[\'’]?t\s+(?:spend|go)\s+(?:over|above|more)|under|within|stay\s+within|afford|buy)\b', turn, re.I)
+                and not re.search(r'\b(?:starter|business\s+plan|scale|first\s+month|subscription)\b', turn, re.I)
+            )
+            if is_credit_budget:
+                profile.credit_budget_pence = amounts[0]
+            elif re.search(r'\b(?:budget|cover|afford|hard\s+limit|max(?:imum)?|total|spend|per\s+month|/month|monthly)\b', turn, re.I):
+                profile.total_budget_pence = amounts[0]
+
+        if re.search(r'\b(?:already\s+approved|existing\s+account|my\s+workspace|my\s+subscription|switch\s+(?:my\s+)?plan|upgrade\s+(?:my\s+)?plan)\b', turn, re.I):
+            profile.existing_customer = True
+    return profile
+
+
+def _evaluate_plan_fit(
+    profile: _BuyerProfile,
+    plans: list[dict[str, Any]],
+    packs: list[dict[str, Any]],
+    *,
+    include_keep_number: bool = False,
+) -> tuple[dict[str, Any] | None, str, str]:
+    """Mathematically pick the lowest plan satisfying ALL stated staff, location, and channel needs."""
+    max_staff_supported = max(int(p['staff_accounts']) for p in plans)
+    max_locs_supported = max(int(p['locations']) for p in plans)
+    min_pack_pence = packs[0]['credit_pence']
+
+    if profile.staff_count > max_staff_supported or profile.location_count > max_locs_supported:
+        top = plans[-1]
+        reason = (
+            f'{profile.staff_count} staff accounts' if profile.staff_count > max_staff_supported
+            else f'{profile.location_count} locations'
+        )
+        reply = (
+            f'None of our three standard public plans covers {reason} — our largest public plan is '
+            f'{top["name"]} ({_money(top["monthly_pence"])}/month before applicable tax), which covers up to '
+            f'{top["locations"]} locations and {top["staff_accounts"]} staff accounts plus the business owner.\n\n'
+            'Contact the Vertex Seven team using the button below so we can discuss your setup.'
+        )
+        return None, reply, 'platform_contact'
+
+    chosen = plans[-1]
+    for plan in plans:
+        ch = str(plan['channel_summary']).lower()
+        if int(plan['staff_accounts']) < profile.staff_count:
+            continue
+        if int(plan['locations']) < profile.location_count:
+            continue
+        if profile.wants_phone and 'phone' not in ch:
+            continue
+        if profile.wants_whatsapp and 'whatsapp' not in ch:
+            continue
+        if profile.wants_email and 'email' not in ch:
+            continue
+        chosen = plan
+        break
+
+    starter, business, scale = plans[0], plans[1], plans[-1]
+    if chosen['id'] == 'scale':
+        if profile.staff_count > int(business['staff_accounts']):
+            lead = (
+                f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit for '
+                f'{profile.staff_count} staff — Starter only supports {starter["staff_accounts"]} staff accounts and '
+                f'Business supports {business["staff_accounts"]}, while Scale covers up to {scale["staff_accounts"]} '
+                'staff accounts plus the business owner.'
+            )
+        elif profile.location_count > int(business['locations']):
+            lead = (
+                f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit for '
+                f'{profile.location_count} locations — Starter covers {starter["locations"]} location and Business '
+                f'covers {business["locations"]}, while Scale covers up to {scale["locations"]} locations.'
+            )
+        else:
+            lead = (
+                f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit if you want '
+                'experimental phone calling alongside website chat, email and WhatsApp.'
+            )
+        details = (
+            f'Scale includes {scale["channel_summary"].lower()}, up to {scale["locations"]} locations and '
+            f'{scale["staff_accounts"]} staff accounts plus the business owner. AI credit is separately prepaid '
+            f'(packs from {_money(min_pack_pence)}), and WhatsApp/phone require your own business number and '
+            'provider setup (Meta or Twilio; separate charges). Apply first with no payment taken — you choose your '
+            'plan after approval.'
+        )
+    elif chosen['id'] == 'business':
+        if profile.staff_count > int(starter['staff_accounts']):
+            lead = (
+                f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit for '
+                f'{profile.staff_count} staff — Starter is limited to {starter["staff_accounts"]} staff accounts, '
+                f'while Business covers up to {business["staff_accounts"]} staff accounts plus the business owner.'
+            )
+        elif profile.location_count > int(starter['locations']):
+            lead = (
+                f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit for '
+                f'{profile.location_count} locations — Starter is limited to {starter["locations"]} location, while '
+                f'Business covers up to {business["locations"]} locations.'
+            )
+        else:
+            lead = (
+                f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit if you '
+                f'need WhatsApp or email support, or up to {business["locations"]} locations and '
+                f'{business["staff_accounts"]} staff accounts plus the business owner.'
+            )
+        details = (
+            f'AI credit is separately prepaid (packs from {_money(min_pack_pence)}), and WhatsApp requires your own '
+            'business number and Meta/Twilio provider setup (provider charges are separate). Apply first with no '
+            'payment taken — you choose your plan after approval.'
+        )
+    else:
+        lead = (
+            f'Starter ({_money(starter["monthly_pence"])}/month before applicable tax) is the right fit for a small '
+            'business that only needs website chat enquiries.'
+        )
+        details = (
+            f'It covers website chat, {starter["locations"]} location, and up to {starter["staff_accounts"]} staff '
+            f'accounts plus the business owner — you do not need {_money(business["monthly_pence"])}/month Business '
+            'unless you want email/WhatsApp or more staff and locations. Prepaid AI credit is separate (smallest pack '
+            f'{_money(min_pack_pence)}, making {_money(starter["monthly_pence"] + min_pack_pence)}/month example '
+            'first-month spend before applicable tax without optional £100 setup assistance). Apply first with no '
+            'payment taken — you choose your plan after approval.'
+        )
+
+    paragraphs = [lead, details]
+    min_total = chosen['monthly_pence'] + min_pack_pence
+    if profile.total_budget_pence is not None and profile.total_budget_pence < min_total:
+        paragraphs.append(
+            f'Note on budget: {_money(profile.total_budget_pence)} will not cover {chosen["name"]} '
+            f'({_money(chosen["monthly_pence"])}/month) plus the smallest {_money(min_pack_pence)} prepaid AI credit '
+            f'pack ({_money(min_total)} before applicable tax).'
+        )
+    if include_keep_number:
+        paragraphs.append(
+            'Yes — you keep and bring your own business phone number (or rent one from a provider) for WhatsApp on '
+            'Business or Scale, or experimental phone calling on Scale (number rental and Meta/Twilio charges are separate).'
+        )
+    dest_id = ('platform_plan_' + chosen['id']) if profile.existing_customer else 'platform_apply'
+    return chosen, '\n\n'.join(paragraphs), dest_id
+
+
+def _credit_budget_reply(cap_pence: int, packs: list[dict[str, Any]]) -> str:
+    min_pack_pence = packs[0]['credit_pence']
+    min_pack_str = _money(min_pack_pence)
+    pack_list = ', '.join(_money(p['credit_pence']) for p in packs[:-1]) + ' and ' + _money(packs[-1]['credit_pence'])
+    cap_label = _money(cap_pence)
+    if cap_pence < min_pack_pence:
+        return (
+            f'No — you cannot buy a prepaid AI credit pack within a {cap_label} limit.\n\n'
+            f'The smallest prepaid AI credit pack is {min_pack_str} before applicable tax (available packs are '
+            f'{pack_list}). Optional £5 automatic recharge only tops up an existing active workspace after you '
+            'explicitly authorise a saved card — it cannot be purchased as a standalone starting pack.'
+        )
+    return (
+        f'To stay within a {cap_label} AI budget, load a single prepaid credit pack (starting from {min_pack_str}) '
+        'and leave automatic recharge turned off — it is off by default.\n\n'
+        'Paid AI replies pause automatically when your balance runs out, with no automatic overage charges. To '
+        'stretch your credit across more enquiries, choose a lower-cost model in AI Budget and keep instructions '
+        'concise; actual usage depends on model rates and reply length.'
+    )
 
 
 def _finalize_buyer_reply(text: str, destination_id: str, question: str) -> tuple[str, str]:
@@ -566,12 +842,13 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
     # 12) Spending control / AI credit hard-budget check (e.g. "£5 hard limit for AI credit" or "stay within £10 for 50 enquiries").
-    spending_amounts = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
+    profile = _extract_buyer_profile(question, history)
+    spending_amounts = _extract_gbp_pence(question)
     credit_budget_limit_q = bool(
         spending_amounts
         and re.search(r'\b(?:ai\s+(?:credit|budget|spend|spending|usage)|prepaid\s+credit|credit\s+(?:pack|budget|limit))\b', question, re.I)
         and re.search(r'\b(?:hard\s+limit|limit|max(?:imum)?|budget|cap|only\s+(?:have|spend|want\s+to\s+spend)|'
-                      r'can[\'’]?t\s+(?:spend|go)\s+(?:over|above|more)|under|within|enough|buy)\b', question, re.I)
+                      r'can[\'’]?t\s+(?:spend|go)\s+(?:over|above|more)|under|within|enough|buy|afford)\b', question, re.I)
         and not re.search(r'\b(?:starter|business\s+plan|scale|first\s+month|subscription)\b', question, re.I)
     )
     spending_cap_q = bool(
@@ -586,34 +863,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         )
     )
     if spending_cap_q:
-        min_pack_pence = packs[0]['credit_pence']
-        min_pack_str = _money(min_pack_pence)
-        pack_list = ', '.join(_money(p['credit_pence']) for p in packs[:-1]) + ' and ' + _money(packs[-1]['credit_pence'])
-        if spending_amounts:
-            cap_val = Decimal(spending_amounts[0])
-            cap_pence = int((cap_val * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
-            cap_label = _money(cap_pence)
-            if cap_pence < min_pack_pence:
-                reply = (
-                    f'No — you cannot buy a prepaid AI credit pack within a {cap_label} limit.\n\n'
-                    f'The smallest prepaid AI credit pack is {min_pack_str} before applicable tax (available packs are '
-                    f'{pack_list}). Optional £5 automatic recharge only tops up an existing active workspace after you '
-                    'explicitly authorise a saved card — it cannot be purchased as a standalone starting pack.'
-                )
-                return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
-        else:
-            cap_label = min_pack_str
-        reply = (
-            f'To stay within a {cap_label} AI budget, load a single prepaid credit pack (starting from {min_pack_str}) '
-            'and leave automatic recharge turned off — it is off by default.\n\n'
-            'Paid AI replies pause automatically when your balance runs out, with no automatic overage charges. To '
-            'stretch your credit across more enquiries, choose a lower-cost model in AI Budget and keep instructions '
-            'concise; actual usage depends on model rates and reply length.'
-        )
+        cap_pence = spending_amounts[0] if spending_amounts else packs[0]['credit_pence']
+        reply = _credit_budget_reply(cap_pence, packs)
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
     # 13) Direct yes/no affordability check (e.g. "Does £100 cover Starter with paid AI replies?").
-    affordability_amounts = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
+    affordability_amounts = _extract_gbp_pence(question)
     affordability_q = bool(
         affordability_amounts
         and re.search(r'\b(?:cover|enough\s+for|afford|sufficient\s+for|get\s+started\s+with)\b', question, re.I)
@@ -621,12 +876,10 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if affordability_q:
         plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
-        budget = Decimal(affordability_amounts[0])
-        budget_pence = int((budget * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+        budget_pence = affordability_amounts[0]
         min_pack = packs[0]['credit_pence']
         min_total = plan['monthly_pence'] + min_pack
-        existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
-        dest_id = ('platform_plan_' + plan['id']) if (existing_customer and plan['purchasable']) else 'platform_apply'
+        dest_id = ('platform_plan_' + plan['id']) if (profile.existing_customer and plan['purchasable']) else 'platform_apply'
         if budget_pence < min_total:
             reply = (
                 f'No — {_money(budget_pence)} does not cover {plan["name"]} with paid AI replies.\n\n'
@@ -654,106 +907,35 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     channel_lookup_q = bool(
         re.search(r'\b(?:which|what)\s+plans?\s+(?:includes?|has|have|comes?\s+with|supports?)\b', question, re.I)
     )
-    recommend_q = bool(
-        not channel_lookup_q
+    plan_fit_signal = bool(
+        (profile.staff_count > 0 or profile.location_count > 1)
         and re.search(
-            r'\b(?:which\s+plan|what\s+plan|recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
-            r'plan\s+(?:do\s+i\s+need|should\s+i\s+(?:pick|choose|get|buy)|fits?)|'
-            r'help\s+me\s+(?:choose|pick)\s+(?:a\s+)?plan)\b',
+            r'\b(?:what\s+(?:do\s+(?:i|we)\s+need|would\s+(?:i|we)\s+need|plan|tier|package)|'
+            r'can\s+(?:starter|business)\s+(?:work|cover|handle|support)|'
+            r'will\s+(?:starter|business)\s+(?:work|cover|handle|support)|'
+            r'is\s+(?:starter|business)\s+enough|need\s+(?:business|scale|a\s+plan))\b',
             question,
             re.I,
         )
     )
-    if recommend_q and not re.search(r'\b(?:first\s+month|upfront|initial\s+(?:payment|cost))\b', question, re.I):
-        combined_context = f'{prior} {question}'.strip()
-        wants_phone = bool(re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*)\b', combined_context, re.I))
-        wants_wa_or_email = bool(re.search(r'\b(?:whats\s*app|email\s+(?:channel|repl\w*|support|enquir\w*))\b', combined_context, re.I))
-        website_only = bool(re.search(r'\b(?:only\s+(?:want|need)\s+website|just\s+website|website[- ]only|website\s+enquir\w*|website\s+chat\s+only)\b', question, re.I))
-        staff_nouns = r'staff(?:\s+accounts?)?|employees?|people|person|team\s+members?|users?|advisors?|receptionists?'
-        loc_nouns = r'locations?|branches?|sites?|offices?|shops?|stores?'
-        max_staff = max(_extract_count(question, staff_nouns), _extract_count(prior, staff_nouns))
-        max_locations = max(_extract_count(question, loc_nouns), _extract_count(prior, loc_nouns))
-        existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
-
-        if max_staff > 15 or max_locations > 15:
-            reply = (
-                'None of our three standard public plans covers more than 15 staff accounts or 15 locations.\n\n'
-                'Scale (£349/month before applicable tax) is our largest public plan with up to 15 locations and 15 '
-                'staff accounts plus the business owner. Contact the Vertex Seven team so we can discuss your setup.'
+    recommend_q = bool(
+        not channel_lookup_q
+        and (
+            plan_fit_signal
+            or re.search(
+                r'\b(?:which\s+plan|what\s+plan|recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
+                r'plan\s+(?:do\s+(?:i|we)\s+need|should\s+(?:i|we)\s+(?:pick|choose|get|buy)|fits?)|'
+                r'help\s+(?:me|us)\s+(?:choose|pick)\s+(?:a\s+)?plan)\b',
+                question,
+                re.I,
             )
-            return _finalize_buyer_reply(reply, 'platform_contact', question)
-
-        if max_staff > 5 or max_locations > 5 or (wants_phone and not website_only):
-            scale = named_plan('Scale') or plans[-1]
-            if max_staff > 5:
-                lead = (
-                    f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit for '
-                    f'{max_staff} staff — Starter only supports 2 staff accounts and Business supports 5, while Scale '
-                    'covers up to 15 staff accounts plus the business owner.'
-                )
-            elif max_locations > 5:
-                lead = (
-                    f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit for '
-                    f'{max_locations} locations — Starter covers 1 location and Business covers 5, while Scale covers '
-                    'up to 15 locations.'
-                )
-            else:
-                lead = (
-                    f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit if you '
-                    'want experimental phone calling alongside website chat, email and WhatsApp.'
-                )
-            reply = (
-                f'{lead}\n\n'
-                'Scale includes website chat, email, WhatsApp and experimental phone calling, up to 15 locations and '
-                '15 staff accounts plus the business owner. AI credit is separately prepaid (packs from £10), and '
-                'WhatsApp/phone require your own business number and provider setup (Meta or Twilio; separate charges). '
-                'Apply first with no payment taken — you choose your plan after approval.'
-            )
-            if keep_number_q:
-                reply += '\n\nYes — you keep and bring your own business phone number (or rent one from a provider).'
-            return _finalize_buyer_reply(reply, 'platform_plan_scale' if existing_customer else 'platform_apply', question)
-
-        if max_staff > 2 or max_locations > 1 or (wants_wa_or_email and not website_only):
-            business = named_plan('Business') or plans[1]
-            if max_staff > 2:
-                lead = (
-                    f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit for '
-                    f'{max_staff} staff — Starter is limited to 2 staff accounts, while Business covers up to 5 staff '
-                    'accounts plus the business owner.'
-                )
-            elif max_locations > 1:
-                lead = (
-                    f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit for '
-                    f'{max_locations} locations — Starter is limited to 1 location, while Business covers up to 5 locations.'
-                )
-            else:
-                lead = (
-                    f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit if '
-                    'you need WhatsApp or email support, or up to 5 locations and 5 staff accounts plus the business owner.'
-                )
-            reply = (
-                f'{lead}\n\n'
-                'AI credit is separately prepaid (packs from £10), and WhatsApp requires your own business number and '
-                'Meta/Twilio provider setup (provider charges are separate). Apply first with no payment taken — you '
-                'choose your plan after approval.'
-            )
-            if keep_number_q:
-                reply += '\n\nYes — you keep and bring your own business phone number (or rent one from a provider).'
-            return _finalize_buyer_reply(reply, 'platform_plan_business' if existing_customer else 'platform_apply', question)
-
-        starter = named_plan('Starter') or plans[0]
-        reply = (
-            f'Starter ({_money(starter["monthly_pence"])}/month before applicable tax) is the right fit for a small '
-            'business that only needs website chat enquiries.\n\n'
-            'It covers website chat, 1 location, and up to 2 staff accounts plus the business owner — you do not need '
-            '£199/month Business unless you want email/WhatsApp or more staff and locations. Prepaid AI credit is '
-            'separate (smallest pack £10, making £109/month example first-month spend before applicable tax without '
-            'optional £100 setup assistance). Apply first with no payment taken — you choose your plan after approval.'
         )
-        if keep_number_q:
-            reply += ('\n\nYes — if you later add WhatsApp on Business or experimental phone calling on Scale, you '
-                      'keep and bring your own business phone number (number rental and Meta/Twilio charges are separate).')
-        return _finalize_buyer_reply(reply, 'platform_plan_starter' if existing_customer else 'platform_apply', question)
+    )
+    if recommend_q and not re.search(r'\b(?:first\s+month|upfront|initial\s+(?:payment|cost))\b', question, re.I):
+        _, reply, dest_id = _evaluate_plan_fit(profile, plans, packs, include_keep_number=keep_number_q)
+        if profile.credit_budget_pence is not None and profile.credit_budget_pence < packs[0]['credit_pence']:
+            reply += '\n\n' + _credit_budget_reply(profile.credit_budget_pence, packs)
+        return _finalize_buyer_reply(reply, dest_id, question)
 
     # 16) Authoritative channel, prepaid credit, first-month, and setup assistance questions.
     channel = bool(re.search(r'\b(?:whats\s*app|channels?|phone (?:handling|calls?|receptionist|support)|'
@@ -939,3 +1121,189 @@ def current_promotion_history(tenant, history):
     if not isinstance(history, list):
         return []
     return current_promotion_knowledge(tenant, {'history': history})['history']
+
+
+_STALE_PLATFORM_CLAIMS = re.compile(
+    r'(?:whatsapp\s+is\s+planned\s+for\s+scale|'
+    r'scale(?:,\s+which)?\s+is\s+(?:coming\s+soon|closed|not\s+open)|'
+    r'phone\s+(?:calling\s+|answering\s+)?(?:isn[\'’]t|is\s+not)\s+offered\s+on\s+any\s+public\s+plan|'
+    r'use\s+the\s+email\s+link|email\s+link\s+will\s+open|'
+    r'£5\s+or\s+£20\s+(?:credit\s+)?packs?)',
+    re.I,
+)
+
+_INVENTED_TAKEOVER = re.compile(
+    r'(?:receptionist|staff|employee|team\s+member|agent)\s+can\s+(?:join|jump\s+in(?:to)?|step\s+in(?:to)?|take\s*over)\s+'
+    r'(?:the\s+|a\s+)?(?:same\s+|live\s+)?(?:chat|conversation)',
+    re.I,
+)
+
+
+def sanitize_platform_knowledge(
+    tenant: str,
+    knowledge: dict[str, Any],
+    playbook: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Strip retired/contradictory platform FAQs and stale handoff text for Vertex Seven."""
+    clean_playbook = dict(playbook) if isinstance(playbook, dict) else {}
+    if not tenant or not subscriptions.internal_business(tenant):
+        return knowledge, clean_playbook
+
+    if isinstance(clean_playbook.get('handoff_message'), str) and _STALE_PLATFORM_CLAIMS.search(clean_playbook['handoff_message']):
+        clean_playbook['handoff_message'] = (
+            'You can reach the Vertex Seven team using the Contact Vertex Seven button (/contact), '
+            'or email info@vertex-seven.com (and support@vertex-seven.com for billing or account help).'
+        )
+
+    def _has_stale(value: Any) -> bool:
+        if isinstance(value, str):
+            return bool(_STALE_PLATFORM_CLAIMS.search(value) or _INVENTED_TAKEOVER.search(value))
+        if isinstance(value, dict):
+            return any(_has_stale(v) for v in value.values())
+        if isinstance(value, list):
+            return any(_has_stale(v) for v in value)
+        return False
+
+    cleaned: dict[str, Any] = {}
+    for key, value in knowledge.items():
+        if key.startswith(('faq:', 'matched_faq:', 'website:', 'page:')) and _has_stale(value):
+            continue
+        cleaned[key] = value
+    return cleaned, clean_playbook
+
+
+def _find_destination_action(destinations: list[dict[str, Any]], dest_id: str, url_suffix: str) -> dict[str, str] | None:
+    for row in destinations or []:
+        if not isinstance(row, dict):
+            continue
+        url = str(row.get('url') or '')
+        if row.get('id') == dest_id or (url_suffix and url.endswith(url_suffix)):
+            label = str(row.get('label') or '').strip()
+            if label and url:
+                return {'type': 'navigate', 'label': label, 'url': url}
+    return None
+
+
+def enforce_platform_reply(
+    tenant: str,
+    question: str,
+    reply: str,
+    actions: list[dict[str, Any]],
+    history: Any,
+    destinations: list[dict[str, Any]],
+) -> tuple[str, list[dict[str, Any]]]:
+    """Post-generation consistency guardrail for grounded LLM replies on Vertex Seven."""
+    if not tenant or not subscriptions.internal_business(tenant) or not isinstance(reply, str) or not reply.strip():
+        return reply, actions
+
+    from service.ai_budget import customer_pack_options
+    plans = public_plans()
+    packs = customer_pack_options()
+    profile = _extract_buyer_profile(question, history)
+    out_reply = reply
+    out_actions = list(actions or [])
+
+    # 1) Catch invented live takeover or retired plan/channel contradictions.
+    negated_takeover = bool(re.search(r'\b(?:does\s+not|doesn[\'’]t|cannot|can[\'’]t|no\s+[—\-])\b', out_reply, re.I))
+    if _INVENTED_TAKEOVER.search(out_reply) and not negated_takeover:
+        out_reply = (
+            'No — V7 does not offer live chat takeover where your staff or receptionist join the same chat window.\n\n'
+            'Instead, when a visitor asks for a person, V7 shares your team’s contact details or captures a quote or '
+            'callback request in your workspace so your staff can follow up by email or phone.'
+        )
+        contact_act = _find_destination_action(destinations, 'platform_contact', '/contact')
+        return out_reply, ([contact_act] if contact_act else [])
+
+    if _STALE_PLATFORM_CLAIMS.search(out_reply):
+        if re.search(r'\b(?:email\s+link)\b', out_reply, re.I):
+            out_reply = re.sub(
+                r'[^.\n]*\bemail\s+link\b[^.\n]*\.?',
+                'Use the Contact Vertex Seven button below or email info@vertex-seven.com.',
+                out_reply,
+                flags=re.I,
+            ).strip()
+        else:
+            out_reply = (
+                _public_channel_summary(plans)
+                + '\n\nAll three plans — Starter (£99/month), Business (£199/month) and Scale (£349/month) — are open. '
+                'Apply first with no payment taken, then choose your plan after approval.'
+            )
+            apply_act = _find_destination_action(destinations, 'platform_apply', '/console/?apply=1')
+            return out_reply, ([apply_act] if apply_act else out_actions)
+
+    # 2) Catch mathematically under-sized plan recommendations (e.g. Starter for 8 staff!).
+    rec_starter = bool(re.search(
+        r'\b(?:recommend\w*\s+starter|starter\s+(?:\([^)]+\)\s+)?is\s+(?:the\s+)?(?:right|best)\s+fit|'
+        r'go\s+with\s+starter|choose\s+starter|start\s+with\s+starter)\b',
+        out_reply,
+        re.I,
+    ))
+    rec_business = bool(re.search(
+        r'\b(?:recommend\w*\s+business|business\s+(?:\([^)]+\)\s+)?is\s+(?:the\s+)?(?:right|best)\s+fit|'
+        r'go\s+with\s+business|choose\s+business)\b',
+        out_reply,
+        re.I,
+    ))
+    rec_scale = bool(re.search(
+        r'\b(?:recommend\w*\s+scale|scale\s+(?:\([^)]+\)\s+)?is\s+(?:the\s+)?(?:right|best)\s+fit|'
+        r'go\s+with\s+scale|choose\s+scale)\b',
+        out_reply,
+        re.I,
+    ))
+    under_sized = (
+        (rec_starter and (profile.staff_count > 2 or profile.location_count > 1 or profile.wants_whatsapp or profile.wants_email or profile.wants_phone))
+        or (rec_business and (profile.staff_count > 5 or profile.location_count > 5 or profile.wants_phone))
+        or ((rec_starter or rec_business or rec_scale) and (profile.staff_count > 15 or profile.location_count > 15))
+    )
+    if under_sized:
+        _, fixed_reply, dest_id = _evaluate_plan_fit(profile, plans, packs)
+        if profile.credit_budget_pence is not None and profile.credit_budget_pence < packs[0]['credit_pence']:
+            fixed_reply += '\n\n' + _credit_budget_reply(profile.credit_budget_pence, packs)
+        dest_suffix = {
+            'platform_apply': '/console/?apply=1',
+            'platform_contact': '/contact',
+            'platform_plan_starter': '/console/subscription?plan=starter',
+            'platform_plan_business': '/console/subscription?plan=business',
+            'platform_plan_scale': '/console/subscription?plan=scale',
+        }.get(dest_id, '')
+        act = _find_destination_action(destinations, dest_id, dest_suffix)
+        return fixed_reply, ([act] if act else out_actions)
+
+    # 3) Catch ignored < £10 AI credit hard limit.
+    if profile.credit_budget_pence is not None and profile.credit_budget_pence < packs[0]['credit_pence']:
+        acknowledged = bool(re.search(
+            r'\b(?:cannot\s+buy|can[\'’]t\s+buy|not\s+enough|won[\'’]t\s+cover|does\s+not\s+cover|no\s+[—\-]\s+you\s+cannot|'
+            r'below\s+the\s+(?:smallest|minimum)|under\s+the\s+(?:smallest|minimum))\b',
+            out_reply,
+            re.I,
+        ))
+        if not acknowledged:
+            fixed_reply = _credit_budget_reply(profile.credit_budget_pence, packs)
+            act = _find_destination_action(destinations, 'platform_credit_terms', '/ai-usage-pricing')
+            return fixed_reply, ([act] if act else out_actions)
+
+    # 4) Guarantee clickable Contact button when reply directs user to Vertex Seven email/team.
+    mentions_contact = bool(re.search(r'info@vertex-seven\.com|support@vertex-seven\.com|\bcontact\s+(?:vertex\s*seven|our\s+team|us)\b', out_reply, re.I))
+    has_contact_action = any(str(a.get('url') or '').endswith('/contact') for a in out_actions if isinstance(a, dict))
+    if mentions_contact and not has_contact_action:
+        contact_act = _find_destination_action(destinations, 'platform_contact', '/contact')
+        if contact_act:
+            out_actions.insert(0, contact_act)
+
+    # 5) Replace sign-in-walled /console/subscription?plan=... buttons with Apply for V7 for new buyers.
+    if not profile.existing_customer:
+        apply_act = _find_destination_action(destinations, 'platform_apply', '/console/?apply=1')
+        if apply_act:
+            rewritten: list[dict[str, Any]] = []
+            added_apply = False
+            for act in out_actions:
+                url = str(act.get('url') or '') if isinstance(act, dict) else ''
+                if '/console/subscription?plan=' in url:
+                    if not added_apply:
+                        rewritten.append(apply_act)
+                        added_apply = True
+                else:
+                    rewritten.append(act)
+            out_actions = rewritten
+
+    return out_reply, out_actions[:3]

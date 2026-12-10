@@ -1206,7 +1206,11 @@ class MessageHandlerV7:
             knowledge.update(request_facts(allowed_actions, native_booking_management=True))
         emit('chat_phase', phase='knowledge_retrieval', outcome='completed', knowledge_count=len(knowledge),
              elapsed_ms=round((time.perf_counter()-retrieval_started)*1000, 2))
+        from service.platform_offer_knowledge import (
+            enforce_platform_reply, sanitize_platform_knowledge,
+        )
         knowledge = current_promotion_knowledge(self.tenant_key, knowledge)
+        knowledge, safe_playbook = sanitize_platform_knowledge(self.tenant_key, knowledge, self.sales_playbook)
         older_facts = current_promotion_history(self.tenant_key, older_facts)
         destinations = current_promotion_history(self.tenant_key, destinations)
         text = answer(client, getattr(self.rewriter, '_model', 'gpt-4o-mini'), question,
@@ -1216,7 +1220,7 @@ class MessageHandlerV7:
                       retrieval_question=faq_question,
                       response_channel=channel,
                       memory_settings=session.get('_memory_settings'),
-                      agent_context={'playbook':current_promotion_knowledge(self.tenant_key, {'playbook':self.sales_playbook}).get('playbook', {}),'previous_agent':previous,
+                      agent_context={'playbook':current_promotion_knowledge(self.tenant_key, {'playbook':safe_playbook}).get('playbook', {}),'previous_agent':previous,
                                      'customer_statements': current_promotion_history(self.tenant_key, [*older_facts,
                                          *session.get('conversation_customer_statements', [])[-4:]]),
                                      'selected_offering_id':previous.get('selected_offering_id'),
@@ -1252,6 +1256,10 @@ class MessageHandlerV7:
             }[requested_action]})
         else:
             agent_state.pop('requested_action', None)
+        if text:
+            text, selected = enforce_platform_reply(
+                self.tenant_key, question, text, selected, history, destinations,
+            )
         return {'reply': text, 'actions': selected[:3], 'agent':agent_state} if text else None
 
     @staticmethod

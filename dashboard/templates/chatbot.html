@@ -7,7 +7,7 @@
   {% set _wstyle = branding.widget.style if branding and branding.widget and branding.widget.style else 'midnight' %}
   {% set _wdyn = branding.widget.dynamic_theme if branding and branding.widget and branding.widget.dynamic_theme else false %}
   <meta name="color-scheme" content="{{ 'light dark' if _wdyn else ('dark' if _wstyle in ('midnight', 'neon', 'glass') else 'light') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/widget.css', v='20261210dyn') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/widget.css', v='20261210links') }}" />
   {% if branding and branding.favicon %}
   <link rel="icon" href="{{ branding.favicon }}" />
   {% else %}{% include 'platform_favicons.html' %}{% endif %}
@@ -100,6 +100,6 @@
     };
   </script>
 <script src="{{ url_for('static', filename='js/widget-session.js', v='20261030clear') }}"></script>
-<script src="{{ url_for('static', filename='js/widget.js', v='20261210dyn') }}"></script>
+<script src="{{ url_for('static', filename='js/widget.js', v='20261210links') }}"></script>
 </body>
 </html>

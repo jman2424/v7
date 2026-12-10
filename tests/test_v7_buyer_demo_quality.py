@@ -303,3 +303,116 @@ def test_24_asking_for_a_person_returns_clickable_contact_button(client, monkeyp
                 'label': 'Contact Vertex Seven',
                 'url': 'https://vertex-seven.com/contact',
             }]
+
+
+def test_25_natural_additive_and_corrected_team_sizes(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        for prompt in [
+            "We're a team of eight — what do we need?",
+            'Six plumbers and two office staff, can Starter work?',
+            'Me and 7 engineers, which plan fits?',
+        ]:
+            res = _ask(handler, prompt)
+            assert res['reply'].startswith('Scale (£349/month'), prompt
+            assert res['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
+
+        # Latest correction overrides earlier smaller team size.
+        corrected = _ask(
+            handler,
+            'Actually we have 8 staff, not 2. Which plan should I pick?',
+            {'conversation_history': [{'role': 'user', 'content': 'We are a 2-person business.'}]},
+        )
+        assert corrected['reply'].startswith('Scale (£349/month')
+
+        # Over-15 team cannot be squeezed into Scale — routes honestly to Contact Vertex Seven.
+        enterprise = _ask(handler, 'We have 25 employees across 20 branches. Which plan fits?')
+        assert 'None of our three standard public plans' in enterprise['reply']
+        assert enterprise['actions'] == [{
+            'type': 'navigate',
+            'label': 'Contact Vertex Seven',
+            'url': 'https://vertex-seven.com/contact',
+        }]
+
+        # Solo plumber still fits Starter and goes to Apply for V7.
+        solo = _ask(handler, 'Just me, solo plumber, website chat only. Which plan fits?')
+        assert solo['reply'].startswith('Starter (£99/month')
+        assert solo['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
+
+
+def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypatch):
+    from service import platform_offer_knowledge as pok
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'VERTEX')
+    with client.application.app_context():
+        monkeypatch.setattr(
+            client.application.container,
+            'settings',
+            replace(client.application.container.settings, BASE_URL='https://vertex-seven.com'),
+        )
+        # 1) Stale FAQ / website knowledge / handoff message are stripped before reaching the LLM.
+        dirty_knowledge = {
+            'faq:stale1': {'q': 'WhatsApp?', 'a': 'WhatsApp is planned for Scale, which is coming soon.'},
+            'faq:stale2': {'q': 'Takeover?', 'a': 'Your receptionist can join the same chat.'},
+            'faq:good': {'q': 'Hours?', 'a': 'We reply by email Monday to Friday.'},
+        }
+        clean_k, clean_pb = pok.sanitize_platform_knowledge(
+            'VERTEX',
+            dirty_knowledge,
+            {'handoff_message': 'Use the email link to contact our team.'},
+        )
+        assert 'faq:stale1' not in clean_k and 'faq:stale2' not in clean_k and 'faq:good' in clean_k
+        assert 'email link' not in clean_pb['handoff_message'].lower()
+
+        destinations = pok.public_destinations('VERTEX', [])
+
+        # 2) LLM recommending Starter for 8 staff is caught and replaced with Scale + Apply for V7.
+        fixed_reply, fixed_actions = pok.enforce_platform_reply(
+            'VERTEX',
+            'Which plan should we use?',
+            'I recommend Starter (£99/month), though Starter only supports 2 staff accounts.',
+            [{'type': 'navigate', 'label': 'Choose Starter', 'url': 'https://vertex-seven.com/console/subscription?plan=starter'}],
+            [{'role': 'user', 'content': 'We are a team of eight staff.'}],
+            destinations,
+        )
+        assert fixed_reply.startswith('Scale (£349/month')
+        assert fixed_actions == [{'type': 'navigate', 'label': 'Apply for V7', 'url': 'https://vertex-seven.com/console/?apply=1'}]
+
+        # 3) LLM inventing live chat takeover is caught and corrected.
+        no_takeover, no_takeover_actions = pok.enforce_platform_reply(
+            'VERTEX',
+            'Can staff join?',
+            'Yes, your receptionist can join the same chat window.',
+            [],
+            [],
+            destinations,
+        )
+        assert no_takeover.startswith('No — V7 does not offer live chat takeover')
+        assert no_takeover_actions[0]['url'] == 'https://vertex-seven.com/contact'
+
+        # 4) LLM ignoring £5 AI credit hard limit is caught and corrected.
+        cap_reply, cap_actions = pok.enforce_platform_reply(
+            'VERTEX',
+            '£5 is my hard limit for AI credit.',
+            'Prepaid credit packs are £10, £25 and £50.',
+            [],
+            [],
+            destinations,
+        )
+        assert cap_reply.startswith('No — you cannot buy a prepaid AI credit pack within a £5 limit.')
+        assert cap_actions[0]['url'] == 'https://vertex-seven.com/ai-usage-pricing'
+
+        # 5) LLM mentioning phantom email link or info@vertex-seven.com gets real Contact button,
+        #    and sign-in-walled Choose Starter button is upgraded to Apply for V7 for new buyers.
+        healed_reply, healed_actions = pok.enforce_platform_reply(
+            'VERTEX',
+            'How do I start and speak to someone?',
+            'Email info@vertex-seven.com or use the email link to reach us.',
+            [{'type': 'navigate', 'label': 'Choose Starter', 'url': 'https://vertex-seven.com/console/subscription?plan=starter'}],
+            [],
+            destinations,
+        )
+        assert 'email link' not in healed_reply.lower()
+        urls = [a['url'] for a in healed_actions]
+        assert 'https://vertex-seven.com/contact' in urls
+        assert 'https://vertex-seven.com/console/?apply=1' in urls
+        assert not any('/console/subscription?plan=' in u for u in urls)

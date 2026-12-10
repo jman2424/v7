@@ -307,13 +307,36 @@
     }
     return String(Date.now()) + String(Math.random());
   };
+  const emailPattern = /\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
+  const renderMessageText = (container, text, from) => {
+    const value = String(text ?? "");
+    if (from === "me" || from === "activity" || typeof document.createTextNode !== "function" || !emailPattern.test(value)) {
+      container.textContent = value;
+      return;
+    }
+    emailPattern.lastIndex = 0;
+    container.textContent = "";
+    let last = 0;
+    let match;
+    while ((match = emailPattern.exec(value)) !== null) {
+      if (match.index > last) container.append(document.createTextNode(value.slice(last, match.index)));
+      const addr = match[1];
+      const link = document.createElement("a");
+      link.className = "msg__email-link";
+      link.href = "mailto:" + addr;
+      link.textContent = addr;
+      container.append(link);
+      last = match.index + match[0].length;
+    }
+    if (last < value.length) container.append(document.createTextNode(value.slice(last)));
+  };
   const add = (text, from, restored) => {
     const row = document.createElement("div");
     row.className = from === "me" ? "msg msg--me" : from === "activity" ? "msg msg--activity" : "msg";
     const bubble = document.createElement("div");
     bubble.className = "msg__bubble";
     const content = document.createElement("span");
-    content.textContent = text;
+    renderMessageText(content, text, from);
     bubble.append(content);
     row.append(bubble); log.append(row); log.scrollTop = log.scrollHeight;
     const saved = {id:restored?.id || newRequestId(),at:restored?.at ?? Date.now(),text,from,actions:[]};
