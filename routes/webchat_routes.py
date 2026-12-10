@@ -69,7 +69,25 @@ def _widget_foreground(background: str, preferred: str = "") -> str:
     return max(("#000000", "#FFFFFF"), key=contrast)
 
 
-def _public_widget_branding(branding: Dict[str, Any]) -> Dict[str, Any]:
+def _default_dynamic_theme(tenant: str) -> bool:
+    if not tenant:
+        return False
+    from service import subscriptions
+    return bool(subscriptions.internal_business(tenant))
+
+
+def _same_brand_asset(first: str, second: str) -> bool:
+    if not first or not second:
+        return False
+    p1 = urlsplit(first).path.rstrip("/").lower()
+    p2 = urlsplit(second).path.rstrip("/").lower()
+    if p1 == p2:
+        return True
+    v7_marks = {"/static/img/logo.svg", "/static/img/v7-icon.svg", "/static/img/v7-logo.svg", "/static/img/v7-mark.svg"}
+    return p1 in v7_marks and p2 in v7_marks
+
+
+def _public_widget_branding(branding: Dict[str, Any], tenant: str = "") -> Dict[str, Any]:
     """Keep tenant-managed widget values bounded before public rendering."""
     public = dict(branding)
     widget = branding.get("widget")
@@ -96,10 +114,13 @@ def _public_widget_branding(branding: Dict[str, Any]) -> Dict[str, Any]:
     widget["chat_title"] = title or "Sales Assistant"
     widget["assistant_name"] = name or "Sales Assistant"
     widget["company_logo_url"] = logo
+    avatar_val = str(widget.get("avatar") or "").strip()
+    widget["show_header_brand_logo"] = bool(avatar_val and logo and not _same_brand_asset(avatar_val, logo))
     stored_style = widget.get("style")
     widget["style"] = stored_style if isinstance(stored_style, str) and stored_style in _WIDGET_STYLES else "midnight"
     widget["accent_color"] = _public_widget_color(widget.get("accent_color"), "#3EEA8C")
-    widget["dynamic_theme"] = bool(widget.get("dynamic_theme", False))
+    raw_dyn = widget.get("dynamic_theme")
+    widget["dynamic_theme"] = raw_dyn if isinstance(raw_dyn, bool) else _default_dynamic_theme(tenant)
     for field in _WIDGET_CUSTOM_COLORS:
         widget[field] = _public_widget_color(widget.get(field))
     public["widget"] = widget
@@ -109,7 +130,7 @@ def _public_widget_branding(branding: Dict[str, Any]) -> Dict[str, Any]:
 def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
     stored_widget = branding.get("widget")
     stored_accent = _public_widget_color(stored_widget.get("accent_color")) if isinstance(stored_widget, dict) else ""
-    branding = _public_widget_branding(branding)
+    branding = _public_widget_branding(branding, tenant=tenant)
     widget = branding.get("widget") if isinstance(branding, dict) else {}
     widget = widget if isinstance(widget, dict) else {}
     title = str(widget.get("assistant_name") or "Sales Assistant")
@@ -215,11 +236,13 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
   launcher.style.cssText = 'display:inline-flex;align-items:center;gap:9px;border:0;background:' + config.primary + ';color:' + config.onPrimary + ';min-height:44px;padding:0 16px;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;cursor:pointer;color-scheme:' + widgetScheme + ';transition:background-color .22s ease,color .2s ease,border-color .2s ease;' + (launcherStyles[config.style] || launcherStyles.midnight);
   launcher.style.background = config.launcherBackground;
   launcher.style.color = config.launcherText;
+  var launcherLogo = null;
   if (config.logo) {{
     var logo = document.createElement('img');
     logo.src = new URL(config.logo, host).href;
     logo.alt = '';
-    logo.style.cssText = 'width:22px;height:22px;object-fit:contain;flex:none;';
+    logo.style.cssText = 'width:22px;height:22px;object-fit:contain;flex:none;border-radius:5px;box-sizing:border-box;';
+    launcherLogo = logo;
     launcher.appendChild(logo);
   }}
   var launcherLabel = document.createElement('span');
@@ -409,8 +432,14 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
     launcher.style.colorScheme = active;
     launcher.style.background = lBg;
     launcher.style.color = lText;
+    launcher.style.borderColor = matchesBase ? config.primary : (active === 'dark' ? '#2c5545' : config.primary);
+    if (launcherLogo) {{
+      launcherLogo.style.background = active === 'dark' ? '#ffffff' : 'transparent';
+      launcherLogo.style.padding = active === 'dark' ? '2px' : '0';
+    }}
     frame.style.colorScheme = active;
     frame.style.background = fBg;
+    frame.style.border = active === 'dark' ? '1px solid #263932' : '0';
     loadingPane.style.colorScheme = active;
     loadingPane.style.background = lBg;
     loadingPane.style.color = lText;
@@ -848,7 +877,7 @@ def chat_ui():
     from service.conversion_actions import team_support_url
     preview = request.args.get("preview") == "1" and request.args.get("embed") == "panel"
     return render_template(
-        "chatbot.html", tenant=tenant, branding=_public_widget_branding(branding),
+        "chatbot.html", tenant=tenant, branding=_public_widget_branding(branding, tenant=tenant),
         business_privacy_url=business_privacy_url,
         team_support_url="" if preview else team_support_url(c.storage, tenant),
         embedded=request.args.get("embed") in {"1", "panel"},

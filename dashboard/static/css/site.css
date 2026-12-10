@@ -33,14 +33,13 @@ body {
 :root[data-theme="dark"] body { background: var(--v7-canvas); }
 :root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
 :root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
-:root[data-theme="dark"] .brand { background: var(--v7-logo-surface); padding: 6px 10px; border-radius: var(--v7-radius-control); box-shadow: 0 1px 4px #00000040; }
-:root[data-theme="dark"] .brand-caption { color: #46574d; }
-:root[data-theme="dark"] .button-dark,
+:root[data-theme="dark"] .site-header { border-bottom: 1px solid var(--v7-line); }
+:root[data-theme="dark"] .button-dark:not(.hero *):not(.closing *):not(.feature-green *),
 :root[data-theme="dark"] .site-cookie-actions .button-dark,
 :root[data-theme="dark"] .policy form[action="/contact"] button[type="submit"] {
   background: var(--v7-accent); border-color: var(--v7-accent); color: #ffffff;
 }
-:root[data-theme="dark"] .button-dark:hover,
+:root[data-theme="dark"] .button-dark:not(.hero *):not(.closing *):not(.feature-green *):hover,
 :root[data-theme="dark"] .site-cookie-actions .button-dark:hover,
 :root[data-theme="dark"] .policy form[action="/contact"] button[type="submit"]:hover {
   background: var(--v7-accent-hover); border-color: var(--v7-accent-hover);
@@ -49,14 +48,13 @@ body {
   :root:not([data-theme="light"]) body { background: var(--v7-canvas); }
   :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
   :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
-  :root:not([data-theme="light"]) .brand { background: var(--v7-logo-surface); padding: 6px 10px; border-radius: var(--v7-radius-control); box-shadow: 0 1px 4px #00000040; }
-  :root:not([data-theme="light"]) .brand-caption { color: #46574d; }
-  :root:not([data-theme="light"]) .button-dark,
+  :root:not([data-theme="light"]) .site-header { border-bottom: 1px solid var(--v7-line); }
+  :root:not([data-theme="light"]) .button-dark:not(.hero *):not(.closing *):not(.feature-green *),
   :root:not([data-theme="light"]) .site-cookie-actions .button-dark,
   :root:not([data-theme="light"]) .policy form[action="/contact"] button[type="submit"] {
     background: var(--v7-accent); border-color: var(--v7-accent); color: #ffffff;
   }
-  :root:not([data-theme="light"]) .button-dark:hover,
+  :root:not([data-theme="light"]) .button-dark:not(.hero *):not(.closing *):not(.feature-green *):hover,
   :root:not([data-theme="light"]) .site-cookie-actions .button-dark:hover,
   :root:not([data-theme="light"]) .policy form[action="/contact"] button[type="submit"]:hover {
     background: var(--v7-accent-hover); border-color: var(--v7-accent-hover);

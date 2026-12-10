@@ -89,3 +89,36 @@ def test_branding_schema_validates_dynamic_theme():
     validate_settings("branding.json", {"widget": {"style": "midnight", "dynamic_theme": False}})
     with pytest.raises(BadRequest):
         validate_settings("branding.json", {"widget": {"style": "studio", "dynamic_theme": "dark"}})
+
+
+def test_internal_platform_widget_defaults_dynamic_on_and_deduplicates_v7_logo(client, app, monkeypatch):
+    from dataclasses import replace
+    from service import subscriptions
+    monkeypatch.setattr(subscriptions, "internal_business", lambda tenant: tenant == "VERTEX")
+    app.container.settings = replace(app.container.settings, PLATFORM_MARKETING_TENANT="VERTEX")
+    from service.tenant_service import TenantService
+    TenantService(app.container.storage).create_tenant("VERTEX", "Vertex Seven")
+    app.container.storage.write_json("VERTEX", "branding.json", {
+        "widget": {
+            "style": "studio",
+            "assistant_name": "Vertex Seven assistant",
+            "chat_title": "Ask about V7 Agents",
+            "avatar": "/static/img/logo.svg",
+            "company_logo_url": "https://vertex-seven.com/static/img/v7-logo.svg",
+            "allowed_origins": ["https://vertex-seven.com"],
+        }
+    }, snapshot=False)
+    app.container.invalidate_tenant("VERTEX")
+
+    script = client.get("/widget.js?tenant=VERTEX")
+    assert script.status_code == 200
+    match = re.search(r"var config = (.*);", script.text)
+    assert match, script.text
+    config = json.loads(match.group(1))
+    assert config["dynamicTheme"] is True
+
+    ui = client.get("/chat_ui?tenant=VERTEX")
+    assert ui.status_code == 200
+    assert '<meta name="color-scheme" content="light dark" />' in ui.text
+    assert "dynamicTheme: true" in ui.text
+    assert 'class="widget__brand-logo"' not in ui.text

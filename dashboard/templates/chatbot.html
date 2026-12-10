@@ -7,7 +7,7 @@
   {% set _wstyle = branding.widget.style if branding and branding.widget and branding.widget.style else 'midnight' %}
   {% set _wdyn = branding.widget.dynamic_theme if branding and branding.widget and branding.widget.dynamic_theme else false %}
   <meta name="color-scheme" content="{{ 'light dark' if _wdyn else ('dark' if _wstyle in ('midnight', 'neon', 'glass') else 'light') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/widget.css', v='20261210links') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/widget.css', v='20261210darkfix') }}" />
   {% if branding and branding.favicon %}
   <link rel="icon" href="{{ branding.favicon }}" />
   {% else %}{% include 'platform_favicons.html' %}{% endif %}
@@ -27,7 +27,7 @@
           {% if chat_title != assistant_name %}<p class="widget__subtitle">{{ chat_title }}</p>{% endif %}
         </div>
       </div>
-      {% if has_custom_avatar and has_company_logo and branding.widget.company_logo_url != branding.widget.avatar %}<img class="widget__brand-logo" src="{{ branding.widget.company_logo_url }}" alt="Company logo" />{% endif %}
+      {% if branding and branding.widget and branding.widget.show_header_brand_logo %}<img class="widget__brand-logo" src="{{ branding.widget.company_logo_url }}" alt="Company logo" />{% endif %}
       {% if closable %}<button id="chat-close" type="button" class="widget__close" aria-label="Close chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>{% endif %}
     </header>
 

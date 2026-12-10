@@ -1044,6 +1044,9 @@ def _widget_response(tenant: str, branding: Dict[str, Any]) -> Dict[str, Any]:
                     "neon": 16, "warm": 24, "glass": 18, "studio": 12, "soft": 24, "bold": 10}[style]
     script_url = f"{request.url_root.rstrip('/')}/widget.js?tenant={quote(tenant)}"
     chat_url = f"{request.url_root.rstrip('/')}/chat_ui?tenant={quote(tenant)}"
+    from service import subscriptions as _subs
+    raw_dyn = widget.get("dynamic_theme")
+    dynamic_theme = raw_dyn if isinstance(raw_dyn, bool) else bool(_subs.internal_business(tenant))
     return {
         "tenant": tenant,
         "preview_theme": _widget_preview_theme(branding),
@@ -1055,7 +1058,7 @@ def _widget_response(tenant: str, branding: Dict[str, Any]) -> Dict[str, Any]:
             "company_logo_url": logo,
             "style": style,
             "accent_color": _public_widget_color(widget.get("accent_color"), "#3EEA8C"),
-            "dynamic_theme": bool(widget.get("dynamic_theme", False)),
+            "dynamic_theme": dynamic_theme,
             **{field: _public_widget_color(widget.get(field)) for field in _WIDGET_CUSTOM_COLORS},
             "allowed_origins": allowed_origins_from_branding(branding),
         },

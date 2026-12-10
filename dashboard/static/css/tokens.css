@@ -62,6 +62,10 @@
   --v7-muted: #5a6b60;
   --v7-surface: #ffffff;
   --v7-logo-surface: #ffffff;
+  --v7-logo-v: #005A32;
+  --v7-logo-7: #505154;
+  --v7-logo-vertex: #36393D;
+  --v7-logo-seven: #00552E;
   --v7-canvas: #f5f7f2;
   --v7-soft: #edf2e8;
   --v7-tint: #e4efe6;
@@ -141,6 +145,10 @@
   --v7-ink-soft: #c7d5ce;
   --v7-muted: #8fa399;
   --v7-surface: #131a18;
+  --v7-logo-v: #4fe0a8;
+  --v7-logo-7: #d2e2da;
+  --v7-logo-vertex: #f3f8f5;
+  --v7-logo-seven: #6ce6bc;
   --v7-canvas: #0b0f0e;
   --v7-soft: #1a2320;
   --v7-tint: #142a22;
@@ -181,6 +189,10 @@
     --v7-ink-soft: #c7d5ce;
     --v7-muted: #8fa399;
     --v7-surface: #131a18;
+    --v7-logo-v: #4fe0a8;
+    --v7-logo-7: #d2e2da;
+    --v7-logo-vertex: #f3f8f5;
+    --v7-logo-seven: #6ce6bc;
     --v7-canvas: #0b0f0e;
     --v7-soft: #1a2320;
     --v7-tint: #142a22;
