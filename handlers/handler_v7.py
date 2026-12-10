@@ -414,6 +414,26 @@ class MessageHandlerV7:
             # Explicit requests for a person reach the saved lead workflow.
             # Booking/quote requests above retain their configured action forms.
             if self._explicit_human_request(user_text):
+                from service import subscriptions as _subs
+                if _subs.internal_business(self.tenant_key):
+                    from flask import current_app
+                    from service.platform_offer_knowledge import public_destinations
+                    contact_url = current_app.container.settings.BASE_URL.rstrip('/') + '/contact'
+                    targets = public_destinations(self.tenant_key, self.website_destinations)
+                    targets += [row for row in self.website_destinations
+                                if row.get('enabled') and (row.get('id') == 'platform_contact' or row.get('url') == contact_url)]
+                    actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
+                               for row in targets if row.get('id') == 'platform_contact' or row.get('url') == contact_url][:1]
+                    reply_text = (
+                        'You can reach the Vertex Seven team using the Contact Vertex Seven button below, '
+                        'or email info@vertex-seven.com (and support@vertex-seven.com for billing or account help).'
+                        if actions else
+                        'You can reach the Vertex Seven team by emailing info@vertex-seven.com '
+                        '(or support@vertex-seven.com for billing or account help).'
+                    )
+                    return self._wrap_reply(request_id=request_id, t0=t0,
+                        reply=reply_text, intent='human_handoff', plan=None,
+                        facts={'source': 'platform_contact_handoff'}, entities={}, items=[], actions=actions)
                 return self._wrap_reply(request_id=request_id, t0=t0,
                     reply=self._handoff_reply(), intent='human_handoff', plan=None,
                     facts={}, entities={}, items=[])
@@ -1280,6 +1300,8 @@ class MessageHandlerV7:
                 or re.search(r"\bmy (consultation|appointment|demo|meeting|quote|callback)\b", text)):
             return None
         if re.search(r"\b(what|which|when|where|how much|price|cost|tell me about)\b", text):
+            return None
+        if re.search(r"\b(?:can|could|does|do|will|would)\s+(?:it|v7|this|the\s+(?:chat|widget|bot|assistant))\b", text):
             return None
         intent = re.search(
             r"\b(book|schedule|arrange|request|need|want|get|set up|sign up for|"

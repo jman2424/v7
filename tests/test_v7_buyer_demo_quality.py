@@ -50,8 +50,8 @@ def test_02_recommends_starter_for_two_person_website_only_plumber(client, monke
         assert 'Choose Business' not in str(res.get('actions'))
         assert res['actions'] == [{
             'type': 'navigate',
-            'label': 'Choose Starter',
-            'url': 'https://vertex-seven.com/console/subscription?plan=starter',
+            'label': 'Apply for V7',
+            'url': 'https://vertex-seven.com/console/?apply=1',
         }]
 
 
@@ -99,8 +99,8 @@ def test_07_direct_no_affordability_answer_for_100_gbp_starter(client, monkeypat
         assert '£99/month' in res['reply'] and '£10' in res['reply'] and '£109' in res['reply']
         assert res['actions'] == [{
             'type': 'navigate',
-            'label': 'Choose Starter',
-            'url': 'https://vertex-seven.com/console/subscription?plan=starter',
+            'label': 'Apply for V7',
+            'url': 'https://vertex-seven.com/console/?apply=1',
         }]
 
 
@@ -130,7 +130,7 @@ def test_10_explains_boiler_quote_enquiry_capture_clearly(client, monkeypatch):
     with client.application.app_context():
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, 'Can it collect a boiler quote enquiry for my plumbing business?')
-        assert res['reply'].startswith('Yes — once you turn on quote requests')
+        assert res['reply'].startswith('Yes — once you turn on quote')
         assert 'name, contact details and job' in res['reply'].lower()
         assert 'Sales & Customers' in res['reply']
         assert 'follow up' in res['reply'].lower()
@@ -237,3 +237,69 @@ def test_20_free_option_links_directly_to_live_demo(client, monkeypatch):
             'label': 'Try the live demo',
             'url': 'https://vertex-seven.com/#demo',
         }]
+
+
+def test_21_eight_staff_recommends_scale_not_starter(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        # Spelled-out number word ("eight staff"), even with website-only preference.
+        res = _ask(handler, 'I have eight staff and only want website chat. Which plan fits?')
+        assert res['reply'].startswith('Scale (£349/month')
+        assert '8 staff' in res['reply']
+        assert 'Starter only supports 2 staff accounts' in res['reply']
+        assert res['actions'] == [{
+            'type': 'navigate',
+            'label': 'Apply for V7',
+            'url': 'https://vertex-seven.com/console/?apply=1',
+        }]
+        # Multi-turn follow-up remembers staff count from earlier message.
+        followup = _ask(handler, 'Which plan should I pick?', {
+            'conversation_history': [{'role': 'user', 'content': 'We have four staff across two locations.'}],
+        })
+        assert followup['reply'].startswith('Business (£199/month')
+        assert followup['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
+
+
+def test_22_five_pound_hard_limit_states_no_credit_pack_available(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        res = _ask(handler, '£5 is my hard limit for AI credit. What can I buy?')
+        assert res['reply'].startswith('No — you cannot buy a prepaid AI credit pack within a £5 limit.')
+        assert '£10' in res['reply']
+        assert 'standalone starting pack' in res['reply']
+        assert res['actions'] == [{
+            'type': 'navigate',
+            'label': 'AI usage & credit terms',
+            'url': 'https://vertex-seven.com/ai-usage-pricing',
+        }]
+
+
+def test_23_combined_boiler_quote_callback_and_receptionist_takeover(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        # Even if callback/quote actions are enabled on the marketing tenant, capability questions must be answered.
+        handler.sales_actions = {'callback': {'enabled': True}, 'quote': {'enabled': True}}
+        res = _ask(
+            handler,
+            'Can it take a boiler quote request for a callback, and could a receptionist join the chat?',
+        )
+        assert 'Yes — once you turn on quote or callback requests' in res['reply']
+        assert 'Sales & Customers' in res['reply']
+        assert 'No — V7 does not offer live chat takeover' in res['reply']
+        assert res['actions'][0]['url'] == 'https://vertex-seven.com/#enquiry-example'
+
+
+def test_24_asking_for_a_person_returns_clickable_contact_button(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        handler.sales_playbook['handoff_message'] = 'Use the email link to reach our team.'
+        for prompt in ['Talk to a person', 'I want to speak to a human', 'Can I talk to someone?']:
+            res = _ask(handler, prompt)
+            assert res['intent'] == 'human_handoff'
+            assert 'Contact Vertex Seven button below' in res['reply']
+            assert 'email link' not in res['reply'].lower()
+            assert res['actions'] == [{
+                'type': 'navigate',
+                'label': 'Contact Vertex Seven',
+                'url': 'https://vertex-seven.com/contact',
+            }]

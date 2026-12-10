@@ -284,6 +284,39 @@ def _first_sentence(text: str) -> str:
     return first_para[:match.start() + 1].strip()
 
 
+_NUMBER_WORDS: dict[str, int] = {
+    'one': 1, 'a': 1, 'single': 1, 'two': 2, 'couple': 2, 'three': 3, 'four': 4, 'five': 5,
+    'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'eleven': 11, 'twelve': 12,
+    'dozen': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17,
+    'eighteen': 18, 'nineteen': 19, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50,
+}
+
+
+def _extract_count(text: str, noun_pattern: str) -> int:
+    """Extract the largest numeric or spelled-out count preceding a given noun."""
+    word_alt = '|'.join(sorted(_NUMBER_WORDS, key=len, reverse=True))
+    pattern = re.compile(
+        rf'\b(\d+|{word_alt})(?:[- ]+(?:person|member|strong))?\s+(?:other\s+|active\s+|additional\s+|extra\s+)?(?:{noun_pattern})\b',
+        re.I,
+    )
+    found = [0]
+    for raw in pattern.findall(text):
+        token = raw.lower()
+        if token.isdigit():
+            found.append(int(token))
+        elif token in _NUMBER_WORDS:
+            found.append(_NUMBER_WORDS[token])
+    hyphen_pattern = re.compile(rf'\b(\d+|{word_alt})[- ]+(?:person|staff|employee|branch|location)\b', re.I)
+    if 'staff' in noun_pattern or 'person' in noun_pattern:
+        for raw in hyphen_pattern.findall(text):
+            token = raw.lower()
+            if token.isdigit():
+                found.append(int(token))
+            elif token in _NUMBER_WORDS:
+                found.append(_NUMBER_WORDS[token])
+    return max(found)
+
+
 def _finalize_buyer_reply(text: str, destination_id: str, question: str) -> tuple[str, str]:
     if _wants_brief(question):
         return _first_sentence(text), destination_id
@@ -333,14 +366,48 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                 return named_plan(name)
         return None
 
-    # 1) Live human takeover vs V7 team handoff.
+    # 1) Live human takeover and/or quote & callback capture (supports combined questions!).
     live_takeover = bool(
-        re.search(r'\b(?:live\s+(?:human\s+)?takeover|take\s*over\s+(?:the\s+|a\s+|this\s+)?chat|'
-                  r'jump\s+in(?:to)?\s+(?:the\s+|a\s+|this\s+)?(?:same\s+)?chat|'
-                  r'join\s+(?:the\s+|a\s+|this\s+)?(?:same\s+)?chat|'
-                  r'(?:receptionist|staff|employee|agent|team|human)\s+(?:can\s+)?(?:join|take\s*over|jump\s+in(?:to)?|step\s+in(?:to)?)\s+(?:the\s+|a\s+|this\s+)?(?:same\s+|live\s+)?chat|'
-                  r'live\s+chat\s+handoff|live\s+agent\s+takeover)\b', question, re.I)
+        re.search(
+            r'\b(?:live\s+(?:human\s+)?takeover|take\s*over\s+(?:the\s+|a\s+|this\s+)?(?:live\s+|same\s+)?(?:chat|conversation)|'
+            r'jump\s+in(?:to)?\s+(?:the\s+|a\s+|this\s+)?(?:same\s+|live\s+)?(?:chat|conversation)|'
+            r'join\s+(?:the\s+|a\s+|this\s+|in\s+on\s+)?(?:the\s+|a\s+|this\s+)?(?:same\s+|live\s+)?(?:chat|conversation)|'
+            r'(?:receptionist|staff|employee|team\s+member|someone\s+(?:on|from)\s+(?:my|our)\s+team|my\s+team|human|agent)\s+'
+            r'(?:can|could|would|will|may|able\s+to)?\s*(?:join|take\s*over|jump\s+in(?:to)?|step\s+in(?:to)?|hop\s+in(?:to)?|reply\s+in(?:side)?)\s+'
+            r'(?:the\s+|a\s+|this\s+)?(?:same\s+|live\s+)?(?:chat|conversation|window|in)?|'
+            r'live\s+chat\s+handoff|live\s+agent\s+takeover)\b',
+            question,
+            re.I,
+        )
     )
+    quote_example_q = bool(
+        re.search(r'\b(?:quote[- ]?form|enquiry[- ]?form|quote)\b', question, re.I)
+        and re.search(r'\b(?:example|demo|try\s+(?:it|one)|test\s+(?:it|one)|show\s+me|interactive|see\s+(?:an?|the)\s+example)\b', question, re.I)
+    )
+    quote_capture_q = bool(
+        not quote_example_q
+        and (
+            re.search(
+                r'\b(?:quote\s+(?:request|enquiry|inquiry|form)|collect\s+(?:a\s+)?(?:\w+\s+)?(?:quote|callback)|'
+                r'capture\s+(?:a\s+)?(?:\w+\s+)?(?:quote|callback)|take\s+(?:a\s+)?(?:\w+\s+){0,2}(?:quote|callback)|'
+                r'boiler\s+quote|job\s+quote|estimate\s+(?:request|enquiry)|'
+                r'(?:can|could|does|will)\s+(?:it|v7|the\s+(?:chat|widget|bot|assistant))\s+(?:also\s+)?(?:take|collect|capture|handle|pass|queue)\s+'
+                r'(?:a\s+)?(?:\w+\s+){0,3}(?:quote|callback|enquiry))\b',
+                question,
+                re.I,
+            )
+            and not re.search(r'\b(?:checkout\s+quote)\b', question, re.I)
+        )
+    )
+    if live_takeover and quote_capture_q:
+        reply = (
+            'Yes — once you turn on quote or callback requests in your workspace, the chat can collect a boiler quote '
+            'or callback enquiry (name, contact details and job description) and save it in Sales & Customers so your '
+            'team can follow up; nothing is booked or charged automatically.\n\n'
+            'No — V7 does not offer live chat takeover where a receptionist or staff member joins the same chat '
+            'window. Instead, your team follows up from the saved request by phone or email.'
+        )
+        return _finalize_buyer_reply(reply, 'platform_quote_example', question)
     if live_takeover:
         reply = (
             'No — V7 does not offer live chat takeover where your staff or receptionist join the same chat window.\n\n'
@@ -369,10 +436,6 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
     # 3) Quote-form example request (distinguish from general quote capture).
-    quote_example_q = bool(
-        re.search(r'\b(?:quote[- ]?form|enquiry[- ]?form|quote)\b', question, re.I)
-        and re.search(r'\b(?:example|demo|try\s+(?:it|one)|test\s+(?:it|one)|show\s+me|interactive|see\s+(?:an?|the)\s+example)\b', question, re.I)
-    )
     if quote_example_q:
         reply = (
             'There isn’t an interactive quote form you can submit in this public Vertex Seven demo, because it is set '
@@ -382,21 +445,15 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
 
-    # 4) Quote enquiry capture capability (e.g. boiler quote for a plumber).
-    quote_capture_q = bool(
-        re.search(r'\b(?:quote\s+(?:request|enquiry|inquiry|form)|collect\s+(?:a\s+)?(?:\w+\s+)?quote|'
-                  r'capture\s+(?:a\s+)?(?:\w+\s+)?quote|take\s+(?:a\s+)?(?:\w+\s+)?quote|'
-                  r'boiler\s+quote|job\s+quote|estimate\s+(?:request|enquiry))\b', question, re.I)
-        and not re.search(r'\b(?:checkout\s+quote)\b', question, re.I)
-    )
+    # 4) Quote / callback enquiry capture capability (e.g. boiler quote for a plumber).
     if quote_capture_q:
         reply = (
-            'Yes — once you turn on quote requests in your workspace, the chat can collect a quote enquiry directly '
-            'from website visitors.\n\n'
+            'Yes — once you turn on quote or callback requests in your workspace, the chat can collect a quote enquiry '
+            'for a callback directly from website visitors.\n\n'
             'It checks your saved services and coverage areas, collects the customer’s name, contact details and job '
-            'description (such as boiler details or postcode) in the built-in chat quote form, and saves the enquiry '
-            'under Sales & Customers in your workspace so your team can review and follow up. Nothing is booked, '
-            'confirmed or charged automatically.'
+            'description (such as boiler details or postcode) in the built-in chat form, and saves the enquiry under '
+            'Sales & Customers in your workspace so your team can call or email them back to follow up. Nothing is '
+            'booked, confirmed or charged automatically.'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
 
@@ -508,20 +565,47 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         )
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
-    # 12) Spending control / staying within an AI budget (e.g. "stay within £10 for around 50 enquiries").
+    # 12) Spending control / AI credit hard-budget check (e.g. "£5 hard limit for AI credit" or "stay within £10 for 50 enquiries").
+    spending_amounts = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
+    credit_budget_limit_q = bool(
+        spending_amounts
+        and re.search(r'\b(?:ai\s+(?:credit|budget|spend|spending|usage)|prepaid\s+credit|credit\s+(?:pack|budget|limit))\b', question, re.I)
+        and re.search(r'\b(?:hard\s+limit|limit|max(?:imum)?|budget|cap|only\s+(?:have|spend|want\s+to\s+spend)|'
+                      r'can[\'’]?t\s+(?:spend|go)\s+(?:over|above|more)|under|within|enough|buy)\b', question, re.I)
+        and not re.search(r'\b(?:starter|business\s+plan|scale|first\s+month|subscription)\b', question, re.I)
+    )
     spending_cap_q = bool(
-        re.search(r'\b(?:stay\s+within|keep\s+(?:my\s+|ai\s+)?(?:spend|spending|cost|costs|budget)\s+(?:under|within|below|at)|'
-                  r'cap\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|limit\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|'
-                  r'control\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|'
-                  r'(?:within|under)\s+£\d+(?:\.\d{1,2})?\s+for\s+(?:around\s+|about\s+)?\d+\s+(?:enquir\w*|chat\w*|message\w*|conversation\w*))\b',
-                  question, re.I)
+        credit_budget_limit_q
+        or re.search(
+            r'\b(?:stay\s+within|keep\s+(?:my\s+|ai\s+)?(?:spend|spending|cost|costs|budget)\s+(?:under|within|below|at)|'
+            r'cap\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|limit\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|'
+            r'control\s+(?:my\s+)?(?:ai\s+)?(?:spend|spending|budget)|'
+            r'(?:within|under)\s+£\d+(?:\.\d{1,2})?\s+for\s+(?:around\s+|about\s+)?\d+\s+(?:enquir\w*|chat\w*|message\w*|conversation\w*))\b',
+            question,
+            re.I,
+        )
     )
     if spending_cap_q:
-        amounts = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
-        cap_label = f'£{amounts[0]}' if amounts else '£10'
+        min_pack_pence = packs[0]['credit_pence']
+        min_pack_str = _money(min_pack_pence)
+        pack_list = ', '.join(_money(p['credit_pence']) for p in packs[:-1]) + ' and ' + _money(packs[-1]['credit_pence'])
+        if spending_amounts:
+            cap_val = Decimal(spending_amounts[0])
+            cap_pence = int((cap_val * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+            cap_label = _money(cap_pence)
+            if cap_pence < min_pack_pence:
+                reply = (
+                    f'No — you cannot buy a prepaid AI credit pack within a {cap_label} limit.\n\n'
+                    f'The smallest prepaid AI credit pack is {min_pack_str} before applicable tax (available packs are '
+                    f'{pack_list}). Optional £5 automatic recharge only tops up an existing active workspace after you '
+                    'explicitly authorise a saved card — it cannot be purchased as a standalone starting pack.'
+                )
+                return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
+        else:
+            cap_label = min_pack_str
         reply = (
-            f'To stay within a {cap_label} AI budget, load a single prepaid credit pack (starting from £10) and leave '
-            'automatic recharge turned off — it is off by default.\n\n'
+            f'To stay within a {cap_label} AI budget, load a single prepaid credit pack (starting from {min_pack_str}) '
+            'and leave automatic recharge turned off — it is off by default.\n\n'
             'Paid AI replies pause automatically when your balance runs out, with no automatic overage charges. To '
             'stretch your credit across more enquiries, choose a lower-cost model in AI Budget and keep instructions '
             'concise; actual usage depends on model rates and reply length.'
@@ -541,7 +625,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         budget_pence = int((budget * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
         min_pack = packs[0]['credit_pence']
         min_total = plan['monthly_pence'] + min_pack
-        dest_id = 'platform_plan_' + plan['id'] if plan['purchasable'] else 'platform_plans'
+        existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
+        dest_id = ('platform_plan_' + plan['id']) if (existing_customer and plan['purchasable']) else 'platform_apply'
         if budget_pence < min_total:
             reply = (
                 f'No — {_money(budget_pence)} does not cover {plan["name"]} with paid AI replies.\n\n'
@@ -565,46 +650,97 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                   r'bring\s+(?:my|our)\s+own\s+(?:phone\s+)?number)\b', question, re.I)
     )
 
-    # 15) Plan recommendation matched to actual stated needs (never upsell Business to website-only small teams).
+    # 15) Plan recommendation matched to ALL stated limits (staff, locations, channels) across current & prior turns.
     channel_lookup_q = bool(
         re.search(r'\b(?:which|what)\s+plans?\s+(?:includes?|has|have|comes?\s+with|supports?)\b', question, re.I)
     )
     recommend_q = bool(
         not channel_lookup_q
-        and re.search(r'\b(?:which\s+plan|what\s+plan|recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
-                      r'plan\s+(?:do\s+i\s+need|should\s+i\s+(?:pick|choose|get|buy)|fits?)|'
-                      r'help\s+me\s+(?:choose|pick)\s+(?:a\s+)?plan)\b', question, re.I)
+        and re.search(
+            r'\b(?:which\s+plan|what\s+plan|recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
+            r'plan\s+(?:do\s+i\s+need|should\s+i\s+(?:pick|choose|get|buy)|fits?)|'
+            r'help\s+me\s+(?:choose|pick)\s+(?:a\s+)?plan)\b',
+            question,
+            re.I,
+        )
     )
     if recommend_q and not re.search(r'\b(?:first\s+month|upfront|initial\s+(?:payment|cost))\b', question, re.I):
-        wants_phone = bool(re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*)\b', question, re.I))
-        wants_wa_or_email = bool(re.search(r'\b(?:whats\s*app|email\s+(?:channel|repl\w*|support|enquir\w*))\b', question, re.I))
+        combined_context = f'{prior} {question}'.strip()
+        wants_phone = bool(re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*)\b', combined_context, re.I))
+        wants_wa_or_email = bool(re.search(r'\b(?:whats\s*app|email\s+(?:channel|repl\w*|support|enquir\w*))\b', combined_context, re.I))
         website_only = bool(re.search(r'\b(?:only\s+(?:want|need)\s+website|just\s+website|website[- ]only|website\s+enquir\w*|website\s+chat\s+only)\b', question, re.I))
-        staff_nums = [int(n) for n in re.findall(r'\b(\d+)\s*(?:staff|employees?|people|person|users?)\b', question, re.I)]
-        word_staff = 2 if re.search(r'\b(?:two[- ]person|2[- ]person|couple\s+of\s+us)\b', question, re.I) else 0
-        max_staff = max(staff_nums + [word_staff])
-        if wants_phone and not website_only:
+        staff_nouns = r'staff(?:\s+accounts?)?|employees?|people|person|team\s+members?|users?|advisors?|receptionists?'
+        loc_nouns = r'locations?|branches?|sites?|offices?|shops?|stores?'
+        max_staff = max(_extract_count(question, staff_nouns), _extract_count(prior, staff_nouns))
+        max_locations = max(_extract_count(question, loc_nouns), _extract_count(prior, loc_nouns))
+        existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
+
+        if max_staff > 15 or max_locations > 15:
+            reply = (
+                'None of our three standard public plans covers more than 15 staff accounts or 15 locations.\n\n'
+                'Scale (£349/month before applicable tax) is our largest public plan with up to 15 locations and 15 '
+                'staff accounts plus the business owner. Contact the Vertex Seven team so we can discuss your setup.'
+            )
+            return _finalize_buyer_reply(reply, 'platform_contact', question)
+
+        if max_staff > 5 or max_locations > 5 or (wants_phone and not website_only):
             scale = named_plan('Scale') or plans[-1]
+            if max_staff > 5:
+                lead = (
+                    f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit for '
+                    f'{max_staff} staff — Starter only supports 2 staff accounts and Business supports 5, while Scale '
+                    'covers up to 15 staff accounts plus the business owner.'
+                )
+            elif max_locations > 5:
+                lead = (
+                    f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit for '
+                    f'{max_locations} locations — Starter covers 1 location and Business covers 5, while Scale covers '
+                    'up to 15 locations.'
+                )
+            else:
+                lead = (
+                    f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit if you '
+                    'want experimental phone calling alongside website chat, email and WhatsApp.'
+                )
             reply = (
-                f'Scale ({_money(scale["monthly_pence"])}/month before applicable tax) is the right fit if you want '
-                'experimental phone calling alongside website chat, email and WhatsApp.\n\n'
-                'It covers up to 15 locations and 15 staff accounts plus the business owner. AI credit is separately '
-                'prepaid (packs from £10), and WhatsApp/phone require your own business number and provider setup '
-                '(Meta or Twilio; separate charges).'
+                f'{lead}\n\n'
+                'Scale includes website chat, email, WhatsApp and experimental phone calling, up to 15 locations and '
+                '15 staff accounts plus the business owner. AI credit is separately prepaid (packs from £10), and '
+                'WhatsApp/phone require your own business number and provider setup (Meta or Twilio; separate charges). '
+                'Apply first with no payment taken — you choose your plan after approval.'
             )
             if keep_number_q:
                 reply += '\n\nYes — you keep and bring your own business phone number (or rent one from a provider).'
-            return _finalize_buyer_reply(reply, 'platform_plan_scale', question)
-        if (wants_wa_or_email or max_staff > 2) and not website_only:
+            return _finalize_buyer_reply(reply, 'platform_plan_scale' if existing_customer else 'platform_apply', question)
+
+        if max_staff > 2 or max_locations > 1 or (wants_wa_or_email and not website_only):
             business = named_plan('Business') or plans[1]
+            if max_staff > 2:
+                lead = (
+                    f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit for '
+                    f'{max_staff} staff — Starter is limited to 2 staff accounts, while Business covers up to 5 staff '
+                    'accounts plus the business owner.'
+                )
+            elif max_locations > 1:
+                lead = (
+                    f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit for '
+                    f'{max_locations} locations — Starter is limited to 1 location, while Business covers up to 5 locations.'
+                )
+            else:
+                lead = (
+                    f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit if '
+                    'you need WhatsApp or email support, or up to 5 locations and 5 staff accounts plus the business owner.'
+                )
             reply = (
-                f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit if you '
-                'need WhatsApp or email support, or up to 5 locations and 5 staff accounts plus the business owner.\n\n'
+                f'{lead}\n\n'
                 'AI credit is separately prepaid (packs from £10), and WhatsApp requires your own business number and '
-                'Meta/Twilio provider setup (provider charges are separate).'
+                'Meta/Twilio provider setup (provider charges are separate). Apply first with no payment taken — you '
+                'choose your plan after approval.'
             )
             if keep_number_q:
                 reply += '\n\nYes — you keep and bring your own business phone number (or rent one from a provider).'
-            return _finalize_buyer_reply(reply, 'platform_plan_business', question)
+            return _finalize_buyer_reply(reply, 'platform_plan_business' if existing_customer else 'platform_apply', question)
+
         starter = named_plan('Starter') or plans[0]
         reply = (
             f'Starter ({_money(starter["monthly_pence"])}/month before applicable tax) is the right fit for a small '
@@ -612,12 +748,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'It covers website chat, 1 location, and up to 2 staff accounts plus the business owner — you do not need '
             '£199/month Business unless you want email/WhatsApp or more staff and locations. Prepaid AI credit is '
             'separate (smallest pack £10, making £109/month example first-month spend before applicable tax without '
-            'optional £100 setup assistance).'
+            'optional £100 setup assistance). Apply first with no payment taken — you choose your plan after approval.'
         )
         if keep_number_q:
             reply += ('\n\nYes — if you later add WhatsApp on Business or experimental phone calling on Scale, you '
                       'keep and bring your own business phone number (number rental and Meta/Twilio charges are separate).')
-        return _finalize_buyer_reply(reply, 'platform_plan_starter', question)
+        return _finalize_buyer_reply(reply, 'platform_plan_starter' if existing_customer else 'platform_apply', question)
 
     # 16) Authoritative channel, prepaid credit, first-month, and setup assistance questions.
     channel = bool(re.search(r'\b(?:whats\s*app|channels?|phone (?:handling|calls?|receptionist|support)|'
@@ -687,8 +823,9 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             lines.append(f'If you also choose guided setup, those three items come to '
                          f'{_money(monthly + credit_pence + plan["setup_pence"])} before any applicable '
                          'tax or an accepted discount.')
+    existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
     if first and plan['purchasable']:
-        dest_id = 'platform_plan_' + plan['id']
+        dest_id = ('platform_plan_' + plan['id']) if existing_customer else 'platform_apply'
     elif credit and not channel and not first and not setup:
         dest_id = 'platform_credit_terms'
     else:
