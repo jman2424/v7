@@ -567,6 +567,10 @@ def test_public_chat_route_keeps_mixed_buyer_questions_on_track(client, app, mon
      'Scale is £349/month', 'Starter does not meet the needs you listed', '/console/?apply=1'),
     ('I only need website chat. How much is my first month on Starter with £25 AI credit?',
      'Starter is £99/month', '£124', '/console/?apply=1'),
+    ('Can I buy phone calls or WhatsApp today? What is the first month for just website chat at 3 locations?',
+     'Business is £199/month', '£209', '/console/?apply=1'),
+    ('I only need website chat and email handling. What is the first-month cost with £10 AI credit?',
+     'Business is £199/month', '£209', '/console/?apply=1'),
     ('We need 20 staff accounts and website chat. How much is the first month including a £10 AI top-up?',
      'None of our three standard public plans covers 20 staff accounts', 'Contact the Vertex Seven team', '/contact'),
 ])
@@ -585,6 +589,18 @@ def test_price_followup_uses_later_requirements_not_the_earlier_plan_name(client
                             'conversation_history': [
                                 {'role': 'user', 'content': 'I was looking at Starter.'},
                                 {'role': 'user', 'content': 'We actually need three locations.'},
+                            ],
+                        })
+    assert response['reply'].startswith('Business is £199/month')
+    assert '£209' in response['reply']
+
+
+def test_later_channel_requirement_can_expand_website_only_quote(client, monkeypatch):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch),
+                        'Actually, we need WhatsApp too. What would the first month cost?', {
+                            'conversation_history': [
+                                {'role': 'user', 'content': 'I only need website chat.'},
                             ],
                         })
     assert response['reply'].startswith('Business is £199/month')

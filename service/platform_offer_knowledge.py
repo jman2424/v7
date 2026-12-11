@@ -419,12 +419,12 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
         no_phone = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+(?:phone|calls?|voice)\b', turn, re.I))
         no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not(?:\s+need\w*)?)\s+whats\s*app\b', turn, re.I))
         no_email = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+email\b', turn, re.I))
-        web_only = bool(re.search(r'\b(?:only\s+(?:want|need)\s+website|just\s+website|website[- ]only|website\s+enquir\w*\s+only|website\s+chat\s+only|only\s+website\s+chat)\b', turn, re.I))
-        if web_only:
-            profile.website_only = True
-            profile.wants_phone = False
-            profile.wants_whatsapp = False
-            profile.wants_email = False
+        web_only = bool(re.search(
+            r'\b(?:(?:only\s+(?:want|need)|just|only)\s+website\s+(?:chat|enquir\w*)'
+            r'(?!\s*,?\s*(?:and|or|plus|alongside|with|&)\s+(?:email|whats\s*app|phone|voice)\b)|'
+            r'website[- ]only|website\s+(?:chat|enquir\w*)\s+only)\b',
+            turn, re.I,
+        ))
         if re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*|answer\s+(?:the\s+)?phone)\b', turn, re.I):
             profile.wants_phone = not no_phone
             if profile.wants_phone:
@@ -444,6 +444,13 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
             if profile.wants_email:
                 profile.website_only = False
         elif no_email:
+            profile.wants_email = False
+        # The scope of the quote is explicit; mentioning other channels in a
+        # separate question this turn does not add them to the requested plan.
+        if web_only:
+            profile.website_only = True
+            profile.wants_phone = False
+            profile.wants_whatsapp = False
             profile.wants_email = False
 
         amounts = _extract_gbp_pence(turn)
@@ -1148,6 +1155,11 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         if fit_note:
             lines.append(fit_note)
     if channel:
+        if re.search(
+            r'\b(?:can|could|how\s+can)\s+(?:i|we)\s+(?:buy|purchase)\s+'
+            r'(?:ai\s+)?(?:phone\b|whats\s*app\b)', question, re.I,
+        ):
+            lines.append('You can apply today at no charge; you can only pay for a plan after approval.')
         lines.append(knowledge['channel_availability'])
     if credit or first:
         lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '

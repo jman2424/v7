@@ -244,6 +244,7 @@ def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client,
                        'and what would I actually pay in my first month for just website chat?')
         assert 'Starter is £99/month' in plumbing and '£109' in plumbing
         assert '£209' not in plumbing and 'Business includes website chat, email and whatsapp' in plumbing
+        assert 'only pay for a plan after approval' in plumbing
         also = ask('What is the total first month with £25 AI credit?', {
             'conversation_history': [{'role': 'user', 'content': 'What about the Business plan?'}],
         })
