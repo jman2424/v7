@@ -18,7 +18,7 @@ from service import session_store
 from service.account_service import valid_account_email
 from service.plan_catalog import get_plan
 
-APPLICATION_TERMS_VERSION = 'application-terms-20261117-2'
+APPLICATION_TERMS_VERSION = 'application-terms-20261211-1'
 
 STATES = ('PENDING_REVIEW', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED')
 DEFAULT_POLICY = (

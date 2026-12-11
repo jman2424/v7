@@ -427,6 +427,34 @@ def test_legal_pages_are_findable_and_show_the_current_application_terms(seo_cli
     assert 'separate opt-in and payment authorisation' in terms.text
 
 
+def test_buyers_can_find_payment_terms_refund_help_and_receipts(seo_client):
+    pricing = seo_client.get('/pricing')
+    terms = seo_client.get('/terms')
+    assert pricing.status_code == terms.status_code == 200
+    pricing_links = PublicAnchors()
+    pricing_links.feed(pricing.text)
+    for fragment in ('cancellation', 'refunds', 'receipts'):
+        assert f'id="{fragment}"' in terms.text
+        assert any(link['href'] == f'/terms#{fragment}' for link in pricing_links.links)
+
+    terms_links = PublicAnchors()
+    terms_links.feed(terms.text)
+    assert {
+        '/console/billing?view=subscription',
+        '/console/billing?view=spending',
+        'mailto:support@vertex-seven.com',
+    } <= {link['href'] for link in terms_links.links}
+    assert 'Confirm cancellation in Stripe to stop renewal at the end of the current billing period.' in terms.text
+    assert 'does not automatically refund earlier subscription payments, optional one-time setup assistance' in terms.text
+    assert 'To request a subscription or setup assistance refund' in terms.text
+    assert 'duplicate, incorrect or unauthorised charge' in terms.text
+    assert 'We do not offer discretionary refunds of unused AI credit' in terms.text
+    assert 'previously accepted terms and legally protected rights remain in force' in terms.text
+    assert 'Your statutory rights are unaffected.' in terms.text
+    assert 'Payment history' in terms.text
+    assert 'available receipt links' in terms.text
+
+
 def test_faq_schema_matches_visible_answers_and_current_prices(seo_client, monkeypatch):
     from service.public_faq_content import public_faq
 

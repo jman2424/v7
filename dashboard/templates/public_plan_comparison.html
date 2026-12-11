@@ -22,6 +22,7 @@
       <p class="pricing-note">Your workspace includes the embed snippet and guidance; your team or website developer adds it to your website. One-time assistance is an optional add-on.</p>
       <p class="pricing-note">A short business application and personal approval are required before payment. Existing customers can manage subscriptions from their workspace.</p>
       {% if not subscription_vat_percent %}<p class="pricing-note">Prices shown are final GBP amounts. VAT is not currently charged.</p>{% endif %}
+      <p class="pricing-note">Read the <a href="/terms#cancellation">cancellation terms</a>, <a href="/terms#refunds">how to request a refund</a> and <a href="/terms#receipts">where to find invoices and receipts</a>.</p>
       {% if referral_offer is defined and referral_offer.enabled %}
       <aside class="referral-offer" aria-labelledby="referral-offer-title">
         <div><p class="offer-label">REFER A BUSINESS</p><h3 id="referral-offer-title"><span>{{ referral_offer.percent }}%</span> <span>off one subscription month for both businesses</span></h3>
