@@ -4,6 +4,21 @@ VAT_PERCENT = 20
 SETUP_ASSISTANCE_PENCE = 10000
 # Packs displayed for new purchases; historical checkout identifiers remain valid.
 PUBLIC_AI_TOPUP_PENCE = (1000, 2500, 5000)
+# Server-owned monthly scheduled AI credit packs (net GBP pence credited to wallet).
+MONTHLY_AI_PACKS = {
+    'gbp_10': 1000,
+    'gbp_25': 2500,
+    'gbp_50': 5000,
+}
+DEFAULT_MONTHLY_AI_PACK = 'gbp_10'
+# Stripe Tax product code for Software as a Service (SaaS) - General - Electronically Supplied Services.
+STRIPE_SAAS_TAX_CODE = 'txcd_10103001'
+
+
+def stripe_automatic_tax_enabled():
+    """Enable Stripe Automatic Tax only after Stripe Tax is configured in Stripe Dashboard."""
+    import os
+    return os.getenv('V7_STRIPE_AUTOMATIC_TAX', 'false').strip().lower() == 'true'
 
 
 def vat_percent():

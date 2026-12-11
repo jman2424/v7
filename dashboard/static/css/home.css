@@ -134,6 +134,8 @@
 .plan-price { margin-block-start: var(--v7-space-5); font-family: var(--v7-font-display); font-size: 3.25rem; font-weight: 600; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .plan-price small { font-family: var(--v7-font-body); font-size: var(--v7-text-sm); font-weight: 500; letter-spacing: 0; color: var(--v7-muted); }
 .plan-setup { margin-block-start: var(--v7-space-3); font-size: 0.9375rem; font-weight: 600; }
+.plan-ai-plus { margin-block-start: 0.5rem; font-size: var(--v7-text-sm); color: var(--v7-muted); line-height: 1.45; }
+.plan-ai-plus strong { color: var(--v7-accent); font-weight: 700; }
 .plan-tax { margin-block-start: 0.25rem; font-size: var(--v7-text-sm); color: var(--v7-muted); }
 .plan-tax strong { color: var(--v7-ink-soft); font-weight: 650; }
 .plan-highlights { display: grid; gap: var(--v7-space-3); margin: var(--v7-space-5) 0 0; padding: var(--v7-space-5) 0 0; list-style: none; border-block-start: 1px solid var(--v7-line); font-size: 0.9375rem; }
@@ -147,8 +149,8 @@
 .pricing-plans .feature .button { align-self: stretch; margin-block-start: var(--v7-space-5); }
 .pricing-plans .feature-green { background: var(--v7-brand); border-color: var(--v7-brand-line); color: var(--v7-on-brand); }
 .pricing-plans .feature-green :is(.plan-name, .plan-price) { color: var(--v7-on-brand); }
-.pricing-plans .feature-green :is(.card-number, .plan-price small, .plan-tax, .plan-exclusion) { color: var(--v7-on-brand-muted); }
-.pricing-plans .feature-green .plan-tax strong { color: var(--v7-on-brand); }
+.pricing-plans .feature-green :is(.card-number, .plan-price small, .plan-ai-plus, .plan-tax, .plan-exclusion) { color: var(--v7-on-brand-muted); }
+.pricing-plans .feature-green :is(.plan-tax strong, .plan-ai-plus strong) { color: var(--v7-on-brand); }
 .pricing-plans .feature-green .plan-highlights { border-color: var(--v7-brand-line); }
 .pricing-plans .feature-green .plan-highlights li::before { border-color: var(--v7-mint); }
 .pricing-plans .feature-green .button-dark { background: var(--v7-signal); border-color: var(--v7-signal); color: var(--v7-on-signal); }

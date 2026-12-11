@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 from service import session_store, subscriptions, usage_wallet
-from service.plan_catalog import vat_percent
+from service.plan_catalog import STRIPE_SAAS_TAX_CODE, stripe_automatic_tax_enabled, vat_percent
 
 _PACKS = {"gbp_5": 500, "gbp_20": 2000, "gbp_50": 5000, "gbp_10": 1000, "gbp_25": 2500}
 _KIND = "ai_credit"
@@ -165,7 +165,8 @@ def checkout(tenant, email, pack_id, request_id, base_url):
         if row["pack_id"] != pack_id:
             raise ValueError("usage_request_mismatch")
     else:
-        tax_rate = subscriptions._tax()
+        auto_tax = stripe_automatic_tax_enabled()
+        tax_rate = 'automatic_tax' if auto_tax else subscriptions._tax()
         pack = next(item for item in packs() if item["id"] == pack_id)
         with subscriptions.connection(tenant) as db:
             _schema(db)
@@ -185,7 +186,8 @@ def checkout(tenant, email, pack_id, request_id, base_url):
         # Stripe may discard an idempotency key after 24 hours. Never create a
         # second unknown session by retrying an old ambiguous network failure.
         raise ValueError('usage_checkout_requires_review')
-    metadata = {"tenant": tenant, "kind": _KIND, "usage_ref": row["reference"], "usage_version": _VERSION, "pack_id": pack_id}
+    metadata = {"tenant": tenant, "kind": _KIND, "purpose": "ai_credit", "usage_ref": row["reference"], "usage_version": _VERSION, "pack_id": pack_id}
+    auto_tax = row["tax_rate"] == "automatic_tax"
     data = {"mode": "payment", "managed_payments[enabled]": "false",
             "client_reference_id": tenant, "invoice_creation[enabled]": "true",
             "success_url": base_url + "/console/subscription?" + urlencode({"tenant": tenant, "credit": "processing"}),
@@ -194,14 +196,21 @@ def checkout(tenant, email, pack_id, request_id, base_url):
             "line_items[0][price_data][unit_amount]": row["subtotal_pence"],
             "line_items[0][price_data][tax_behavior]": "exclusive",
             "line_items[0][price_data][product_data][name]": "V7 prepaid AI processing credit",
-            "automatic_tax[enabled]": "false"}
-    if row['tax_rate']:
+            "automatic_tax[enabled]": "true" if auto_tax else "false"}
+    if auto_tax:
+        data["billing_address_collection"] = "required"
+        data["tax_id_collection[enabled]"] = "true"
+        data["line_items[0][price_data][product_data][tax_code]"] = STRIPE_SAAS_TAX_CODE
+    elif row['tax_rate']:
         data['line_items[0][tax_rates][0]'] = row['tax_rate']
     with subscriptions.connection(tenant) as db:
         saved = db.execute("SELECT customer FROM billing_contracts WHERE tenant=? AND kind IN ('platform','implementation') "
                            "AND customer IS NOT NULL ORDER BY CASE WHEN kind='platform' THEN 0 ELSE 1 END LIMIT 1", (tenant,)).fetchone()
     if saved and saved['customer']:
         data['customer'] = _id(saved['customer'], 'cus')
+        if auto_tax:
+            data['customer_update[address]'] = 'auto'
+            data['customer_update[name]'] = 'auto'
     else:
         # Billing identity belongs to the company, never the platform operator
         # who opened this checkout. Stripe collects it on the hosted form.
@@ -273,6 +282,8 @@ def _refresh_checkout(row):
 
 
 def _tax_verified(stripe, row):
+    if row['tax_rate'] == 'automatic_tax':
+        return
     if row['vat_percent'] == 0:
         if row['tax_rate'] or row['tax_pence'] or row['total_pence'] != row['subtotal_pence']:
             raise ValueError('usage_payment_tax_mismatch')
@@ -328,9 +339,13 @@ def _fulfill(checkout_id, *, event_id="", canonical_dispute=None):
             return False
         raise ValueError("usage_checkout_not_paid")
     _integer(checkout.get("amount_subtotal"), row["subtotal_pence"])
-    _integer(checkout.get("amount_total"), row["total_pence"])
     details = checkout.get("total_details") or {}
-    _integer(details.get("amount_tax"), row["tax_pence"])
+    if row["tax_rate"] == "automatic_tax":
+        expected_tax = _integer(details.get("amount_tax"))
+        expected_total = _integer(checkout.get("amount_total"), row["subtotal_pence"] + expected_tax)
+    else:
+        expected_tax = _integer(details.get("amount_tax"), row["tax_pence"])
+        expected_total = _integer(checkout.get("amount_total"), row["total_pence"])
     _integer(details.get("amount_discount"), 0)
     _integer(details.get("amount_shipping"), 0)
     if checkout.get("discounts") or not (checkout.get("invoice_creation") or {}).get("enabled"):
@@ -344,8 +359,8 @@ def _fulfill(checkout_id, *, event_id="", canonical_dispute=None):
         raise ValueError("usage_checkout_items_mismatch")
     _integer(item.get("quantity"), 1)
     _integer(item.get("amount_subtotal"), row["subtotal_pence"])
-    _integer(item.get("amount_total"), row["total_pence"])
-    _integer(item.get("amount_tax"), row["tax_pence"])
+    _integer(item.get("amount_total"), expected_total)
+    _integer(item.get("amount_tax"), expected_tax)
     price = item.get("price") or {}
     if item.get("currency") != "gbp" or price.get("currency") != "gbp" or price.get("type") != "one_time" or price.get("recurring") or price.get("tax_behavior") != "exclusive":
         raise ValueError("usage_checkout_items_mismatch")
@@ -356,17 +371,17 @@ def _fulfill(checkout_id, *, event_id="", canonical_dispute=None):
     _metadata(payment, row)
     if payment.get("status") != "succeeded":
         raise ValueError("usage_payment_not_succeeded")
-    _integer(payment.get("amount"), row["total_pence"])
-    _integer(payment.get("amount_received"), row["total_pence"])
+    _integer(payment.get("amount"), expected_total)
+    _integer(payment.get("amount_received"), expected_total)
     charge_id = _id(payment.get("latest_charge"), "ch")
     charge = stripe.stripe_request("GET", "/v1/charges/" + charge_id)
     _common(charge, row, "ch", charge_id)
     if charge.get("payment_intent") != payment_id or charge.get("paid") is not True or charge.get("captured") is not True or charge.get("status") != "succeeded":
         raise ValueError("usage_charge_mismatch")
-    _integer(charge.get("amount"), row["total_pence"])
-    _integer(charge.get("amount_captured"), row["total_pence"])
+    _integer(charge.get("amount"), expected_total)
+    _integer(charge.get("amount_captured"), expected_total)
     refunded = _integer(charge.get("amount_refunded"))
-    if refunded > row["total_pence"]:
+    if refunded > expected_total:
         raise ValueError("usage_refund_amount_mismatch")
     invoice_id = _id(checkout.get("invoice"), "in")
     invoice = stripe.stripe_request("GET", "/v1/invoices/" + invoice_id)
@@ -374,8 +389,8 @@ def _fulfill(checkout_id, *, event_id="", canonical_dispute=None):
     _metadata(invoice, row)
     if invoice.get("status") != "paid" or invoice.get("subscription") or (invoice.get("parent") or {}).get("subscription_details"):
         raise ValueError("usage_invoice_mismatch")
-    _integer(invoice.get("total"), row["total_pence"])
-    _integer(invoice.get("amount_paid"), row["total_pence"])
+    _integer(invoice.get("total"), expected_total)
+    _integer(invoice.get("amount_paid"), expected_total)
     _integer(invoice.get("amount_remaining"), 0)
     _integer(invoice.get("total_excluding_tax"), row["subtotal_pence"])
     disputed, dispute_states = _disputed(stripe, charge, row, canonical_dispute)
@@ -392,7 +407,7 @@ def _fulfill(checkout_id, *, event_id="", canonical_dispute=None):
             raise ValueError("usage_payment_binding_mismatch")
         db.execute("UPDATE usage_checkout_requests SET checkout=?,payment_id=?,invoice_id=? WHERE tenant=? AND reference=?",
                    (checkout_id, payment_id, invoice_id, row["tenant"], row["reference"]))
-    usage_wallet.apply_payment(row["tenant"], row["reference"], payment_id, row["credit_pence"], row["total_pence"],
+    usage_wallet.apply_payment(row["tenant"], row["reference"], payment_id, row["credit_pence"], expected_total,
                                invoice_id=invoice_id, receipt_url=receipt, refunded_pence=refunded,
                                disputed=disputed, dispute_states=dispute_states, event_id=event_id)
     usage_wallet.reconcile_payment(row["tenant"], payment_id, refunded, disputed=disputed,
@@ -448,11 +463,32 @@ def handle_usage_event(event):
     else:
         charge_id = _id(obj.get("id"), "ch")
     charge = stripe.stripe_request("GET", "/v1/charges/" + charge_id)
-    payment = stripe.stripe_request("GET", "/v1/payment_intents/" + _id(charge.get("payment_intent"), "pi"))
-    if not isinstance(payment.get("metadata"), dict) or payment["metadata"].get("kind") != _KIND:
-        return False
-    row = _metadata(payment)
-    if not row["checkout"]:
-        raise ValueError("usage_checkout_binding_pending")
-    _fulfill(row["checkout"], event_id=event_id, canonical_dispute=canonical_dispute)
-    return True
+    payment_intent_id = charge.get("payment_intent")
+    if isinstance(payment_intent_id, str) and re.fullmatch(r"pi_[A-Za-z0-9_]+", payment_intent_id):
+        payment = stripe.stripe_request("GET", "/v1/payment_intents/" + payment_intent_id)
+        if isinstance(payment.get("metadata"), dict) and payment["metadata"].get("kind") == _KIND:
+            row = _metadata(payment)
+            if not row["checkout"]:
+                raise ValueError("usage_checkout_binding_pending")
+            _fulfill(row["checkout"], event_id=event_id, canonical_dispute=canonical_dispute)
+            return True
+    charge_invoice_id = charge.get("invoice")
+    if isinstance(charge_invoice_id, str) and re.fullmatch(r"in_[A-Za-z0-9]+", charge_invoice_id):
+        inv = stripe.stripe_request("GET", "/v1/invoices/" + charge_invoice_id)
+        parent_sub = ((inv.get("parent") or {}).get("subscription_details") or {}).get("subscription") or inv.get("subscription")
+        if isinstance(parent_sub, str) and re.fullmatch(r"sub_[A-Za-z0-9]+", parent_sub):
+            sub = stripe.stripe_request("GET", "/v1/subscriptions/" + parent_sub)
+            sub_meta = sub.get("metadata") or {}
+            if sub_meta.get("kind") == "ai_monthly":
+                tenant = sub_meta.get("tenant")
+                if isinstance(tenant, str) and session_store._TENANT_KEY.fullmatch(tenant):
+                    refunded = _integer(charge.get("amount_refunded"))
+                    disputed = bool(charge.get("disputed")) or bool(canonical_dispute and canonical_dispute.get("status") not in {"won", "warning_closed"})
+                    dispute_states = None
+                    if canonical_dispute and isinstance(canonical_dispute.get("id"), str):
+                        status = "won" if canonical_dispute.get("status") in {"won", "warning_closed"} else "lost" if canonical_dispute.get("status") == "lost" else "open"
+                        dispute_states = {canonical_dispute["id"]: status}
+                    usage_wallet.reconcile_payment(tenant, "ai-monthly:" + charge_invoice_id, refunded,
+                                                   disputed=disputed, dispute_states=dispute_states, event_id=event_id)
+                    return True
+    return False

@@ -175,6 +175,7 @@ def customer_report(tenant, *, page=1):
             'spent_this_month_pence':monthly,'pending_this_month_pence':pending,
             'blocked_reason':current['blocked_reason'],'live_available':live_recharge_allowed(),
             'attempts':attempts},
+        'monthly_schedule':subscriptions.monthly_ai_schedule(tenant),
         'alerts':{'enabled':bool(current['alerts_enabled']),'email_enabled':bool(current['email_alerts']),
             'threshold_pence':current['alert_threshold_pence'],'threshold_choices':sorted(ALERTS)},
         'initial_pack':current['initial_pack'],'notifications':notices,

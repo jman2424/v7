@@ -72,6 +72,57 @@ def checkout_post():
     return jsonify({key:result.get(key) for key in ('url','status','credit_pence','total_pence')})
 
 
+@bp.post('/schedule')
+def schedule_post():
+    tenant,actor = _tenant(owner=True)
+    data = _body({'pack_id'})
+    if not isinstance(data.get('pack_id'),str) or data['pack_id'] not in {'gbp_10','gbp_25','gbp_50'}:
+        raise budget.BudgetError('invalid_usage_pack')
+    from service import subscriptions
+    try:
+        result = subscriptions.checkout_monthly_ai(tenant,actor['email'],data['pack_id'],get_container().settings.BASE_URL.rstrip('/'))
+    except ApplicationError as exc:
+        return jsonify(error=exc.code),exc.status
+    except ValueError:
+        current_app.logger.warning('AI Budget monthly schedule checkout rejected')
+        return jsonify(error='budget_checkout_unavailable'),409
+    from routes.admin_api_routes import _audit
+    _audit('billing.ai_budget_schedule',tenant,after={'pack_id':data['pack_id']})
+    return jsonify(result)
+
+
+@bp.post('/schedule/cancel')
+def schedule_cancel_post():
+    tenant,_ = _tenant(owner=True)
+    _body(set())
+    from service import subscriptions
+    try:
+        result = subscriptions.manage_monthly_ai(tenant,cancel_at_end=True)
+    except ApplicationError as exc:
+        return jsonify(error=exc.code),exc.status
+    except ValueError:
+        return jsonify(error='budget_request_unavailable'),409
+    from routes.admin_api_routes import _audit
+    _audit('billing.ai_budget_schedule_cancel',tenant)
+    return jsonify(result)
+
+
+@bp.post('/schedule/reactivate')
+def schedule_reactivate_post():
+    tenant,_ = _tenant(owner=True)
+    _body(set())
+    from service import subscriptions
+    try:
+        result = subscriptions.manage_monthly_ai(tenant,cancel_at_end=False)
+    except ApplicationError as exc:
+        return jsonify(error=exc.code),exc.status
+    except ValueError:
+        return jsonify(error='budget_request_unavailable'),409
+    from routes.admin_api_routes import _audit
+    _audit('billing.ai_budget_schedule_reactivate',tenant)
+    return jsonify(result)
+
+
 @bp.post('/automatic-recharge/authorise')
 def authorise_post():
     tenant,actor = _tenant(owner=True)

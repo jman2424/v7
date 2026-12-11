@@ -11,12 +11,15 @@
   export let showInitialBudgetChoice=false;
   export let presentation:'full'|'initial'|'history'='full';
   type Recharge={enabled:boolean;amount_pence:number;threshold_pence:number;cap_pence:number;cap_choices:number[];spent_this_month_pence:number;pending_this_month_pence:number;blocked_reason:string;live_available:boolean;attempts:{status:string;amount_pence:number;created:number;failure_code:string}[]};
-  type Budget={initial_pack:string;processing_available:boolean;checkout_requests:{pack_id:string;request_id:string;status:string}[];available_pence:number;balance_pence:number;pending_usage_pence:number;added_pence:number;used_pence:number;monthly_spent_pence:number;month:string;paused:boolean;review_required:boolean;configured:boolean;internal:boolean;packs:{id:string;credit_pence:number;total_pence:number;tax_pence:number}[];transactions:{label:string;created:number|string;amount_pence:number;direction:string;receipt_url:string|null;less_than_penny?:boolean}[];page:number;has_next:boolean;automatic_recharge:Recharge;alerts:{enabled:boolean;email_enabled:boolean;threshold_pence:number;threshold_choices:number[]};notifications:{id:string;kind:string;created:number;seen:boolean;details:Record<string,unknown>}[];terms:{rates_url:string;month_reset:string;summary:string}};
+  type MonthlySchedule={enabled:boolean;status:string;pack_id:string;credit_pence:number;next_due:number|null;cancel_at_end:boolean;checkout_pending:boolean;automatic_tax?:boolean;packs:{id:string;credit_pence:number;total_pence:number;tax_pence:number}[]};
+  type Budget={initial_pack:string;processing_available:boolean;checkout_requests:{pack_id:string;request_id:string;status:string}[];available_pence:number;balance_pence:number;pending_usage_pence:number;added_pence:number;used_pence:number;monthly_spent_pence:number;month:string;paused:boolean;review_required:boolean;configured:boolean;internal:boolean;packs:{id:string;credit_pence:number;total_pence:number;tax_pence:number}[];transactions:{label:string;created:number|string;amount_pence:number;direction:string;receipt_url:string|null;less_than_penny?:boolean}[];page:number;has_next:boolean;automatic_recharge:Recharge;monthly_schedule?:MonthlySchedule;alerts:{enabled:boolean;email_enabled:boolean;threshold_pence:number;threshold_choices:number[]};notifications:{id:string;kind:string;created:number;seen:boolean;details:Record<string,unknown>}[];terms:{rates_url:string;month_reset:string;summary:string}};
   const dispatch=createEventDispatcher<{initialbudget:{total_pence:number};creditstatus:{tenant:string;alerts:{code:string;message:string}[]}}>();
   let data:Budget|null=null;
   let busy=false,error='',message='',page=1;
   let alertsEnabled=true,emailEnabled=false,alertThreshold=200,cap=2500;
   let reviewRecharge=false,accepted=false,initialPack='';
+  let schedulePack='gbp_10',scheduleTouched=false;
+  $: if(data?.monthly_schedule?.pack_id && !scheduleTouched) schedulePack=data.monthly_schedule.pack_id;
   let controller:AbortController|undefined;
   let disposed=false,confirmedReturn=false;
   const requestIds=new Map<string,string>();
@@ -107,6 +110,23 @@
       {#if showInitialBudgetChoice}<article class="panel"><h3>{$t('Initial AI budget')}</h3><form on:submit|preventDefault={()=>action('/preferences',{initial_pack:initialPack})}><label>{$t('Choose initial funding')}<select bind:value={initialPack} disabled={busy||!canManageBilling}><option value="">{$t('Choose later')}</option>{#each data.packs as pack}<option value={pack.id}>{money(pack.credit_pence)}</option>{/each}</select></label><p>{$t('Save your initial funding choice, then complete its separate checkout after business activation. This choice does not take payment or create a monthly purchase.')}</p><button disabled={busy||!canManageBilling}>{$t('Save initial budget choice')}</button></form></article>{/if}
       {#if presentation==='full'}<div class="budget-grid">
         <article class="panel"><h3>{$t('Add funds')}</h3><p>{$t('Choose a one-time amount. No automatic monthly purchase is created.')}</p><div class="fund-buttons">{#each data.packs as pack}<button disabled={busy||!canManageBilling||!data.configured} on:click={()=>action('/checkout',{pack_id:pack.id,request_id:requestId('funds:'+pack.id)})}>{money(pack.credit_pence)}{#if pack.tax_pence}<small>{$t('Pay {price} including VAT',{price:money(pack.total_pence)})}</small>{/if}</button>{/each}</div><p class="small">{$t('You receive the full advertised AI balance. Payment processing fees are not taken from it.')}</p></article>
+        <article class="panel"><h3>{$t('Monthly scheduled AI credit')}</h3><p>{$t('Schedule a fixed £10, £25 or £50 AI credit top-up each month via Stripe. Change the amount or cancel renewal at any time.')}</p>
+          {#if data.monthly_schedule?.enabled}
+            <strong>{$t('Current schedule: {amount} / month',{amount:money(data.monthly_schedule.credit_pence)})}</strong>
+            {#if data.monthly_schedule.next_due}<p>{data.monthly_schedule.cancel_at_end?$t('Ends on {date}. Your existing AI balance stays available.',{date:date(data.monthly_schedule.next_due)}):$t('Next scheduled payment: {date}',{date:date(data.monthly_schedule.next_due)})}</p>{/if}
+          {:else}
+            <p class="small">{$t('No monthly schedule set up yet.')}</p>
+          {/if}
+          <form on:submit|preventDefault={()=>{scheduleTouched=false;void action('/schedule',{pack_id:schedulePack});}}>
+            <label>{$t('Monthly amount')}<select bind:value={schedulePack} on:change={()=>scheduleTouched=true} disabled={busy||!canManageBilling||!data.configured}>{#each (data.monthly_schedule?.packs||data.packs) as pack}<option value={pack.id}>{money(pack.credit_pence)} / month{#if pack.tax_pence} ({money(pack.total_pence)}){/if}</option>{/each}</select></label>
+            <div class="fund-buttons">
+              <button disabled={busy||!canManageBilling||!data.configured}>{data.monthly_schedule?.enabled?$t('Update monthly amount'):$t('Set up monthly AI credit')}</button>
+              {#if data.monthly_schedule?.enabled && !data.monthly_schedule.cancel_at_end}<button type="button" class="secondary" disabled={busy||!canManageBilling||!data.configured} on:click={()=>action('/schedule/cancel',{})}>{$t('Cancel monthly schedule')}</button>{/if}
+              {#if data.monthly_schedule?.enabled && data.monthly_schedule.cancel_at_end}<button type="button" class="secondary" disabled={busy||!canManageBilling||!data.configured} on:click={()=>action('/schedule/reactivate',{})}>{$t('Keep monthly schedule')}</button>{/if}
+            </div>
+          </form>
+          <p class="small">{$t('Your monthly AI credit is added automatically each month after Stripe confirms payment. Unused credit carries forward.')}</p>
+        </article>
         <article class="panel"><h3>{$t('Monthly spending')}</h3><p class="figure"><bdi>{money(data.monthly_spent_pence)}</bdi></p><p>{$t('Actual AI usage this calendar month (UTC). Adding funds is not usage spending.')}</p><p>{$t('Automatic purchases: {spent} of {cap}',{spent:money(data.automatic_recharge.spent_this_month_pence),cap:money(data.automatic_recharge.cap_pence)})}</p>{#if data.automatic_recharge.pending_this_month_pence}<p>{$t('{amount} of the limit is awaiting payment confirmation.',{amount:money(data.automatic_recharge.pending_this_month_pence)})}</p>{/if}</article>
         <article class="panel"><h3>{$t('Automatic £5 recharge')}</h3><p>{$t('Automatically add £5 when your settled AI balance falls below £2.')}</p><strong>{$t(data.automatic_recharge.enabled?(data.automatic_recharge.blocked_reason?'Paused':'Enabled'):'Disabled')}</strong><p>{$t('Monthly automatic purchase limit: {amount}',{amount:money(data.automatic_recharge.cap_pence)})}</p><p class="small">{$t('This limit covers automatic purchases only. It does not limit manual top-ups, AI usage spending or subscription payments. It resets each calendar month in UTC.')}</p>
           {#if data.automatic_recharge.blocked_reason}<p class="notice">{$t('Automatic recharge needs attention. Add funds manually or review your payment authorisation.')}</p>{/if}

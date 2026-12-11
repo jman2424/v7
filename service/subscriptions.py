@@ -83,9 +83,10 @@ def client():
 def configured():
     import os
     stripe = client()
+    auto_tax = plan_catalog.stripe_automatic_tax_enabled()
     return bool(stripe.provider == 'stripe' and stripe.api_key and stripe.webhook_secret
                 and (not _live_payments_required() or stripe.api_key.startswith(('sk_live_', 'rk_live_')))
-                and (not vat_percent() or os.getenv('STRIPE_TAX_RATE_ID')))
+                and (auto_tax or not vat_percent() or os.getenv('STRIPE_TAX_RATE_ID')))
 
 
 def _live_payments_required():
@@ -275,6 +276,10 @@ def _contract(tenant, kind):
 
 def _tax():
     import os
+    if plan_catalog.stripe_automatic_tax_enabled():
+        if not configured():
+            raise ValueError('stripe_setup_required')
+        return ''
     if not vat_percent():
         if not configured():
             raise ValueError('stripe_setup_required')
@@ -286,6 +291,26 @@ def _tax():
     if actual.get('active') is not True or actual.get('inclusive') is not False or Decimal(str(actual.get('percentage', -1))) != VAT_PERCENT:
         raise ValueError('stripe_tax_rate_must_be_20_percent_exclusive')
     return rate
+
+
+def _apply_checkout_tax(data, *, has_customer, tax_rate, line_count=1, recurring=False):
+    """Apply Stripe Automatic Tax when enabled, else preserve legacy manual/no-VAT behavior."""
+    if plan_catalog.stripe_automatic_tax_enabled():
+        data['automatic_tax[enabled]'] = 'true'
+        data['billing_address_collection'] = 'required'
+        data['tax_id_collection[enabled]'] = 'true'
+        if has_customer:
+            data['customer_update[address]'] = 'auto'
+            data['customer_update[name]'] = 'auto'
+        for index in range(line_count):
+            data[f'line_items[{index}][price_data][product_data][tax_code]'] = plan_catalog.STRIPE_SAAS_TAX_CODE
+        return
+    data['automatic_tax[enabled]'] = 'false'
+    if tax_rate:
+        if recurring:
+            data['subscription_data[default_tax_rates][0]'] = tax_rate
+        for index in range(line_count):
+            data[f'line_items[{index}][tax_rates][0]'] = tax_rate
 
 
 def saved_campaign(tenant):
@@ -501,9 +526,11 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
                 raise ValueError('checkout_plan_changed_refresh')
     ref = contract['ref']
     return_url = base_url+'/console/subscription?'+urlencode({'tenant':tenant})
+    purpose = 'subscription' if kind == 'platform' else ('setup_assistance' if kind == 'implementation' else kind)
     data = {'mode':'payment' if one_time else 'subscription','success_url':return_url+'&payment=processing','cancel_url':return_url,
             'managed_payments[enabled]':'false',
             'client_reference_id':tenant,'metadata[tenant]':tenant,'metadata[kind]':kind,'metadata[billing_ref]':ref,
+            'metadata[purpose]':purpose,
             'metadata[billing_version]':'tiered_v1' if plan else 'separate_implementation',
             }
     if plan:
@@ -521,7 +548,7 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
         data['customer_creation'] = 'always'
     # Stripe collects billing contact details; they do not depend on which admin opened checkout.
     meta_prefix = 'invoice_creation[invoice_data][metadata]' if one_time else 'subscription_data[metadata]'
-    for key, value in {'tenant':tenant,'kind':kind,'billing_ref':ref,'month':month}.items():
+    for key, value in {'tenant':tenant,'kind':kind,'billing_ref':ref,'month':month,'purpose':purpose}.items():
         data[f'{meta_prefix}[{key}]'] = value
     if plan:
         data[f'{meta_prefix}[plan_id]'] = plan['id']
@@ -529,8 +556,6 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
         data[f'{meta_prefix}[billing_interval]'] = interval
     if one_time:
         data['invoice_creation[enabled]'] = 'true'
-    elif tax:
-        data['subscription_data[default_tax_rates][0]'] = tax
     amount = contract['amount'] if kind=='api' else (price_pence(plan, interval) if kind=='platform' else plan['setup_pence']) if plan else PRICES[kind]
     items = [(kind, amount, not one_time)]
     for index, (item,amount,recurring) in enumerate(items):
@@ -540,11 +565,9 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
             name = 'V7 '+plan['name']+(' setup assistance (one time, optional)' if one_time else ' yearly subscription' if interval=='year' else ' monthly subscription')
         data.update({prefix+'[quantity]':1,prefix+'[price_data][currency]':'gbp',prefix+'[price_data][unit_amount]':amount,
                      prefix+'[price_data][tax_behavior]':'exclusive',prefix+'[price_data][product_data][name]':name})
-        if tax:
-            data[prefix+'[tax_rates][0]'] = tax
         if recurring:
             data[prefix+'[price_data][recurring][interval]'] = interval
-    data['automatic_tax[enabled]'] = 'false'
+    _apply_checkout_tax(data, has_customer=bool(customer), tax_rate=tax, line_count=len(items), recurring=not one_time)
     if campaign:
         data['discounts[0][coupon]'] = (billing_promotions.coupon(stripe, tenant, campaign, kind, ref)
                                       if campaign in billing_promotions.CAMPAIGNS else _discount_coupon(stripe, ref))
@@ -570,6 +593,13 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
 
 
 def _confirmed_plan(db, metadata, identity):
+    if identity['kind'] == 'ai_monthly':
+        choice = db.execute("SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind='ai_monthly'",
+                            (metadata.get('billing_ref', ''), identity['tenant'])).fetchone()
+        pack_id = metadata.get('ai_pack_id', '')
+        if not choice or choice['plan_id'] not in plan_catalog.MONTHLY_AI_PACKS or pack_id != choice['plan_id']:
+            raise ValueError('unknown_billing_plan')
+        return None
     choice = db.execute('SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind=?', (metadata.get('billing_ref',''),identity['tenant'],identity['kind'])).fetchone()
     if choice:
         if metadata.get('plan_id') != choice['plan_id']:
@@ -578,6 +608,247 @@ def _confirmed_plan(db, metadata, identity):
     if metadata.get('plan_id'):
         raise ValueError('unknown_billing_plan')
     return None
+
+
+def _fulfill_monthly_ai_invoice(identity, invoice):
+    """Idempotently credit usage_wallet after a verified paid monthly AI credit invoice."""
+    tenant = identity['tenant']
+    invoice_id = invoice['id']
+    with connection(tenant) as db:
+        choice = db.execute("SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind='ai_monthly'",
+                            (identity['billing_ref'], tenant)).fetchone()
+    if not choice or choice['plan_id'] not in plan_catalog.MONTHLY_AI_PACKS:
+        raise ValueError('unknown_monthly_ai_pack')
+    pack_id = choice['plan_id']
+    credit_pence = plan_catalog.MONTHLY_AI_PACKS[pack_id]
+    raw_lines = (invoice.get('lines') or {}).get('data') or []
+    if isinstance(invoice.get('subtotal_excluding_tax'), int):
+        net_pence = int(invoice['subtotal_excluding_tax'])
+    elif isinstance(invoice.get('subtotal'), int):
+        net_pence = int(invoice['subtotal'])
+    else:
+        net_pence = sum(int(line.get('amount', 0)) for line in raw_lines)
+    paid_pence = int(invoice.get('amount_paid', 0))
+    if net_pence != credit_pence or paid_pence < credit_pence:
+        raise ValueError('monthly_ai_invoice_amount_mismatch')
+    from service import usage_wallet
+    receipt = _safe_url(invoice.get('hosted_invoice_url'), 'invoice.stripe.com') or ''
+    payment_ref = 'ai-monthly:' + invoice_id
+    usage_wallet.apply_payment(
+        tenant,
+        payment_ref,
+        payment_ref,
+        credit_pence,
+        paid_pence,
+        invoice_id=invoice_id,
+        receipt_url=receipt,
+        metadata={'kind': 'ai_monthly', 'pack_id': pack_id, 'billing_ref': identity['billing_ref']},
+    )
+
+
+def monthly_ai_schedule(tenant):
+    """Current monthly scheduled AI credit subscription state for a business."""
+    percentage = vat_percent()
+    packs = [
+        {
+            'id': pack_id,
+            'credit_pence': pence,
+            'subtotal_pence': pence,
+            'tax_pence': pence * percentage // 100,
+            'total_pence': pence * (100 + percentage) // 100,
+            'currency': 'GBP',
+            'vat_percent': percentage,
+        }
+        for pack_id, pence in plan_catalog.MONTHLY_AI_PACKS.items()
+    ]
+    with connection(tenant) as db:
+        row = db.execute("SELECT * FROM billing_contracts WHERE tenant=? AND kind='ai_monthly'", (tenant,)).fetchone()
+        choice = None
+        if row:
+            choice = db.execute("SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind='ai_monthly'",
+                                (row['ref'], tenant)).fetchone()
+    pack_id = choice['plan_id'] if choice and choice['plan_id'] in plan_catalog.MONTHLY_AI_PACKS else ''
+    status = row['status'] if row else 'not_started'
+    active = bool(row and row['subscription'] and status in {'active', 'trialing'})
+    return {
+        'enabled': active,
+        'status': status,
+        'pack_id': pack_id,
+        'credit_pence': plan_catalog.MONTHLY_AI_PACKS.get(pack_id, 0),
+        'next_due': row['next_due'] if row else None,
+        'cancel_at_end': bool(row['cancel_at_end']) if row else False,
+        'checkout_pending': bool(row and not row['subscription'] and row['checkout'] and (row['checkout_expires'] or 0) > time.time()),
+        'automatic_tax': plan_catalog.stripe_automatic_tax_enabled(),
+        'packs': packs,
+    }
+
+
+def checkout_monthly_ai(tenant, email, pack_id, base_url):
+    """Start or update a monthly scheduled AI credit Stripe subscription (£10, £25 or £50/month)."""
+    from service import business_applications as applications
+    applications.require_eligible(tenant)
+    if internal_business(tenant):
+        raise ValueError('internal_business_has_no_customer_subscription')
+    if not isinstance(pack_id, str) or pack_id not in plan_catalog.MONTHLY_AI_PACKS:
+        raise ValueError('invalid_usage_pack')
+    tax = _tax()
+    credit_pence = plan_catalog.MONTHLY_AI_PACKS[pack_id]
+    stripe = client()
+    contract = _contract(tenant, 'ai_monthly')
+    if contract['subscription']:
+        sync_subscription(contract['subscription'])
+        contract = _contract(tenant, 'ai_monthly')
+        if contract['status'] in {'active', 'trialing'}:
+            with connection(tenant) as db:
+                bound = db.execute("SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind='ai_monthly'",
+                                   (contract['ref'], tenant)).fetchone()
+            current_pack = bound['plan_id'] if bound else ''
+            if current_pack == pack_id:
+                if contract['cancel_at_end']:
+                    stripe.stripe_request(
+                        'POST',
+                        '/v1/subscriptions/' + contract['subscription'],
+                        {'cancel_at_period_end': 'false'},
+                        idempotency_key='v7-ai-monthly-reactivate-' + contract['ref'] + '-' + str(int(time.time()) // 30),
+                    )
+                    sync_subscription(contract['subscription'])
+                return {'ok': True, 'reactivated': True, 'schedule': monthly_ai_schedule(tenant)}
+            sub = stripe.stripe_request('GET', '/v1/subscriptions/' + contract['subscription'])
+            _verify_payment_environment(sub)
+            items = (sub.get('items') or {}).get('data') or []
+            if len(items) != 1 or not isinstance(items[0].get('id'), str):
+                raise ValueError('stripe_response_invalid')
+            item_id = items[0]['id']
+            product_id = ((items[0].get('price') or {}).get('product') or '')
+            if not isinstance(product_id, str) or not product_id.startswith('prod_'):
+                raise ValueError('stripe_response_invalid')
+            update_payload = {
+                'items[0][id]': item_id,
+                'items[0][price_data][currency]': 'gbp',
+                'items[0][price_data][unit_amount]': credit_pence,
+                'items[0][price_data][tax_behavior]': 'exclusive',
+                'items[0][price_data][product]': product_id,
+                'items[0][price_data][recurring][interval]': 'month',
+                'proration_behavior': 'none',
+                'cancel_at_period_end': 'false',
+                'metadata[ai_pack_id]': pack_id,
+            }
+            stripe.stripe_request(
+                'POST',
+                '/v1/subscriptions/' + contract['subscription'],
+                update_payload,
+                idempotency_key='v7-ai-monthly-update-' + contract['ref'] + '-' + pack_id + '-' + str(int(time.time()) // 30),
+            )
+            with connection(tenant) as db:
+                db.execute("UPDATE billing_plan_choices SET plan_id=? WHERE ref=? AND tenant=? AND kind='ai_monthly'",
+                           (pack_id, contract['ref'], tenant))
+            sync_subscription(contract['subscription'])
+            return {'ok': True, 'updated': True, 'schedule': monthly_ai_schedule(tenant)}
+        if contract['status'] not in {'canceled', 'incomplete_expired'}:
+            raise ValueError('subscription_already_exists')
+        with connection(tenant) as db:
+            db.execute("UPDATE billing_contracts SET ref=?,subscription=NULL,checkout=NULL,checkout_url=NULL,checkout_expires=NULL WHERE ref=?",
+                       (secrets.token_urlsafe(24), contract['ref']))
+        contract = _contract(tenant, 'ai_monthly')
+
+    if contract.get('checkout'):
+        previous = stripe.stripe_request('GET', '/v1/checkout/sessions/' + contract['checkout'])
+        if previous.get('status') == 'open':
+            prev_meta = previous.get('metadata') or {}
+            if prev_meta.get('ai_pack_id') == pack_id:
+                applications.recover_payment_binding(tenant, contract['ref'], 'ai_monthly', contract['checkout'])
+                return {'url': _safe_url(previous.get('url'), 'checkout.stripe.com')}
+            expired = stripe.stripe_request('POST', '/v1/checkout/sessions/' + contract['checkout'] + '/expire')
+            if expired.get('status') != 'expired':
+                raise ValueError('stripe_response_invalid')
+        elif previous.get('status') == 'complete':
+            raise ValueError('payment_processing_refresh_soon')
+        elif previous.get('status') != 'expired':
+            raise ValueError('stripe_response_invalid')
+        with connection(tenant) as db:
+            db.execute("UPDATE billing_contracts SET ref=?,checkout=NULL,checkout_url=NULL,checkout_expires=NULL WHERE ref=?",
+                       (secrets.token_urlsafe(24), contract['ref']))
+        contract = _contract(tenant, 'ai_monthly')
+
+    with connection(tenant) as db:
+        choice = db.execute("SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind='ai_monthly'",
+                            (contract['ref'], tenant)).fetchone()
+        if choice and choice['plan_id'] != pack_id:
+            fresh = secrets.token_urlsafe(24)
+            db.execute("UPDATE billing_contracts SET ref=?,checkout=NULL,checkout_url=NULL,checkout_expires=NULL WHERE ref=? AND tenant=?",
+                       (fresh, contract['ref'], tenant))
+            contract = dict(db.execute("SELECT * FROM billing_contracts WHERE tenant=? AND kind='ai_monthly'", (tenant,)).fetchone())
+        db.execute("UPDATE billing_contracts SET checkout_expires=? WHERE ref=? AND checkout_expires IS NULL",
+                   (int(time.time()) + 3600, contract['ref']))
+        reference_insert = ('INSERT INTO billing_references VALUES (?,?,?) ON CONFLICT DO NOTHING'
+                            if session_store._using_postgres() else
+                            'INSERT OR IGNORE INTO billing_references VALUES (?,?,?)')
+        db.execute(reference_insert, (contract['ref'], tenant, 'ai_monthly'))
+        db.execute("INSERT INTO billing_plan_choices (ref,tenant,kind,plan_id) VALUES (?,?,?,?) ON CONFLICT DO NOTHING",
+                   (contract['ref'], tenant, 'ai_monthly', pack_id))
+
+    ref = contract['ref']
+    return_url = base_url.rstrip('/') + '/console/budget?' + urlencode({'tenant': tenant})
+    label_gbp = credit_pence // 100
+    data = {
+        'mode': 'subscription',
+        'success_url': return_url + '&schedule=processing',
+        'cancel_url': return_url,
+        'managed_payments[enabled]': 'false',
+        'client_reference_id': tenant,
+        'metadata[tenant]': tenant,
+        'metadata[kind]': 'ai_monthly',
+        'metadata[billing_ref]': ref,
+        'metadata[ai_pack_id]': pack_id,
+        'metadata[purpose]': 'ai_credit',
+        'subscription_data[metadata][tenant]': tenant,
+        'subscription_data[metadata][kind]': 'ai_monthly',
+        'subscription_data[metadata][billing_ref]': ref,
+        'subscription_data[metadata][ai_pack_id]': pack_id,
+        'subscription_data[metadata][purpose]': 'ai_credit',
+        'line_items[0][quantity]': 1,
+        'line_items[0][price_data][currency]': 'gbp',
+        'line_items[0][price_data][unit_amount]': credit_pence,
+        'line_items[0][price_data][tax_behavior]': 'exclusive',
+        'line_items[0][price_data][recurring][interval]': 'month',
+        'line_items[0][price_data][product_data][name]': f'V7 monthly scheduled AI processing credit (£{label_gbp}/month)',
+    }
+    customer = (contract.get('customer')
+                or _contract(tenant, 'platform').get('customer')
+                or _contract(tenant, 'implementation').get('customer'))
+    if customer:
+        data['customer'] = customer
+    _apply_checkout_tax(data, has_customer=bool(customer), tax_rate=tax, line_count=1, recurring=True)
+    applications.reserve_payment(tenant, ref, 'ai_monthly')
+    result = stripe.stripe_request('POST', '/v1/checkout/sessions', data, idempotency_key='v7-ai-monthly-' + ref)
+    url = _safe_url(result.get('url'), 'checkout.stripe.com')
+    if not url or not re.fullmatch(r'cs_[A-Za-z0-9_]+', result.get('id', '')):
+        raise ValueError('stripe_response_invalid')
+    with connection(tenant) as db:
+        db.execute("UPDATE billing_contracts SET checkout=?,checkout_url=?,checkout_expires=? WHERE ref=?",
+                   (result['id'], url, result.get('expires_at'), ref))
+    applications.bind_payment(tenant, ref, result['id'])
+    return {'url': url}
+
+
+def manage_monthly_ai(tenant, *, cancel_at_end):
+    """Pause (cancel at period end) or resume the monthly scheduled AI credit subscription."""
+    if not cancel_at_end:
+        from service.business_applications import require_eligible
+        require_eligible(tenant)
+    if not configured():
+        raise ValueError('stripe_setup_required')
+    contract = _contract(tenant, 'ai_monthly')
+    if not contract.get('subscription') or contract['status'] not in {'active', 'trialing', 'past_due'}:
+        raise ValueError('monthly_ai_schedule_not_active')
+    client().stripe_request(
+        'POST',
+        '/v1/subscriptions/' + contract['subscription'],
+        {'cancel_at_period_end': 'true' if cancel_at_end else 'false'},
+        idempotency_key='v7-ai-monthly-cancel-' + contract['ref'] + '-' + str(cancel_at_end) + '-' + str(int(time.time()) // 30),
+    )
+    sync_subscription(contract['subscription'])
+    return {'ok': True, 'schedule': monthly_ai_schedule(tenant)}
 
 
 def sync_subscription(subscription_id):
@@ -676,6 +947,8 @@ def sync_invoice(invoice_id):
     referrals.qualified_payment(identity['tenant'],identity['kind'],verified_invoice)
     if invoice.get('status') == 'paid' and (invoice.get('amount_paid', 0) > 0
             or identity['kind'] == 'implementation' and invoice.get('total') == 0 and invoice.get('amount_remaining') == 0):
+        if identity['kind'] == 'ai_monthly' and invoice.get('amount_paid', 0) > 0:
+            _fulfill_monthly_ai_invoice(identity, verified_invoice)
         applications.settle_payment(identity['tenant'], identity['billing_ref'])
 
 
@@ -840,4 +1113,4 @@ def report(tenant, include_api=True):
     from service import billing_promotions
     return {'tenant':tenant, **billing_promotions.preview(tenant), 'referral_setup_percent':referrals.setup_preview_percent(tenant),'discount_percent':50 if saved_campaign(tenant) == _PLATFORM_CAMPAIGN else 0,'configured':configured(),'prices':PRICES,'vat_percent':vat_percent(),'contracts':contracts,'invoices':invoices,'totals':totals,'usage':usage,'exchange_rate':rate,'approved_api_charges':approved,'whatsapp_enabled':whatsapp_enabled(tenant),
             'plans':public_plans(), 'setup_assistance_pence':plan_catalog.SETUP_ASSISTANCE_PENCE, 'setup_assistance_available':public_flags()['assistance_enabled'], 'plan_state':state, 'billing_interval':billing_interval(tenant), 'yearly_offered':plan_catalog.YEARLY_OFFERED, 'pricing_version':'tiered_v1' if state else 'legacy',
-            'internal':internal_business(tenant), 'complimentary':bool(complimentary_plan(tenant)), 'management':management_summary(tenant), 'allowance':plan_usage.report(tenant, include_costs=include_api)}
+            'internal':internal_business(tenant), 'complimentary':bool(complimentary_plan(tenant)), 'management':management_summary(tenant), 'allowance':plan_usage.report(tenant, include_costs=include_api), 'monthly_ai_schedule':monthly_ai_schedule(tenant), 'automatic_tax':plan_catalog.stripe_automatic_tax_enabled()}
