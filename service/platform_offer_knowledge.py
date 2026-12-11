@@ -699,7 +699,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     contact_detail_capture = bool(
         re.search(r'\b(?:collect|capture|ask\s+for|take|save|record|gather)\b', question, re.I)
-        and re.search(r'\b(?:postcodes?|phone\s+numbers?|contact\s+details?|job\s+details?)\b', question, re.I)
+        and re.search(r'\b(?:postcodes?|phone\s+numbers?|(?:contact|job|customer|the)\s+details?)\b',
+                      question, re.I)
         and re.search(r'\b(?:quote|estimate|callback|enquiry|inquiry)\b', question, re.I)
     )
     quote_capture_q = bool(
@@ -1160,10 +1161,15 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                 if requested_credit is not None and requested_credit not in available_packs:
                     return unavailable_pack()
                 credit_pence = requested_credit if requested_credit is not None else available_packs[0]
-                lines.append(f"{priced_plan['name']} is {_money(monthly)}/month before applicable tax. "
-                             f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
-                             f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
-                             "and without optional setup assistance. This is an example, not a checkout quote.")
+                price_lead = f"{priced_plan['name']} is {_money(monthly)}/month"
+                total_lead = f"with a {_money(credit_pence)} prepaid AI-credit pack, that makes {_money(monthly + credit_pence)}"
+                if _wants_brief(question):
+                    lines.append(f"{price_lead}; {total_lead} in the first month before any applicable tax and optional setup.")
+                else:
+                    lines.append(f"{price_lead} before applicable tax. "
+                                 f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
+                                 f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
+                                 "and without optional setup assistance. This is an example, not a checkout quote.")
         if fit_note:
             lines.append(fit_note)
     if channel:
