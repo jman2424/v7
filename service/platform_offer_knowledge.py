@@ -394,19 +394,29 @@ class _BuyerProfile:
     wants_phone: bool = False
     wants_whatsapp: bool = False
     wants_email: bool = False
-    website_only: bool = False
     credit_budget_pence: int | None = None
     total_budget_pence: int | None = None
     existing_customer: bool = False
 
 
-def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
-    """Build an up-to-date buyer constraint profile across turns (latest correction wins)."""
-    turns = [
+_WEBSITE_ONLY = re.compile(
+    r'\b(?:(?:only\s+(?:want|need)|just|only)\s+website\s+(?:chat|enquir\w*)'
+    r'(?!\s*,?\s*(?:and|or|plus|alongside|with|&)\s+(?:email|whats\s*app|phone|voice)\b)|'
+    r'website[- ]only|website\s+(?:chat|enquir\w*)\s+only)\b',
+    re.I,
+)
+
+
+def _recent_buyer_questions(history) -> list[str]:
+    return [
         row['content'] for row in (history or [])[-6:]
         if isinstance(row, dict) and row.get('role') == 'user' and isinstance(row.get('content'), str)
     ]
-    turns.append(question)
+
+
+def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
+    """Build an up-to-date buyer constraint profile across turns (latest correction wins)."""
+    turns = [*_recent_buyer_questions(history), question]
     profile = _BuyerProfile()
     for turn in turns:
         staff = _extract_staff_count(turn)
@@ -419,36 +429,23 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
         no_phone = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+(?:phone|calls?|voice)\b', turn, re.I))
         no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not(?:\s+need\w*)?)\s+whats\s*app\b', turn, re.I))
         no_email = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+email\b', turn, re.I))
-        web_only = bool(re.search(
-            r'\b(?:(?:only\s+(?:want|need)|just|only)\s+website\s+(?:chat|enquir\w*)'
-            r'(?!\s*,?\s*(?:and|or|plus|alongside|with|&)\s+(?:email|whats\s*app|phone|voice)\b)|'
-            r'website[- ]only|website\s+(?:chat|enquir\w*)\s+only)\b',
-            turn, re.I,
-        ))
         if re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*|answer\s+(?:the\s+)?phone)\b', turn, re.I):
             profile.wants_phone = not no_phone
-            if profile.wants_phone:
-                profile.website_only = False
         elif no_phone:
             profile.wants_phone = False
         if re.search(r'\bwhats\s*app\b', turn, re.I) and not re.search(r'\b(?:does\s+starter\s+come\s+with|included\s+with)\b', turn, re.I):
             profile.wants_whatsapp = not no_wa
-            if profile.wants_whatsapp:
-                profile.website_only = False
         elif no_wa:
             profile.wants_whatsapp = False
         if re.search(r'\b(?:email\s+(?:channel|repl\w*|support|enquir\w*|handling|automation)|'
                      r'(?:need|want|require)\s+email(?=\s*(?:$|[,.!?]|\b(?:and|plus|too|alongside|as\s+well)\b)))',
                      turn, re.I):
             profile.wants_email = not no_email
-            if profile.wants_email:
-                profile.website_only = False
         elif no_email:
             profile.wants_email = False
         # The scope of the quote is explicit; mentioning other channels in a
         # separate question this turn does not add them to the requested plan.
-        if web_only:
-            profile.website_only = True
+        if _WEBSITE_ONLY.search(turn):
             profile.wants_phone = False
             profile.wants_whatsapp = False
             profile.wants_email = False
@@ -648,14 +645,18 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     from service.ai_budget import customer_pack_options
     plans = public_plans()
     packs = customer_pack_options()
-    prior = ' '.join(row['content'] for row in (history or [])[-4:] if isinstance(row, dict)
-                     and row.get('role') == 'user' and isinstance(row.get('content'), str))
 
     def named_plan(name: str):
         return next((plan for plan in plans if plan['name'].lower() == name.lower()), None)
 
+    rejected_plan = re.compile(
+        r'\b(?:not|forget|instead\s+of|rather\s+than)\s+(?:the\s+)?(starter|business|scale)\b',
+        re.I,
+    )
+
     # "I run a small business" describes the buyer, not a request for Business.
     def explicit_plan(text: str):
+        text = rejected_plan.sub(' ', text)
         if re.search(r'\bstarter\b', text, re.I):
             return named_plan('Starter')
         for name in ('Business', 'Scale'):
@@ -665,6 +666,17 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                     or re.search(r'\b(?:for|on|with|about|choose|buy|select|is|cover)\s+' + label
                                  + r'(?=\s*(?:[?.!,]|$)|\s+(?:in|per|monthly|open|closed|available|plan|with)\b)', text, re.I)):
                 return named_plan(name)
+        return None
+
+    def plan_in_context() -> dict[str, Any] | None:
+        for turn in (question, *reversed(_recent_buyer_questions(history))):
+            named = explicit_plan(turn)
+            if named is not None:
+                return named
+            if _WEBSITE_ONLY.search(turn):
+                # The buyer narrowed what they want priced. An earlier tier
+                # is not a preference unless they name it again.
+                return None
         return None
 
     # 1) Live human takeover and/or quote & callback capture (supports combined questions!).
@@ -955,7 +967,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     def pricing_plan() -> tuple[dict[str, Any] | None, str | None]:
         # A first-month quote must use the same capacity and channel rules as a recommendation.
-        named = explicit_plan(question) or explicit_plan(prior)
+        named = plan_in_context()
         if not (profile.staff_count or profile.location_count or profile.wants_email
                 or profile.wants_whatsapp or profile.wants_phone):
             return named or plans[0], None
@@ -1121,7 +1133,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if setup and not any((channel, credit, first, keep_number_q)):
         return _finalize_buyer_reply(knowledge['implementation_support'], 'platform_plans', question)
 
-    priced_plan: dict[str, Any] = explicit_plan(question) or explicit_plan(prior) or plans[0]
+    priced_plan: dict[str, Any] = plan_in_context() or plans[0]
     fit_note = None
     if first:
         fitted_plan, fit_note = pricing_plan()
