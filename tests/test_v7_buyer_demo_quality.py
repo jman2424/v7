@@ -589,3 +589,22 @@ def test_price_followup_uses_later_requirements_not_the_earlier_plan_name(client
                         })
     assert response['reply'].startswith('Business is £199/month')
     assert '£209' in response['reply']
+
+
+@pytest.mark.parametrize(('question', 'lead', 'path'), [
+    ('I have £130 total this month. Does that cover Starter and a £50 AI credit pack?',
+     'No — Starter plus the £50 AI credit pack costs £149', '/console/?apply=1'),
+    ('Is £205 enough for Business with a £25 prepaid AI pack?',
+     'No — Business plus the £25 AI credit pack costs £224', '/console/?apply=1'),
+    ('What is my first month on Starter with no AI credit and no setup?',
+     'Starter is £99 for the first month', '/console/?apply=1'),
+    ('I want Starter with no paid AI replies. Is £100 total enough for month one?',
+     'Yes — Starter costs £99/month', '/console/?apply=1'),
+    ('What is the first month total for Business with a £15 AI top-up?',
+     'There is no £15 prepaid AI credit pack', '/ai-usage-pricing'),
+])
+def test_first_month_quote_respects_credit_choice(client, monkeypatch, question, lead, path):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch), question)
+    assert response['reply'].startswith(lead)
+    assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path

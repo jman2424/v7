@@ -863,6 +863,13 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_apply', question)
 
     # 11) What works without AI credit / when credit runs out.
+    no_paid_ai = bool(re.search(
+        r'\b(?:no|without)\s+(?:(?:optional|paid|prepaid)\s+)*(?:(?:ai\s+)?credits?|ai\s+replies|paid\s+replies)\b',
+        question, re.I,
+    ))
+    price_in_question = bool(re.search(
+        r'\b(?:first[- ]month|month\s+one|upfront|price|cost|budget|total|afford|enough|cover)\b', question, re.I,
+    ))
     no_credit_q = bool(
         re.search(
             r'\b(?:without\s+(?:(?:paid|prepaid)\s+)?(?:ai\s+)?credit|no\s+(?:ai\s+)?credit|'
@@ -877,6 +884,22 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         + r'|' + _GBP_AMOUNT + r'\s+(?:one[- ]time\s+)?top[ -]?up\b',
         question, re.I,
     )
+    stated_pack = re.search(
+        _GBP_AMOUNT + r'\s+(?:of\s+)?(?:(?:prepaid\s+)?(?:ai\s+)?(?:credits?\b|top[ -]?up\b)|'
+        r'(?:prepaid\s+)?ai\s+pack\b)', question, re.I,
+    )
+    requested_credit = (int(Decimal(stated_pack.group(1)) * 100) if stated_pack else
+                        int(Decimal(one_time_topup.group(1) or one_time_topup.group(2)) * 100)
+                        if one_time_topup else None)
+    available_packs = [int(pack['credit_pence']) for pack in packs]
+
+    def unavailable_pack() -> tuple[str, str]:
+        return _finalize_buyer_reply(
+            f'There is no {_money(requested_credit or 0)} prepaid AI credit pack. Available packs are '
+            + ', '.join(_money(value) for value in available_packs[:-1]) + f' and {_money(available_packs[-1])}.',
+            'platform_credit_terms', question,
+        )
+
     if one_time_topup and not re.search(r'\b(?:automatic|auto)[ -]?recharge\b', question, re.I):
         topup_pence = int(Decimal(one_time_topup.group(1) or one_time_topup.group(2)) * 100)
         if topup_pence < packs[0]['credit_pence']:
@@ -884,7 +907,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             if no_credit_q:
                 reply += '\n\n' + knowledge['no_credit_behavior']
             return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
-    if no_credit_q:
+    if no_credit_q and not (no_paid_ai and price_in_question):
         reply = (
             'When prepaid AI credit cannot cover the next paid reply, paid AI replies pause automatically with '
             'no automatic overage charges.\n\n'
@@ -942,16 +965,35 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         and (explicit_budget is not None
              or re.search(r'\b(?:cover|enough(?:\s+for)?|afford|sufficient\s+for|get\s+started\s+with)\b',
                           question, re.I))
-        and re.search(r'\b(?:starter|business\s+plan|scale|paid\s+ai|ai\s+(?:replies|credit)|plan|month)\b', question, re.I)
+        and (explicit_plan(question) or re.search(
+            r'\b(?:starter|business\s+plan|scale|paid\s+ai|ai\s+(?:replies|credit)|plan|month)\b', question, re.I,
+        ))
     )
     if affordability_q:
         plan, fit_note = pricing_plan()
         if plan is None:
             return _finalize_buyer_reply(fit_note or 'None of our standard plans meets those needs.', 'platform_contact', question)
-        budget_pence = explicit_budget if explicit_budget is not None else spending_amounts[0]
+        budget_pence = (explicit_budget if explicit_budget is not None else
+                        next((amount for amount in spending_amounts if amount != requested_credit), spending_amounts[0]))
+        dest_id = ('platform_plan_' + plan['id']) if (profile.existing_customer and plan['purchasable']) else 'platform_apply'
+        if no_paid_ai:
+            monthly_cost = int(plan['monthly_pence'])
+            fits_budget = budget_pence >= monthly_cost
+            reply = (f'{"Yes" if fits_budget else "No"} — {plan["name"]} costs {_money(monthly_cost)}/month '
+                     f'before any applicable tax, without prepaid AI credit or optional guided setup. '
+                     f'That {"fits" if fits_budget else "exceeds"} your {_money(budget_pence)} budget.')
+            return _finalize_buyer_reply(reply + ('\n\n' + fit_note if fit_note else ''), dest_id, question)
+        if requested_credit is not None and requested_credit not in available_packs:
+            return unavailable_pack()
+        if requested_credit is not None:
+            total = plan['monthly_pence'] + requested_credit
+            fits_budget = budget_pence >= total
+            reply = (f'{"Yes" if fits_budget else "No"} — {plan["name"]} plus the {_money(requested_credit)} AI credit '
+                     f'pack costs {_money(total)} before any applicable tax and optional setup, '
+                     f'which {"fits" if fits_budget else "exceeds"} your {_money(budget_pence)} budget.')
+            return _finalize_buyer_reply(reply + ('\n\n' + fit_note if fit_note else ''), dest_id, question)
         min_pack = packs[0]['credit_pence']
         min_total = plan['monthly_pence'] + min_pack
-        dest_id = ('platform_plan_' + plan['id']) if (profile.existing_customer and plan['purchasable']) else 'platform_apply'
         if budget_pence < min_total:
             if _wants_brief(question) and re.search(r'\b(?:total|budget)\b', question, re.I):
                 return (f'No — {plan["name"]} plus the smallest AI credit pack costs {_money(min_total)}, '
@@ -1027,9 +1069,9 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     credit = bool(re.search(r'\b(?:ai (?:usage |processing )?(?:credit|spending|budget)|'
                             r'(?:prepaid|processing|usage) credit|credit (?:pack|top.?up)|top.?ups?|is ai included)\w*\b',
                             question, re.I))
-    first = bool(re.search(r'\b(?:first month|upfront|up front|to get started|initial (?:payment|cost)|'
+    first = bool(re.search(r'\b(?:first[- ]month|month one|upfront|up front|to get started|initial (?:payment|cost)|'
                            r'startup cost)\b', question, re.I)
-                 and (credit or re.search(r'\b(?:first month|cost|total|pay|charge\w*|price|how much|payment)\b',
+                 and (credit or re.search(r'\b(?:first[- ]month|month one|cost|total|pay|charge\w*|price|how much|payment)\b',
                                           question, re.I)))
     setup = bool(re.search(r'\b(?:setup assistance|setup help|guided setup|(?:do you|does v7|will you) '
                            r'(?:install|set up))\b', question, re.I))
@@ -1064,14 +1106,19 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         if not priced_plan['purchasable']:
             lines.append(f"{priced_plan['name']} is not open for new subscriptions, so there isn’t a current first-month price to pay.")
         else:
-            requested = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
-            valid = {Decimal(pack['credit_pence']) / 100: pack for pack in packs}
-            picked = next((valid[Decimal(value)] for value in requested if Decimal(value) in valid), packs[0])
-            monthly, credit_pence = priced_plan['monthly_pence'], picked['credit_pence']
-            lines.append(f"{priced_plan['name']} is {_money(monthly)}/month before applicable tax. "
-                         f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
-                         f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
-                         "and without optional setup assistance. This is an example, not a checkout quote.")
+            monthly = priced_plan['monthly_pence']
+            if no_paid_ai:
+                credit_pence = 0
+                lines.append(f"{priced_plan['name']} is {_money(monthly)} for the first month before applicable tax, "
+                             "without prepaid AI credit or optional setup assistance.")
+            else:
+                if requested_credit is not None and requested_credit not in available_packs:
+                    return unavailable_pack()
+                credit_pence = requested_credit if requested_credit is not None else available_packs[0]
+                lines.append(f"{priced_plan['name']} is {_money(monthly)}/month before applicable tax. "
+                             f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
+                             f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
+                             "and without optional setup assistance. This is an example, not a checkout quote.")
         if fit_note:
             lines.append(fit_note)
     if channel:
@@ -1088,8 +1135,10 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         from service.platform_promotions import public_flags
         if not public_flags()['assistance_enabled']:
             lines.append('New guided setup purchases are currently paused.')
-        elif first and setup and priced_plan['purchasable']:
-            lines.append(f'If you also choose guided setup, those three items come to '
+        elif first and setup and priced_plan['purchasable'] and not re.search(
+            r'\b(?:no|without)\s+(?:(?:optional|guided)\s+)*setup\b', question, re.I,
+        ):
+            lines.append(f'If you also choose guided setup, the total is '
                          f'{_money(monthly + credit_pence + priced_plan["setup_pence"])} before any applicable '
                          'tax or an accepted discount.')
     existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
