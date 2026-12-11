@@ -228,6 +228,9 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/billing/ai-budget/provider-funding/settings` | POST | `routes/ai_budget_routes.py` · `funding_settings_post` |
 | `/billing/ai-budget/provider-funding/sync` | POST | `routes/ai_budget_routes.py` · `funding_sync_post` |
 | `/billing/ai-budget/rates` | GET | `routes/ai_budget_routes.py` · `rates_get` |
+| `/billing/ai-budget/schedule` | POST | `routes/ai_budget_routes.py` · `schedule_post` |
+| `/billing/ai-budget/schedule/cancel` | POST | `routes/ai_budget_routes.py` · `schedule_cancel_post` |
+| `/billing/ai-budget/schedule/reactivate` | POST | `routes/ai_budget_routes.py` · `schedule_reactivate_post` |
 | `/billing/api-charge` | POST | `routes/billing_routes.py` · `api_charge_post` |
 | `/billing/cancel-checkout` | POST | `routes/billing_routes.py` · `cancel_checkout_post` |
 | `/billing/cancel-scheduled-change` | POST | `routes/billing_routes.py` · `cancel_scheduled_change_post` |

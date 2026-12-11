@@ -183,3 +183,25 @@ def test_native_simultaneous_checkout_uses_one_immutable_generation(pg_runtime, 
     with subscriptions.connection(tenant) as db:
         choices = db.execute('SELECT plan_id FROM billing_plan_choices WHERE tenant=?', (tenant,)).fetchall()
     assert [row['plan_id'] for row in choices] == ['business']
+
+
+
+def test_monthly_ai_plan_choice_pairs(native_database):
+    import psycopg
+
+    db = native_database['admin']
+    tenant = 'MONTHLY_' + secrets.token_hex(5).upper()
+    db.execute('INSERT INTO v7_private.tenants(tenant) VALUES(%s)', (tenant,))
+    for kind, plan, valid in [
+        ('platform', 'starter', True), ('implementation', 'business', True),
+        ('ai_monthly', 'gbp_10', True), ('ai_monthly', 'gbp_25', True), ('ai_monthly', 'gbp_50', True),
+        ('platform', 'gbp_10', False), ('ai_monthly', 'starter', False), ('ai_monthly', 'gbp_99', False),
+    ]:
+        ref = secrets.token_hex(16)
+        db.execute('INSERT INTO v7_private.billing_references(ref,tenant,kind) VALUES(%s,%s,%s)', (ref, tenant, kind))
+        statement = 'INSERT INTO v7_private.billing_plan_choices(ref,tenant,kind,plan_id) VALUES(%s,%s,%s,%s)'
+        if valid:
+            db.execute(statement, (ref, tenant, kind, plan))
+        else:
+            with pytest.raises(psycopg.errors.CheckViolation):
+                db.execute(statement, (ref, tenant, kind, plan))
