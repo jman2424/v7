@@ -685,3 +685,25 @@ def test_checkout_question_distinguishes_applying_from_buying(client, monkeypatc
         response = _ask(_make_vertex_handler(client, monkeypatch), question)
     assert message in response['reply']
     assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path
+
+
+def test_brief_first_month_total_includes_the_requested_credit(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        res = _ask(handler, 'I only need website chat for my plumbing business. What is the cheapest plan '
+                            'and first-month total if I add £10 in AI credit? One sentence please.')
+        assert 'Starter' in res['reply']
+        assert '£109' in res['reply']
+        assert '£99' in res['reply'] and '£10' in res['reply']
+        assert '\n' not in res['reply'] and res['reply'].count('.') == 1
+
+
+def test_after_hours_repair_quote_explains_capture_and_inbox(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        res = _ask(handler, 'If a customer needs a repair quote at 10 pm, can the chat collect the details '
+                            'and where do I see it the next morning?')
+        assert res['reply'].startswith('Yes — once you turn on')
+        assert 'Sales & Customers' in res['reply']
+        assert 'nothing is booked or charged automatically' in res['reply']
+        assert res['actions'][0]['url'] == 'https://vertex-seven.com/#enquiry-example'
