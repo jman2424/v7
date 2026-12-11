@@ -266,7 +266,7 @@ def public_plan_context(tenant):
 
 _BRIEF_REQUEST = re.compile(
     r'\b(?:in (?:one|a single|1) sentence|one sentence|single sentence|1 sentence|'
-    r'briefly|short answer|keep it (?:short|brief)|one[- ]liner|tl;?dr)\b',
+    r'briefly|short answer|keep it (?:short|brief)|(?:just\s+)?yes\s+or\s+no|one[- ]liner|tl;?dr)\b',
     re.I,
 )
 
@@ -278,7 +278,7 @@ def _wants_brief(question: str) -> bool:
 def _first_sentence(text: str) -> str:
     """Return the first complete sentence without splitting on decimals like £99.00."""
     first_para = text.strip().split('\n\n', 1)[0].strip()
-    match = re.search(r'(?<!\d)[.!?](?:\s|$)', first_para)
+    match = re.search(r'[.!?](?:\s|$)', first_para)
     if not match:
         return first_para
     return first_para[:match.start() + 1].strip()
@@ -331,6 +331,7 @@ def _extract_staff_count(text: str) -> int:
     found = [0]
     direct = re.compile(
         rf'\b(\d+|{_WORD_ALT})(?:[- ]+(?:person|member|strong))?\s+'
+        rf'(?:of\s+(?:our|my|the)\s+)?'
         rf'(?:other\s+|active\s+|additional\s+|extra\s+|full[- ]?time\s+|part[- ]?time\s+)?(?:{_STAFF_NOUNS})\b',
         re.I,
     )
@@ -366,11 +367,24 @@ def _extract_location_count(text: str) -> int:
     return max(found)
 
 
+_GBP_AMOUNT = r'(?:£\s*|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?!\d|\.\d)'
+
+
 def _extract_gbp_pence(text: str) -> list[int]:
-    values: list[int] = []
-    for raw in re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', text, re.I):
-        values.append(int((Decimal(raw) * 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP)))
-    return values
+    return [int(Decimal(raw) * 100) for raw in re.findall(_GBP_AMOUNT, text, re.I)]
+
+
+def _extract_total_budget_pence(text: str) -> int | None:
+    # Separate the overall limit from other amounts such as “£10 top-up on a £100 budget”.
+    budget_match = re.search(
+        r'\b(?:budget|(?:at\s+)?most|maximum|limit|can\s+only\s+spend)\s+(?:is\s+|of\s+|at\s+|only\s+)?'
+        + _GBP_AMOUNT + r'|' + _GBP_AMOUNT
+        + r'\s+(?:is\s+(?:my|our)\s+)?(?:first[- ]month\s+)?(?:budget|limit|cap|total|all[- ]in)\b',
+        text, re.I,
+    )
+    if budget_match:
+        return int(Decimal(budget_match.group(1) or budget_match.group(2)) * 100)
+    return None
 
 
 @dataclass
@@ -403,14 +417,14 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
             profile.location_count = locs
 
         no_phone = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+(?:phone|calls?|voice)\b', turn, re.I))
-        no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+whats\s*app\b', turn, re.I))
+        no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not(?:\s+need\w*)?)\s+whats\s*app\b', turn, re.I))
         no_email = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+email\b', turn, re.I))
-        web_only = bool(re.search(r'\b(?:only\s+(?:want|need)\s+website|just\s+website|website[- ]only|website\s+enquir\w*\s+only|website\s+chat\s+only|only\s+website\s+chat)\b', turn, re.I))
-        if web_only:
-            profile.website_only = True
-            profile.wants_phone = False
-            profile.wants_whatsapp = False
-            profile.wants_email = False
+        web_only = bool(re.search(
+            r'\b(?:(?:only\s+(?:want|need)|just|only)\s+website\s+(?:chat|enquir\w*)'
+            r'(?!\s*,?\s*(?:and|or|plus|alongside|with|&)\s+(?:email|whats\s*app|phone|voice)\b)|'
+            r'website[- ]only|website\s+(?:chat|enquir\w*)\s+only)\b',
+            turn, re.I,
+        ))
         if re.search(r'\b(?:phone\s+(?:call\w*|answer\w*|handl\w*|receptionist)|voice\s+call\w*|inbound\s+call\w*|answer\s+(?:the\s+)?phone)\b', turn, re.I):
             profile.wants_phone = not no_phone
             if profile.wants_phone:
@@ -423,11 +437,20 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
                 profile.website_only = False
         elif no_wa:
             profile.wants_whatsapp = False
-        if re.search(r'\bemail\s+(?:channel|repl\w*|support|enquir\w*|handling|automation)\b', turn, re.I):
+        if re.search(r'\b(?:email\s+(?:channel|repl\w*|support|enquir\w*|handling|automation)|'
+                     r'(?:need|want|require)\s+email(?=\s*(?:$|[,.!?]|\b(?:and|plus|too|alongside|as\s+well)\b)))',
+                     turn, re.I):
             profile.wants_email = not no_email
             if profile.wants_email:
                 profile.website_only = False
         elif no_email:
+            profile.wants_email = False
+        # The scope of the quote is explicit; mentioning other channels in a
+        # separate question this turn does not add them to the requested plan.
+        if web_only:
+            profile.website_only = True
+            profile.wants_phone = False
+            profile.wants_whatsapp = False
             profile.wants_email = False
 
         amounts = _extract_gbp_pence(turn)
@@ -446,6 +469,15 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
         if re.search(r'\b(?:already\s+approved|existing\s+account|my\s+workspace|my\s+subscription|switch\s+(?:my\s+)?plan|upgrade\s+(?:my\s+)?plan)\b', turn, re.I):
             profile.existing_customer = True
     return profile
+
+
+def _plan_fits_buyer(plan: dict[str, Any], profile: _BuyerProfile) -> bool:
+    channels = plan['channels']
+    return (int(plan['staff_accounts']) >= profile.staff_count
+            and int(plan['locations']) >= profile.location_count
+            and (not profile.wants_phone or 'phone' in channels)
+            and (not profile.wants_whatsapp or 'whatsapp' in channels)
+            and (not profile.wants_email or 'email' in channels))
 
 
 def _evaluate_plan_fit(
@@ -474,21 +506,7 @@ def _evaluate_plan_fit(
         )
         return None, reply, 'platform_contact'
 
-    chosen = plans[-1]
-    for plan in plans:
-        ch = str(plan['channel_summary']).lower()
-        if int(plan['staff_accounts']) < profile.staff_count:
-            continue
-        if int(plan['locations']) < profile.location_count:
-            continue
-        if profile.wants_phone and 'phone' not in ch:
-            continue
-        if profile.wants_whatsapp and 'whatsapp' not in ch:
-            continue
-        if profile.wants_email and 'email' not in ch:
-            continue
-        chosen = plan
-        break
+    chosen = next((plan for plan in plans if _plan_fits_buyer(plan, profile)), plans[-1])
 
     starter, business, scale = plans[0], plans[1], plans[-1]
     if chosen['id'] == 'scale':
@@ -530,6 +548,11 @@ def _evaluate_plan_fit(
                 f'{profile.location_count} locations — Starter is limited to {starter["locations"]} location, while '
                 f'Business covers up to {business["locations"]} locations.'
             )
+        elif profile.wants_email and not profile.wants_whatsapp:
+            lead = (
+                f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the cheapest plan '
+                'with website chat and email handling. You do not need to connect WhatsApp.'
+            )
         else:
             lead = (
                 f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit if you '
@@ -539,8 +562,8 @@ def _evaluate_plan_fit(
         details = (
             f'• Includes: {business["channel_summary"].lower()}, up to {business["locations"]} locations and '
             f'{business["staff_accounts"]} staff accounts plus the business owner.\n'
-            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}) and your own business number '
-            'plus Meta/Twilio provider setup for WhatsApp.\n'
+            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}). If you choose to connect '
+            'WhatsApp, you will need your own business number and Meta or Twilio setup.\n'
             '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
     else:
@@ -662,10 +685,15 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         re.search(r'\b(?:quote[- ]?form|enquiry[- ]?form|quote)\b', question, re.I)
         and re.search(r'\b(?:example|demo|try\s+(?:it|one)|test\s+(?:it|one)|show\s+me|interactive|see\s+(?:an?|the)\s+example)\b', question, re.I)
     )
+    contact_detail_capture = bool(
+        re.search(r'\b(?:collect|capture|ask\s+for|take|save|record|gather)\b', question, re.I)
+        and re.search(r'\b(?:postcodes?|phone\s+numbers?|contact\s+details?|job\s+details?)\b', question, re.I)
+        and re.search(r'\b(?:quote|estimate|callback|enquiry|inquiry)\b', question, re.I)
+    )
     quote_capture_q = bool(
         not quote_example_q
         and (
-            re.search(
+            (contact_detail_capture or re.search(
                 r'\b(?:quote\s+(?:request|enquiry|inquiry|form)|collect\s+(?:a\s+)?(?:\w+\s+)?(?:quote|callback)|'
                 r'capture\s+(?:a\s+)?(?:\w+\s+)?(?:quote|callback)|take\s+(?:a\s+)?(?:\w+\s+){0,2}(?:quote|callback)|'
                 r'boiler\s+quote|job\s+quote|estimate\s+(?:request|enquiry)|'
@@ -673,7 +701,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                 r'(?:a\s+)?(?:\w+\s+){0,3}(?:quote|callback|enquiry))\b',
                 question,
                 re.I,
-            )
+            ))
             and not re.search(r'\b(?:checkout\s+quote)\b', question, re.I)
         )
     )
@@ -729,15 +757,21 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'Yes — once you turn on quote or callback requests in your workspace, the chat can collect a quote enquiry '
             'for a callback directly from visitors.\n\n'
             '• What it collects: checks your saved services and areas, then captures the customer’s name, contact '
-            'details and job description (e.g. boiler details or postcode).\n'
+            'details and job description. Visitors can leave a callback number and include a postcode in the job details.\n'
             '• Where it goes: saved under Sales & Customers in your workspace for your team to call or email back '
             'to follow up — nothing is booked or charged automatically.'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
 
     # 5) Fixing a wrong price or bad AI answer yourself.
+    website_sync_q = bool(
+        re.search(r'\b(?:pick\s+up\s+(?:website|site|price)\s+changes|update\w*\s+automatically|'
+                  r'automatically\s+(?:update|sync|refresh|pick\s+up)|(?:pick\s+(?:it\s+)?up|sync\w*|refresh\w*)\s+automatically|keep\s+(?:my\s+)?prices?\s+(?:current|up\s+to\s+date)|'
+                  r'if\s+i\s+change\s+(?:my\s+)?(?:website|prices?|a\s+price))\b', question, re.I)
+    )
     fix_answer_q = bool(
-        re.search(r'\b(?:wrong\s+price|quoted\s+the\s+wrong|incorrect\s+price|bad\s+answer|wrong\s+answer|'
+        re.search(r'\b(?:wrong\s+price|old\s+price|stale\s+price|out[- ]of[- ]date\s+price|quoted\s+the\s+wrong|'
+                  r'incorrect\s+price|bad\s+answer|wrong\s+answer|'
                   r'fix\s+(?:a\s+|an\s+|the\s+)?(?:bad|wrong|incorrect)\s+(?:answer|price|reply)|'
                   r'if\s+it\s+(?:quotes?|gives?|says?)\s+(?:the\s+)?wrong)\b', question, re.I)
     )
@@ -749,14 +783,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             '2. Remove or update any older conflicting price in your FAQs or imported website pages.\n'
             '3. Retest the exact question in Test your assistant to confirm the updated reply.'
         )
+        if website_sync_q:
+            reply = ('No — a public website import does not sync automatically; refresh it in your V7 workspace.\n\n'
+                     + reply)
         return _finalize_buyer_reply(reply, 'platform_contact', question)
 
     # 6) Automatic website updates / keeping prices current.
-    website_sync_q = bool(
-        re.search(r'\b(?:pick\s+up\s+(?:website|site|price)\s+changes|update\w*\s+automatically|'
-                  r'automatically\s+(?:update|sync|refresh|pick\s+up)|keep\s+(?:my\s+)?prices?\s+(?:current|up\s+to\s+date)|'
-                  r'if\s+i\s+change\s+(?:my\s+)?(?:website|prices?))\b', question, re.I)
-    )
     if website_sync_q:
         reply = (
             'No — a public website import does not pick up website changes automatically.\n\n'
@@ -788,6 +820,16 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                   r'contact\s+(?:vertex\s*seven|your\s+team|sales|support))\b', question, re.I)
         and not re.search(r'\b(?:live\s+takeover|receptionist|my\s+staff|my\s+team)\b', question, re.I)
     )
+    callback_v7_q = bool(
+        re.search(r'\b(?:callback|(?:call|ring|phone)\s+(?:me|us)(?:\s+back)?)\b', question, re.I)
+        and re.search(r'\b(?:vertex\s*seven|v7\s+team|your\s+team|your\s+sales\s+team)\b', question, re.I)
+    )
+    if callback_v7_q:
+        reply = (
+            'Use the Contact Vertex Seven button below to ask for a callback. '
+            'Leave your number and a good time to reach you in the enquiry; this chat does not book a call.'
+        )
+        return _finalize_buyer_reply(reply, 'platform_contact', question)
     if contact_v7_q:
         reply = (
             'You can reach the Vertex Seven team using the Contact Vertex Seven button below, or email '
@@ -811,6 +853,32 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_demo', question)
 
     # 10) Scale open / applying vs paying clarity.
+    direct_checkout = re.search(
+        r'\b(?:(?:can|could|may|(?:how|where)\s+(?:do|can))\s+(?:i|we)|'
+        r'(?:i|we)\s+(?:want|would\s+like)\s+to)\s+(?:subscribe\s+to|pay\s+for|buy|purchase)\s+'
+        r'(?:the\s+)?(starter|business|scale)(?=\s*(?:[?.,!]|$|\b(?:today|now|without|after|plan|tier)\b))',
+        question, re.I,
+    )
+    if (direct_checkout and not _extract_gbp_pence(question)
+            and not re.search(r'\b(?:price|cost|how\s+much|first[- ]month|upfront)\b', question, re.I)):
+        checkout_plan = named_plan(direct_checkout.group(1))
+        buyer = _extract_buyer_profile(question, history)
+        if checkout_plan and not _plan_fits_buyer(checkout_plan, buyer):
+            matching_plan, explanation, dest_id = _evaluate_plan_fit(buyer, plans, packs)
+            if matching_plan is not None:
+                explanation = f'{checkout_plan["name"]} does not meet the needs you listed.\n\n' + explanation
+            return _finalize_buyer_reply(explanation, dest_id, question)
+        if checkout_plan and not checkout_plan['purchasable']:
+            return _finalize_buyer_reply(f'{checkout_plan["name"]} is not open for new subscriptions.',
+                                         'platform_contact', question)
+        if checkout_plan and re.search(r'\balready\s+(?:approved|accepted)\b', question, re.I):
+            reply = (f'If your application is approved, sign in and choose {checkout_plan["name"]} in Subscription '
+                     'to complete checkout. Applying by itself did not charge you.')
+            return _finalize_buyer_reply(reply, 'platform_plan_' + checkout_plan['id'], question)
+        return _finalize_buyer_reply(
+            'Apply first. There is no payment when you apply; you can only choose a plan and pay in Subscription '
+            'after your business has been approved.', 'platform_apply', question,
+        )
     apply_or_scale_open_q = bool(
         (re.search(r'\bscale\b', question, re.I)
          and re.search(r'\b(?:open|closed|available|coming\s+soon|waitlist|apply|buy)\b', question, re.I)
@@ -828,12 +896,51 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_apply', question)
 
     # 11) What works without AI credit / when credit runs out.
+    no_paid_ai = bool(re.search(
+        r'\b(?:no|without)\s+(?:(?:optional|paid|prepaid)\s+)*(?:(?:ai\s+)?credits?|ai\s+replies|paid\s+replies)\b',
+        question, re.I,
+    ))
+    price_in_question = bool(re.search(
+        r'\b(?:first[- ]month|month\s+one|upfront|price|cost|budget|total|afford|enough|cover)\b', question, re.I,
+    ))
     no_credit_q = bool(
-        re.search(r'\b(?:without\s+(?:ai\s+)?credit|no\s+(?:ai\s+)?credit|run\s+out\s+of\s+(?:ai\s+)?credit|'
-                  r'runs?\s+out\s+of\s+(?:ai\s+)?credit|when\s+(?:my\s+|the\s+)?(?:ai\s+)?credit\s+(?:runs?\s+out|hits?\s+(?:0|£0|zero)|is\s+(?:0|£0|zero|empty))|'
-                  r'credit\s+is\s+(?:0|£0|zero|empty)|zero\s+credit)\b', question, re.I)
+        re.search(
+            r'\b(?:without\s+(?:(?:paid|prepaid)\s+)?(?:ai\s+)?credit|no\s+(?:ai\s+)?credit|'
+            r'(?:runs?\s+out\s+of|out\s+of)\s+(?:(?:paid|prepaid)\s+)?(?:ai\s+)?credit|'
+            r'(?:credit|balance)\s+(?:runs?\s+out|hits?\s+(?:0|£0|zero)|is\s+(?:0|£0|zero|empty))|'
+            r'zero\s+credit)\b',
+            question, re.I,
+        )
     )
-    if no_credit_q:
+    one_time_topup = re.search(
+        r'\btop[ -]?up\s+(?:by\s+)?(?:(?:just|only)\s+)?' + _GBP_AMOUNT
+        + r'|' + _GBP_AMOUNT + r'\s+(?:one[- ]time\s+)?top[ -]?up\b',
+        question, re.I,
+    )
+    stated_pack = re.search(
+        _GBP_AMOUNT + r'\s+(?:of\s+)?(?:(?:prepaid\s+)?(?:ai\s+)?(?:credits?\b|top[ -]?up\b)|'
+        r'(?:prepaid\s+)?ai\s+pack\b)', question, re.I,
+    )
+    requested_credit = (int(Decimal(stated_pack.group(1)) * 100) if stated_pack else
+                        int(Decimal(one_time_topup.group(1) or one_time_topup.group(2)) * 100)
+                        if one_time_topup else None)
+    available_packs = [int(pack['credit_pence']) for pack in packs]
+
+    def unavailable_pack() -> tuple[str, str]:
+        return _finalize_buyer_reply(
+            f'There is no {_money(requested_credit or 0)} prepaid AI credit pack. Available packs are '
+            + ', '.join(_money(value) for value in available_packs[:-1]) + f' and {_money(available_packs[-1])}.',
+            'platform_credit_terms', question,
+        )
+
+    if one_time_topup and not re.search(r'\b(?:automatic|auto)[ -]?recharge\b', question, re.I):
+        topup_pence = int(Decimal(one_time_topup.group(1) or one_time_topup.group(2)) * 100)
+        if topup_pence < packs[0]['credit_pence']:
+            reply = _credit_budget_reply(topup_pence, packs)
+            if no_credit_q:
+                reply += '\n\n' + knowledge['no_credit_behavior']
+            return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
+    if no_credit_q and not (no_paid_ai and price_in_question):
         reply = (
             'When prepaid AI credit cannot cover the next paid reply, paid AI replies pause automatically with '
             'no automatic overage charges.\n\n'
@@ -845,13 +952,28 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     # 12) Spending control / AI credit hard-budget check (e.g. "£5 hard limit for AI credit" or "stay within £10 for 50 enquiries").
     profile = _extract_buyer_profile(question, history)
+
+    def pricing_plan() -> tuple[dict[str, Any] | None, str | None]:
+        # A first-month quote must use the same capacity and channel rules as a recommendation.
+        named = explicit_plan(question) or explicit_plan(prior)
+        if not (profile.staff_count or profile.location_count or profile.wants_email
+                or profile.wants_whatsapp or profile.wants_phone):
+            return named or plans[0], None
+        fits, explanation, _ = _evaluate_plan_fit(profile, plans, packs)
+        if fits is None:
+            return None, explanation
+        if named and not _plan_fits_buyer(named, profile):
+            return fits, f'{named["name"]} does not meet the needs you listed; {fits["name"]} is the lowest plan that does.'
+        return named or fits, None
+
     spending_amounts = _extract_gbp_pence(question)
     credit_budget_limit_q = bool(
         spending_amounts
         and re.search(r'\b(?:ai\s+(?:credit|budget|spend|spending|usage)|prepaid\s+credit|credit\s+(?:pack|budget|limit))\b', question, re.I)
         and re.search(r'\b(?:hard\s+limit|limit|max(?:imum)?|budget|cap|only\s+(?:have|spend|want\s+to\s+spend)|'
                       r'can[\'’]?t\s+(?:spend|go)\s+(?:over|above|more)|under|within|enough|buy|afford)\b', question, re.I)
-        and not re.search(r'\b(?:starter|business\s+plan|scale|first\s+month|subscription)\b', question, re.I)
+        and not re.search(r'\b(?:starter|business\s+plan|scale|first[- ]month|subscription|total\s+this\s+month)\b',
+                          question, re.I)
     )
     spending_cap_q = bool(
         credit_budget_limit_q
@@ -870,19 +992,45 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
     # 13) Direct yes/no affordability check (e.g. "Does £100 cover Starter with paid AI replies?").
-    affordability_amounts = _extract_gbp_pence(question)
+    explicit_budget = _extract_total_budget_pence(question)
     affordability_q = bool(
-        affordability_amounts
-        and re.search(r'\b(?:cover|enough\s+for|afford|sufficient\s+for|get\s+started\s+with)\b', question, re.I)
-        and re.search(r'\b(?:starter|business\s+plan|scale|paid\s+ai|ai\s+(?:replies|credit)|plan|month)\b', question, re.I)
+        spending_amounts
+        and (explicit_budget is not None
+             or re.search(r'\b(?:cover|enough(?:\s+for)?|afford|sufficient\s+for|get\s+started\s+with)\b',
+                          question, re.I))
+        and (explicit_plan(question) or re.search(
+            r'\b(?:starter|business\s+plan|scale|paid\s+ai|ai\s+(?:replies|credit)|plan|month)\b', question, re.I,
+        ))
     )
     if affordability_q:
-        plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
-        budget_pence = affordability_amounts[0]
+        plan, fit_note = pricing_plan()
+        if plan is None:
+            return _finalize_buyer_reply(fit_note or 'None of our standard plans meets those needs.', 'platform_contact', question)
+        budget_pence = (explicit_budget if explicit_budget is not None else
+                        next((amount for amount in spending_amounts if amount != requested_credit), spending_amounts[0]))
+        dest_id = ('platform_plan_' + plan['id']) if (profile.existing_customer and plan['purchasable']) else 'platform_apply'
+        if no_paid_ai:
+            monthly_cost = int(plan['monthly_pence'])
+            fits_budget = budget_pence >= monthly_cost
+            reply = (f'{"Yes" if fits_budget else "No"} — {plan["name"]} costs {_money(monthly_cost)}/month '
+                     f'before any applicable tax, without prepaid AI credit or optional guided setup. '
+                     f'That {"fits" if fits_budget else "exceeds"} your {_money(budget_pence)} budget.')
+            return _finalize_buyer_reply(reply + ('\n\n' + fit_note if fit_note else ''), dest_id, question)
+        if requested_credit is not None and requested_credit not in available_packs:
+            return unavailable_pack()
+        if requested_credit is not None:
+            total = plan['monthly_pence'] + requested_credit
+            fits_budget = budget_pence >= total
+            reply = (f'{"Yes" if fits_budget else "No"} — {plan["name"]} plus the {_money(requested_credit)} AI credit '
+                     f'pack costs {_money(total)} before any applicable tax and optional setup, '
+                     f'which {"fits" if fits_budget else "exceeds"} your {_money(budget_pence)} budget.')
+            return _finalize_buyer_reply(reply + ('\n\n' + fit_note if fit_note else ''), dest_id, question)
         min_pack = packs[0]['credit_pence']
         min_total = plan['monthly_pence'] + min_pack
-        dest_id = ('platform_plan_' + plan['id']) if (profile.existing_customer and plan['purchasable']) else 'platform_apply'
         if budget_pence < min_total:
+            if _wants_brief(question) and re.search(r'\b(?:total|budget)\b', question, re.I):
+                return (f'No — {plan["name"]} plus the smallest AI credit pack costs {_money(min_total)}, '
+                        f'which is over your {_money(budget_pence)} budget.', dest_id)
             reply = (
                 f'No — {_money(budget_pence)} does not cover {plan["name"]} with paid AI replies.\n\n'
                 f'{plan["name"]} is {_money(plan["monthly_pence"])}/month and the smallest prepaid AI credit pack is '
@@ -895,6 +1043,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                 f'smallest {_money(min_pack)} prepaid AI credit pack ({_money(min_total)} before any applicable tax, '
                 f'without optional {_money(plan["setup_pence"])} setup assistance). This is an example, not a checkout quote.'
             )
+        if fit_note:
+            reply += '\n\n' + fit_note
         return _finalize_buyer_reply(reply, dest_id, question)
 
     # 14) Keeping your existing business phone number (standalone or combined below).
@@ -925,7 +1075,9 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         and (
             plan_fit_signal
             or re.search(
-                r'\b(?:which\s+plan|what\s+plan|recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
+                r'\b(?:which\s+(?:is\s+the\s+)?(?:cheapest\s+)?plan|what\s+plan|'
+                r'cheapest\s+(?:plan|tier)\s+(?:(?:that\s+)?(?:fits?|works?|covers?|supports?)|for\s+(?:me|us))|'
+                r'recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
                 r'plan\s+(?:do\s+(?:i|we)\s+need|should\s+(?:i|we)\s+(?:pick|choose|get|buy)|fits?)|'
                 r'help\s+(?:me|us)\s+(?:choose|pick)\s+(?:a\s+)?plan)\b',
                 question,
@@ -950,9 +1102,9 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     credit = bool(re.search(r'\b(?:ai (?:usage |processing )?(?:credit|spending|budget)|'
                             r'(?:prepaid|processing|usage) credit|credit (?:pack|top.?up)|top.?ups?|is ai included)\w*\b',
                             question, re.I))
-    first = bool(re.search(r'\b(?:first month|upfront|up front|to get started|initial (?:payment|cost)|'
+    first = bool(re.search(r'\b(?:first[- ]month|month one|upfront|up front|to get started|initial (?:payment|cost)|'
                            r'startup cost)\b', question, re.I)
-                 and (credit or re.search(r'\b(?:first month|cost|total|pay|charge\w*|price|how much|payment)\b',
+                 and (credit or re.search(r'\b(?:first[- ]month|month one|cost|total|pay|charge\w*|price|how much|payment)\b',
                                           question, re.I)))
     setup = bool(re.search(r'\b(?:setup assistance|setup help|guided setup|(?:do you|does v7|will you) '
                            r'(?:install|set up))\b', question, re.I))
@@ -969,7 +1121,13 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if setup and not any((channel, credit, first, keep_number_q)):
         return _finalize_buyer_reply(knowledge['implementation_support'], 'platform_plans', question)
 
-    plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
+    priced_plan: dict[str, Any] = explicit_plan(question) or explicit_plan(prior) or plans[0]
+    fit_note = None
+    if first:
+        fitted_plan, fit_note = pricing_plan()
+        if fitted_plan is None:
+            return _finalize_buyer_reply(fit_note or 'None of our standard plans meets those needs.', 'platform_contact', question)
+        priced_plan = fitted_plan
     lines = []
     if keep_number_q:
         lines.append(
@@ -978,18 +1136,30 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'charges are separate.'
         )
     if first:
-        if not plan['purchasable']:
-            lines.append(f"{plan['name']} is not open for new subscriptions, so there isn’t a current first-month price to pay.")
+        if not priced_plan['purchasable']:
+            lines.append(f"{priced_plan['name']} is not open for new subscriptions, so there isn’t a current first-month price to pay.")
         else:
-            requested = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
-            valid = {Decimal(pack['credit_pence']) / 100: pack for pack in packs}
-            picked = next((valid[Decimal(value)] for value in requested if Decimal(value) in valid), packs[0])
-            monthly, credit_pence = plan['monthly_pence'], picked['credit_pence']
-            lines.append(f"{plan['name']} is {_money(monthly)}/month before applicable tax. "
-                         f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
-                         f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
-                         "and without optional setup assistance. This is an example, not a checkout quote.")
+            monthly = priced_plan['monthly_pence']
+            if no_paid_ai:
+                credit_pence = 0
+                lines.append(f"{priced_plan['name']} is {_money(monthly)} for the first month before applicable tax, "
+                             "without prepaid AI credit or optional setup assistance.")
+            else:
+                if requested_credit is not None and requested_credit not in available_packs:
+                    return unavailable_pack()
+                credit_pence = requested_credit if requested_credit is not None else available_packs[0]
+                lines.append(f"{priced_plan['name']} is {_money(monthly)}/month before applicable tax. "
+                             f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
+                             f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
+                             "and without optional setup assistance. This is an example, not a checkout quote.")
+        if fit_note:
+            lines.append(fit_note)
     if channel:
+        if re.search(
+            r'\b(?:can|could|how\s+can)\s+(?:i|we)\s+(?:buy|purchase)\s+'
+            r'(?:ai\s+)?(?:phone\b|whats\s*app\b)', question, re.I,
+        ):
+            lines.append('You can apply today at no charge; you can only pay for a plan after approval.')
         lines.append(knowledge['channel_availability'])
     if credit or first:
         lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '
@@ -997,19 +1167,21 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                      + _money(packs[-1]['credit_pence'])
                      + ' before applicable tax. How long the credit lasts depends on model and token usage.')
     if first or setup:
-        lines.append(f"Optional one-time guided setup costs {_money(plan['setup_pence'])} before applicable tax "
+        lines.append(f"Optional one-time guided setup costs {_money(priced_plan['setup_pence'])} before applicable tax "
                      "or an accepted discount; it isn’t required and doesn’t include installation. "
                      "Your team or web developer installs the widget.")
         from service.platform_promotions import public_flags
         if not public_flags()['assistance_enabled']:
             lines.append('New guided setup purchases are currently paused.')
-        elif first and setup and plan['purchasable']:
-            lines.append(f'If you also choose guided setup, those three items come to '
-                         f'{_money(monthly + credit_pence + plan["setup_pence"])} before any applicable '
+        elif first and setup and priced_plan['purchasable'] and not re.search(
+            r'\b(?:no|without)\s+(?:(?:optional|guided)\s+)*setup\b', question, re.I,
+        ):
+            lines.append(f'If you also choose guided setup, the total is '
+                         f'{_money(monthly + credit_pence + priced_plan["setup_pence"])} before any applicable '
                          'tax or an accepted discount.')
     existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
-    if first and plan['purchasable']:
-        dest_id = ('platform_plan_' + plan['id']) if existing_customer else 'platform_apply'
+    if first and priced_plan['purchasable']:
+        dest_id = ('platform_plan_' + priced_plan['id']) if existing_customer else 'platform_apply'
     elif credit and not channel and not first and not setup:
         dest_id = 'platform_credit_terms'
     else:

@@ -44,7 +44,7 @@
   }
   onMount(() => {
     const plan = new URLSearchParams(window.location.search).get('plan');
-    planInterest = plan === 'starter' ? 'Starter' : plan === 'business' ? 'Business' : '';
+    planInterest = plan === 'starter' ? 'Starter' : plan === 'business' ? 'Business' : plan === 'scale' ? 'Scale' : '';
     void refresh();
   });
   async function submit() {

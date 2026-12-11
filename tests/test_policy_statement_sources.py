@@ -6,6 +6,7 @@ import pytest
 
 from handlers.handler_v7 import MessageHandlerV7
 from service import grounded_conversation
+from service.grounded_statements import statement_catalog
 
 
 @pytest.mark.parametrize('raw,complete', [
@@ -28,3 +29,18 @@ def test_faq_projection_retains_original_completeness(monkeypatch, raw, complete
         assert knowledge[key]['answer_complete'] is complete
     assert 'faq:0' not in knowledge
     assert 'hidden-policy' not in json.dumps(knowledge)
+
+
+def test_context_budget_preserves_policy_exceptions_without_promoting_incomplete_text():
+    policy = 'x' * 1700 + ' Except personalised items.'
+    knowledge = grounded_conversation.bounded_knowledge({
+        'policy:returns': {'answer': policy},
+        'faq:renewal': {'answer': 'x' * 2001},
+        'website:0': {'text': 'x' * 2100},
+    })
+    assert knowledge['policy:returns']['answer'] == policy
+    assert knowledge['faq:renewal']['answer_complete'] is False
+    assert len(knowledge['website:0']['text']) == 1600
+    statements = statement_catalog(knowledge)
+    assert statements['policy:returns:answer']['text'].endswith('Except personalised items.')
+    assert 'faq:renewal:answer' not in statements

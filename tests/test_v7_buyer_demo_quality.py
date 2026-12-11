@@ -2,6 +2,8 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
+import pytest
+
 from handlers.handler_v7 import MessageHandlerV7
 from service import subscriptions
 
@@ -454,3 +456,186 @@ def test_27_token_reduction_and_scannable_reply_polish():
         "Great question! Sure, I'd be happy to help with that. Starter is £99/month.\n\n\n\n• Website chat included."
     )
     assert polished == 'Starter is £99/month.\n\n• Website chat included.'
+
+
+def test_real_buyer_phrasings_return_direct_answers_and_actions(client, monkeypatch):
+    cases = [
+        (
+            'A customer asks about a broken boiler at 10pm. Can the bot collect their postcode '
+            'and phone number for a quote, and where do I see the request the next morning?',
+            ('Yes', 'postcode', 'Sales & Customers', 'nothing is booked'),
+            '/#enquiry-example',
+        ),
+        (
+            'Can I get a callback from a person at Vertex Seven? Please give me a button to reach the team.',
+            ('Contact Vertex Seven', 'ask for a callback'),
+            '/contact',
+        ),
+        (
+            'My budget is £100 total this month, including AI replies. Is that enough? Keep it to one sentence.',
+            ('No', '£100', '£109'),
+            '/console/?apply=1',
+        ),
+        (
+            'Can I use Starter and a £10 top-up on a £100 first-month budget? Just yes or no, with the total.',
+            ('No', '£100', '£109'),
+            '/console/?apply=1',
+        ),
+        (
+            'Could I top up just £5 once for AI replies, and what does the widget do if my balance runs out?',
+            ('No', '£5', '£10', 'paid AI', 'pause', 'saved business knowledge'),
+            '/ai-usage-pricing',
+        ),
+        (
+            'If I run out of paid AI credit, can the bot still answer from my saved FAQs?',
+            ('pause', 'saved business knowledge', 'FAQs'),
+            '/ai-usage-pricing',
+        ),
+        (
+            'All eight of our staff need their own login. We only want website chat. Which is the cheapest plan that fits?',
+            ('Scale (£349/month', '8 staff', 'Business supports 5'),
+            '/console/?apply=1',
+        ),
+        (
+            "I only have one site. I need email and web chat, not WhatsApp. What's the cheapest plan for me?",
+            ('Business (£199/month', 'cheapest plan', 'You do not need to connect WhatsApp'),
+            '/console/?apply=1',
+        ),
+        (
+            "I just need to collect email addresses in website chat, not WhatsApp. What's the cheapest plan for me?",
+            ('Starter (£99/month', 'website chat'),
+            '/console/?apply=1',
+        ),
+        (
+            'If I change a price on my public website, does the widget pick it up automatically? '
+            'If it quoted an old price, how do I fix that?',
+            ('No', 'Catalogue / Services', 'FAQs', 'Test your assistant'),
+            '/contact',
+        ),
+    ]
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        for prompt, expected, path in cases:
+            res = _ask(handler, prompt)
+            for phrase in expected:
+                assert phrase in res['reply'], (prompt, res['reply'], phrase)
+            assert res['actions'][0]['url'] == 'https://vertex-seven.com' + path, prompt
+            if 'one sentence' in prompt or 'yes or no' in prompt:
+                assert '\n' not in res['reply'], prompt
+
+
+def test_public_chat_route_keeps_mixed_buyer_questions_on_track(client, app, monkeypatch):
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'EXAMPLE')
+    monkeypatch.setattr(
+        app.container, 'settings',
+        replace(app.container.settings, PLATFORM_MARKETING_TENANT='EXAMPLE', BASE_URL='https://vertex-seven.com'),
+    )
+    questions = [
+        ('We have 2 staff and only want website chat. Which plan fits?', 'Starter (£99/month', '/console/?apply=1'),
+        ('All eight of our staff need their own login now. Which is the cheapest plan that fits?',
+         'Scale (£349/month', '/console/?apply=1'),
+        ('Can I get a callback from a person at Vertex Seven? Please give me a button to reach the team.',
+         'ask for a callback', '/contact'),
+        ('Could someone from Vertex Seven ring me so I can check this before applying?',
+         'ask for a callback', '/contact'),
+        ("I only have one site. I need email and web chat, not WhatsApp. What's the cheapest plan for me?",
+         'Business (£199/month', '/console/?apply=1'),
+        ('Can the widget ask for a phone number and postcode for a quote, and where is it saved?',
+         'Sales & Customers', '/#enquiry-example'),
+    ]
+    token = None
+    for prompt, phrase, path in questions:
+        payload = {'tenant': 'EXAMPLE', 'message': prompt}
+        if token:
+            payload['conversation_token'] = token
+        response = client.post('/chat_api', json=payload)
+        assert response.status_code == 200, response.json
+        assert phrase in response.json['reply'], (prompt, response.json)
+        assert response.json['actions'][0]['url'] == 'https://vertex-seven.com' + path
+        token = response.json['conversation_token']
+        assert token
+
+
+@pytest.mark.parametrize(('question', 'lead', 'details', 'path'), [
+    ('We need website chat and email handling. How much is my first month with a £10 AI top-up?',
+     'Business is £199/month', '£209', '/console/?apply=1'),
+    ('What would the first month cost for website chat at 3 locations, including £10 AI credit?',
+     'Business is £199/month', '£209', '/console/?apply=1'),
+    ('I need 8 staff accounts for website chat. Would a £200 first month budget cover it with paid AI replies?',
+     'No — £200 does not cover Scale', '£359', '/console/?apply=1'),
+    ('How much is my first month on Starter if I need 8 staff accounts, with £10 AI credit?',
+     'Scale is £349/month', 'Starter does not meet the needs you listed', '/console/?apply=1'),
+    ('I only need website chat. How much is my first month on Starter with £25 AI credit?',
+     'Starter is £99/month', '£124', '/console/?apply=1'),
+    ('Can I buy phone calls or WhatsApp today? What is the first month for just website chat at 3 locations?',
+     'Business is £199/month', '£209', '/console/?apply=1'),
+    ('I only need website chat and email handling. What is the first-month cost with £10 AI credit?',
+     'Business is £199/month', '£209', '/console/?apply=1'),
+    ('We need 20 staff accounts and website chat. How much is the first month including a £10 AI top-up?',
+     'None of our three standard public plans covers 20 staff accounts', 'Contact the Vertex Seven team', '/contact'),
+])
+def test_first_month_quote_matches_the_buyers_requirements(client, monkeypatch, question, lead, details, path):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch), question)
+    assert response['reply'].startswith(lead)
+    assert details in response['reply']
+    assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path
+
+
+def test_price_followup_uses_later_requirements_not_the_earlier_plan_name(client, monkeypatch):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch),
+                        'What would the first month cost with £10 AI credit?', {
+                            'conversation_history': [
+                                {'role': 'user', 'content': 'I was looking at Starter.'},
+                                {'role': 'user', 'content': 'We actually need three locations.'},
+                            ],
+                        })
+    assert response['reply'].startswith('Business is £199/month')
+    assert '£209' in response['reply']
+
+
+def test_later_channel_requirement_can_expand_website_only_quote(client, monkeypatch):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch),
+                        'Actually, we need WhatsApp too. What would the first month cost?', {
+                            'conversation_history': [
+                                {'role': 'user', 'content': 'I only need website chat.'},
+                            ],
+                        })
+    assert response['reply'].startswith('Business is £199/month')
+    assert '£209' in response['reply']
+
+
+@pytest.mark.parametrize(('question', 'lead', 'path'), [
+    ('I have £130 total this month. Does that cover Starter and a £50 AI credit pack?',
+     'No — Starter plus the £50 AI credit pack costs £149', '/console/?apply=1'),
+    ('Is £205 enough for Business with a £25 prepaid AI pack?',
+     'No — Business plus the £25 AI credit pack costs £224', '/console/?apply=1'),
+    ('What is my first month on Starter with no AI credit and no setup?',
+     'Starter is £99 for the first month', '/console/?apply=1'),
+    ('I want Starter with no paid AI replies. Is £100 total enough for month one?',
+     'Yes — Starter costs £99/month', '/console/?apply=1'),
+    ('What is the first month total for Business with a £15 AI top-up?',
+     'There is no £15 prepaid AI credit pack', '/ai-usage-pricing'),
+])
+def test_first_month_quote_respects_credit_choice(client, monkeypatch, question, lead, path):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch), question)
+    assert response['reply'].startswith(lead)
+    assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path
+
+
+@pytest.mark.parametrize(('question', 'message', 'path'), [
+    ('Can I subscribe to Scale today?', 'after your business has been approved', '/console/?apply=1'),
+    ('Can I pay for Starter today without waiting for approval?', 'no payment when you apply', '/console/?apply=1'),
+    ('We need 16 staff accounts. Can I subscribe to Scale today?',
+     'None of our three standard public plans covers 16 staff accounts', '/contact'),
+    ('My business is already approved. How do I subscribe to Business?',
+     'choose Business in Subscription', '/console/subscription?plan=business'),
+])
+def test_checkout_question_distinguishes_applying_from_buying(client, monkeypatch, question, message, path):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch), question)
+    assert message in response['reply']
+    assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path
