@@ -608,3 +608,18 @@ def test_first_month_quote_respects_credit_choice(client, monkeypatch, question,
         response = _ask(_make_vertex_handler(client, monkeypatch), question)
     assert response['reply'].startswith(lead)
     assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path
+
+
+@pytest.mark.parametrize(('question', 'message', 'path'), [
+    ('Can I subscribe to Scale today?', 'after your business has been approved', '/console/?apply=1'),
+    ('Can I pay for Starter today without waiting for approval?', 'no payment when you apply', '/console/?apply=1'),
+    ('We need 16 staff accounts. Can I subscribe to Scale today?',
+     'None of our three standard public plans covers 16 staff accounts', '/contact'),
+    ('My business is already approved. How do I subscribe to Business?',
+     'choose Business in Subscription', '/console/subscription?plan=business'),
+])
+def test_checkout_question_distinguishes_applying_from_buying(client, monkeypatch, question, message, path):
+    with client.application.app_context():
+        response = _ask(_make_vertex_handler(client, monkeypatch), question)
+    assert message in response['reply']
+    assert response['actions'][0]['url'] == 'https://vertex-seven.com' + path

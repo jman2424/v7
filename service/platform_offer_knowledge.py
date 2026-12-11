@@ -846,6 +846,32 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         return _finalize_buyer_reply(reply, 'platform_demo', question)
 
     # 10) Scale open / applying vs paying clarity.
+    direct_checkout = re.search(
+        r'\b(?:(?:can|could|may|(?:how|where)\s+(?:do|can))\s+(?:i|we)|'
+        r'(?:i|we)\s+(?:want|would\s+like)\s+to)\s+(?:subscribe\s+to|pay\s+for|buy|purchase)\s+'
+        r'(?:the\s+)?(starter|business|scale)(?=\s*(?:[?.,!]|$|\b(?:today|now|without|after|plan|tier)\b))',
+        question, re.I,
+    )
+    if (direct_checkout and not _extract_gbp_pence(question)
+            and not re.search(r'\b(?:price|cost|how\s+much|first[- ]month|upfront)\b', question, re.I)):
+        checkout_plan = named_plan(direct_checkout.group(1))
+        buyer = _extract_buyer_profile(question, history)
+        if checkout_plan and not _plan_fits_buyer(checkout_plan, buyer):
+            matching_plan, explanation, dest_id = _evaluate_plan_fit(buyer, plans, packs)
+            if matching_plan is not None:
+                explanation = f'{checkout_plan["name"]} does not meet the needs you listed.\n\n' + explanation
+            return _finalize_buyer_reply(explanation, dest_id, question)
+        if checkout_plan and not checkout_plan['purchasable']:
+            return _finalize_buyer_reply(f'{checkout_plan["name"]} is not open for new subscriptions.',
+                                         'platform_contact', question)
+        if checkout_plan and re.search(r'\balready\s+(?:approved|accepted)\b', question, re.I):
+            reply = (f'If your application is approved, sign in and choose {checkout_plan["name"]} in Subscription '
+                     'to complete checkout. Applying by itself did not charge you.')
+            return _finalize_buyer_reply(reply, 'platform_plan_' + checkout_plan['id'], question)
+        return _finalize_buyer_reply(
+            'Apply first. There is no payment when you apply; you can only choose a plan and pay in Subscription '
+            'after your business has been approved.', 'platform_apply', question,
+        )
     apply_or_scale_open_q = bool(
         (re.search(r'\bscale\b', question, re.I)
          and re.search(r'\b(?:open|closed|available|coming\s+soon|waitlist|apply|buy)\b', question, re.I)
