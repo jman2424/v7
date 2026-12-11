@@ -1046,12 +1046,13 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if setup and not any((channel, credit, first, keep_number_q)):
         return _finalize_buyer_reply(knowledge['implementation_support'], 'platform_plans', question)
 
+    priced_plan: dict[str, Any] = explicit_plan(question) or explicit_plan(prior) or plans[0]
+    fit_note = None
     if first:
-        plan, fit_note = pricing_plan()
-        if plan is None:
+        fitted_plan, fit_note = pricing_plan()
+        if fitted_plan is None:
             return _finalize_buyer_reply(fit_note or 'None of our standard plans meets those needs.', 'platform_contact', question)
-    else:
-        plan, fit_note = explicit_plan(question) or explicit_plan(prior) or plans[0], None
+        priced_plan = fitted_plan
     lines = []
     if keep_number_q:
         lines.append(
@@ -1060,14 +1061,14 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'charges are separate.'
         )
     if first:
-        if not plan['purchasable']:
-            lines.append(f"{plan['name']} is not open for new subscriptions, so there isn’t a current first-month price to pay.")
+        if not priced_plan['purchasable']:
+            lines.append(f"{priced_plan['name']} is not open for new subscriptions, so there isn’t a current first-month price to pay.")
         else:
             requested = re.findall(r'(?:£|\bGBP\s*)(\d+(?:\.\d{1,2})?)(?![\d.])', question, re.I)
             valid = {Decimal(pack['credit_pence']) / 100: pack for pack in packs}
             picked = next((valid[Decimal(value)] for value in requested if Decimal(value) in valid), packs[0])
-            monthly, credit_pence = plan['monthly_pence'], picked['credit_pence']
-            lines.append(f"{plan['name']} is {_money(monthly)}/month before applicable tax. "
+            monthly, credit_pence = priced_plan['monthly_pence'], picked['credit_pence']
+            lines.append(f"{priced_plan['name']} is {_money(monthly)}/month before applicable tax. "
                          f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
                          f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
                          "and without optional setup assistance. This is an example, not a checkout quote.")
@@ -1081,19 +1082,19 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                      + _money(packs[-1]['credit_pence'])
                      + ' before applicable tax. How long the credit lasts depends on model and token usage.')
     if first or setup:
-        lines.append(f"Optional one-time guided setup costs {_money(plan['setup_pence'])} before applicable tax "
+        lines.append(f"Optional one-time guided setup costs {_money(priced_plan['setup_pence'])} before applicable tax "
                      "or an accepted discount; it isn’t required and doesn’t include installation. "
                      "Your team or web developer installs the widget.")
         from service.platform_promotions import public_flags
         if not public_flags()['assistance_enabled']:
             lines.append('New guided setup purchases are currently paused.')
-        elif first and setup and plan['purchasable']:
+        elif first and setup and priced_plan['purchasable']:
             lines.append(f'If you also choose guided setup, those three items come to '
-                         f'{_money(monthly + credit_pence + plan["setup_pence"])} before any applicable '
+                         f'{_money(monthly + credit_pence + priced_plan["setup_pence"])} before any applicable '
                          'tax or an accepted discount.')
     existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
-    if first and plan['purchasable']:
-        dest_id = ('platform_plan_' + plan['id']) if existing_customer else 'platform_apply'
+    if first and priced_plan['purchasable']:
+        dest_id = ('platform_plan_' + priced_plan['id']) if existing_customer else 'platform_apply'
     elif credit and not channel and not first and not setup:
         dest_id = 'platform_credit_terms'
     else:
