@@ -819,6 +819,13 @@ def bounded_knowledge(knowledge):
     result, size = {}, 0
     for key, value in knowledge.items():
         row = compact(value)
+        if (key.startswith(('faq:', 'matched_faq:', 'policy:', 'capability:'))
+                and isinstance(value, dict) and isinstance(raw_answer := value.get('answer'), str)):
+            # Curated statements have a 2,000-character completeness contract.
+            # Do not silently cut off exceptions or remove an explicitly blank answer.
+            row['answer'] = raw_answer[:2000]
+            if len(raw_answer) > 2000 or not raw_answer.strip():
+                row['answer_complete'] = False
         if row in (None, '', [], {}):
             continue
         cost = len(json.dumps({key: row}, ensure_ascii=False, separators=(',', ':')))

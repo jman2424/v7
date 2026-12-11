@@ -417,7 +417,7 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
             profile.location_count = locs
 
         no_phone = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+(?:phone|calls?|voice)\b', turn, re.I))
-        no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+whats\s*app\b', turn, re.I))
+        no_wa = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not(?:\s+need\w*)?)\s+whats\s*app\b', turn, re.I))
         no_email = bool(re.search(r'\b(?:no|don[\'’]?t\s+need|without|not\s+need\w*)\s+email\b', turn, re.I))
         web_only = bool(re.search(r'\b(?:only\s+(?:want|need)\s+website|just\s+website|website[- ]only|website\s+enquir\w*\s+only|website\s+chat\s+only|only\s+website\s+chat)\b', turn, re.I))
         if web_only:
@@ -437,7 +437,9 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
                 profile.website_only = False
         elif no_wa:
             profile.wants_whatsapp = False
-        if re.search(r'\bemail\s+(?:channel|repl\w*|support|enquir\w*|handling|automation)\b', turn, re.I):
+        if re.search(r'\b(?:email\s+(?:channel|repl\w*|support|enquir\w*|handling|automation)|'
+                     r'(?:need|want|require)\s+email(?=\s*(?:$|[,.!?]|\b(?:and|plus|too|alongside|as\s+well)\b)))',
+                     turn, re.I):
             profile.wants_email = not no_email
             if profile.wants_email:
                 profile.website_only = False
@@ -544,6 +546,11 @@ def _evaluate_plan_fit(
                 f'{profile.location_count} locations — Starter is limited to {starter["locations"]} location, while '
                 f'Business covers up to {business["locations"]} locations.'
             )
+        elif profile.wants_email and not profile.wants_whatsapp:
+            lead = (
+                f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the cheapest plan '
+                'with website chat and email handling. You do not need to connect WhatsApp.'
+            )
         else:
             lead = (
                 f'Business ({_money(business["monthly_pence"])}/month before applicable tax) is the right fit if you '
@@ -553,8 +560,8 @@ def _evaluate_plan_fit(
         details = (
             f'• Includes: {business["channel_summary"].lower()}, up to {business["locations"]} locations and '
             f'{business["staff_accounts"]} staff accounts plus the business owner.\n'
-            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}) and your own business number '
-            'plus Meta/Twilio provider setup for WhatsApp.\n'
+            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}). If you choose to connect '
+            'WhatsApp, you will need your own business number and Meta or Twilio setup.\n'
             '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
     else:
@@ -812,7 +819,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         and not re.search(r'\b(?:live\s+takeover|receptionist|my\s+staff|my\s+team)\b', question, re.I)
     )
     callback_v7_q = bool(
-        re.search(r'\b(?:callback|call\s+(?:me|us)\s+back)\b', question, re.I)
+        re.search(r'\b(?:callback|(?:call|ring|phone)\s+(?:me|us)(?:\s+back)?)\b', question, re.I)
         and re.search(r'\b(?:vertex\s*seven|v7\s+team|your\s+team|your\s+sales\s+team)\b', question, re.I)
     )
     if callback_v7_q:
@@ -981,7 +988,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             plan_fit_signal
             or re.search(
                 r'\b(?:which\s+(?:is\s+the\s+)?(?:cheapest\s+)?plan|what\s+plan|'
-                r'cheapest\s+(?:plan|tier)\s+(?:that\s+)?(?:fits?|works?|covers?|supports?)|'
+                r'cheapest\s+(?:plan|tier)\s+(?:(?:that\s+)?(?:fits?|works?|covers?|supports?)|for\s+(?:me|us))|'
                 r'recommend\w*|best\s+plan|right\s+plan|right\s+fit|'
                 r'plan\s+(?:do\s+(?:i|we)\s+need|should\s+(?:i|we)\s+(?:pick|choose|get|buy)|fits?)|'
                 r'help\s+(?:me|us)\s+(?:choose|pick)\s+(?:a\s+)?plan)\b',

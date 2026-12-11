@@ -495,6 +495,16 @@ def test_real_buyer_phrasings_return_direct_answers_and_actions(client, monkeypa
             '/console/?apply=1',
         ),
         (
+            "I only have one site. I need email and web chat, not WhatsApp. What's the cheapest plan for me?",
+            ('Business (£199/month', 'cheapest plan', 'You do not need to connect WhatsApp'),
+            '/console/?apply=1',
+        ),
+        (
+            "I just need to collect email addresses in website chat, not WhatsApp. What's the cheapest plan for me?",
+            ('Starter (£99/month', 'website chat'),
+            '/console/?apply=1',
+        ),
+        (
             'If I change a price on my public website, does the widget pick it up automatically? '
             'If it quoted an old price, how do I fix that?',
             ('No', 'Catalogue / Services', 'FAQs', 'Test your assistant'),
@@ -524,6 +534,10 @@ def test_public_chat_route_keeps_mixed_buyer_questions_on_track(client, app, mon
          'Scale (£349/month', '/console/?apply=1'),
         ('Can I get a callback from a person at Vertex Seven? Please give me a button to reach the team.',
          'ask for a callback', '/contact'),
+        ('Could someone from Vertex Seven ring me so I can check this before applying?',
+         'ask for a callback', '/contact'),
+        ("I only have one site. I need email and web chat, not WhatsApp. What's the cheapest plan for me?",
+         'Business (£199/month', '/console/?apply=1'),
         ('Can the widget ask for a phone number and postcode for a quote, and where is it saved?',
          'Sales & Customers', '/#enquiry-example'),
     ]
