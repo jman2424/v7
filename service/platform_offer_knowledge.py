@@ -464,6 +464,15 @@ def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
     return profile
 
 
+def _plan_fits_buyer(plan: dict[str, Any], profile: _BuyerProfile) -> bool:
+    channels = plan['channels']
+    return (int(plan['staff_accounts']) >= profile.staff_count
+            and int(plan['locations']) >= profile.location_count
+            and (not profile.wants_phone or 'phone' in channels)
+            and (not profile.wants_whatsapp or 'whatsapp' in channels)
+            and (not profile.wants_email or 'email' in channels))
+
+
 def _evaluate_plan_fit(
     profile: _BuyerProfile,
     plans: list[dict[str, Any]],
@@ -490,21 +499,7 @@ def _evaluate_plan_fit(
         )
         return None, reply, 'platform_contact'
 
-    chosen = plans[-1]
-    for plan in plans:
-        ch = str(plan['channel_summary']).lower()
-        if int(plan['staff_accounts']) < profile.staff_count:
-            continue
-        if int(plan['locations']) < profile.location_count:
-            continue
-        if profile.wants_phone and 'phone' not in ch:
-            continue
-        if profile.wants_whatsapp and 'whatsapp' not in ch:
-            continue
-        if profile.wants_email and 'email' not in ch:
-            continue
-        chosen = plan
-        break
+    chosen = next((plan for plan in plans if _plan_fits_buyer(plan, profile)), plans[-1])
 
     starter, business, scale = plans[0], plans[1], plans[-1]
     if chosen['id'] == 'scale':
@@ -901,6 +896,20 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     # 12) Spending control / AI credit hard-budget check (e.g. "£5 hard limit for AI credit" or "stay within £10 for 50 enquiries").
     profile = _extract_buyer_profile(question, history)
+
+    def pricing_plan() -> tuple[dict[str, Any] | None, str | None]:
+        # A first-month quote must use the same capacity and channel rules as a recommendation.
+        named = explicit_plan(question) or explicit_plan(prior)
+        if not (profile.staff_count or profile.location_count or profile.wants_email
+                or profile.wants_whatsapp or profile.wants_phone):
+            return named or plans[0], None
+        fits, explanation, _ = _evaluate_plan_fit(profile, plans, packs)
+        if fits is None:
+            return None, explanation
+        if named and not _plan_fits_buyer(named, profile):
+            return fits, f'{named["name"]} does not meet the needs you listed; {fits["name"]} is the lowest plan that does.'
+        return named or fits, None
+
     spending_amounts = _extract_gbp_pence(question)
     credit_budget_limit_q = bool(
         spending_amounts
@@ -936,7 +945,9 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         and re.search(r'\b(?:starter|business\s+plan|scale|paid\s+ai|ai\s+(?:replies|credit)|plan|month)\b', question, re.I)
     )
     if affordability_q:
-        plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
+        plan, fit_note = pricing_plan()
+        if plan is None:
+            return _finalize_buyer_reply(fit_note or 'None of our standard plans meets those needs.', 'platform_contact', question)
         budget_pence = explicit_budget if explicit_budget is not None else spending_amounts[0]
         min_pack = packs[0]['credit_pence']
         min_total = plan['monthly_pence'] + min_pack
@@ -957,6 +968,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                 f'smallest {_money(min_pack)} prepaid AI credit pack ({_money(min_total)} before any applicable tax, '
                 f'without optional {_money(plan["setup_pence"])} setup assistance). This is an example, not a checkout quote.'
             )
+        if fit_note:
+            reply += '\n\n' + fit_note
         return _finalize_buyer_reply(reply, dest_id, question)
 
     # 14) Keeping your existing business phone number (standalone or combined below).
@@ -1033,7 +1046,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if setup and not any((channel, credit, first, keep_number_q)):
         return _finalize_buyer_reply(knowledge['implementation_support'], 'platform_plans', question)
 
-    plan = explicit_plan(question) or explicit_plan(prior) or plans[0]
+    if first:
+        plan, fit_note = pricing_plan()
+        if plan is None:
+            return _finalize_buyer_reply(fit_note or 'None of our standard plans meets those needs.', 'platform_contact', question)
+    else:
+        plan, fit_note = explicit_plan(question) or explicit_plan(prior) or plans[0], None
     lines = []
     if keep_number_q:
         lines.append(
@@ -1053,6 +1071,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                          f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
                          f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
                          "and without optional setup assistance. This is an example, not a checkout quote.")
+        if fit_note:
+            lines.append(fit_note)
     if channel:
         lines.append(knowledge['channel_availability'])
     if credit or first:

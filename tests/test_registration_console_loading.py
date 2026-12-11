@@ -16,20 +16,22 @@ SCRIPT = r"""
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const ts=require('./frontend/node_modules/typescript/lib/typescript.js');
 const scenario=process.argv[1];
+const planCase=scenario.startsWith('plan:');
 let source=fs.readFileSync('frontend/src/lib/Registration.svelte','utf8').match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
 const ast=ts.createSourceFile('Registration.ts',source,ts.ScriptTarget.Latest,true);
 for(const statement of [...ast.statements].reverse()) if(ts.isImportDeclaration(statement)) source=source.slice(0,statement.pos)+source.slice(statement.end);
 source=source.replaceAll('export let','let');
-source+=`globalThis.h={refresh,submit,state:()=>({loaded,busy,error,state}),
+source+=`globalThis.h={refresh,submit,state:()=>({loaded,busy,error,state,planInterest}),
  setup:()=>{email='applicant@synthetic.test';password='Synthetic-test-password-123';tenant='NEWCO';businessName='Test business';},
  verify:()=>{state={status:'verification',email:'applicant@synthetic.test',tenant:'NEWCO'};code='123456';}};`;
-const timers=new Map(),calls=[];let id=0,destroy,stalled=true,sessionReads=0,release;
+const timers=new Map(),calls=[];let id=0,destroy,stalled=!planCase,sessionReads=0,release;
 const helpers={exports:{},URLSearchParams};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('frontend/src/lib/referral-link.ts','utf8'),
  {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,helpers);
 const referral='V7-'+'AB'.repeat(16);
-const context=vm.createContext({AbortController,...helpers.exports,window:{location:{search:'?ref='+referral}},
- onMount:()=>{},onDestroy:callback=>{destroy=callback;},createEventDispatcher:()=>()=>{},
+const search=planCase?'?plan='+encodeURIComponent(scenario.slice(5)):'?ref='+referral;
+const context=vm.createContext({AbortController,URLSearchParams,...helpers.exports,window:{location:{search}},
+ onMount:callback=>{if(planCase)callback();},onDestroy:callback=>{destroy=callback;},createEventDispatcher:()=>()=>{},
  setTimeout:(callback,delay)=>{const key=++id;timers.set(key,{callback,delay});return key;},clearTimeout:key=>timers.delete(key),
  fetch:async(path,{signal,...options})=>{
    calls.push({path,signal,...options});
@@ -47,6 +49,14 @@ const context=vm.createContext({AbortController,...helpers.exports,window:{locat
 vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context);
 const h=context.h,flush=()=>new Promise(resolve=>setImmediate(resolve));
 (async()=>{
+ if(planCase){
+   await flush();
+   const plan=scenario.slice(5);
+   assert.equal(h.state().planInterest,({starter:'Starter',business:'Business',scale:'Scale'})[plan]||'');
+   assert.deepEqual(calls.map(call=>call.path),['/auth/registration']);
+   assert.equal(timers.size,0);
+   return;
+ }
  h.setup();
  if(scenario==='confirm-timeout')h.verify();
  const pending=scenario==='register-timeout'||scenario==='confirm-timeout'||scenario==='expired-cookie'?h.submit():h.refresh();
@@ -78,5 +88,12 @@ const h=context.h,flush=()=>new Promise(resolve=>setImmediate(resolve));
 ])
 def test_registration_waiting_and_recovery(scenario):
     result = subprocess.run([NODE, '-e', SCRIPT, scenario], cwd=ROOT, text=True,
+                            capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize('plan', ['starter', 'business', 'scale', 'custom'])
+def test_registration_preserves_the_selected_public_plan_label(plan):
+    result = subprocess.run([NODE, '-e', SCRIPT, 'plan:' + plan], cwd=ROOT, text=True,
                             capture_output=True, timeout=20)
     assert result.returncode == 0, result.stdout + result.stderr
