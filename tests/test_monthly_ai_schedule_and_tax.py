@@ -36,6 +36,17 @@ def stripe_mock(monkeypatch):
     return req
 
 
+def _allocation(invoice, refunded=0):
+    pi = 'pi_' + invoice['id'][3:]
+    charge = {'id': 'ch_' + invoice['id'][3:], 'currency': 'gbp', 'livemode': False,
+              'paid': True, 'disputed': False, 'amount_captured': 1000, 'amount_refunded': refunded,
+              'payment_intent': pi}
+    return {'invoice': invoice['id'], 'status': 'paid', 'amount_paid': 1000,
+            'payment': {'type': 'payment_intent', 'payment_intent': {
+                'id': pi, 'status': 'succeeded', 'currency': 'gbp', 'livemode': False,
+                'latest_charge': charge}}}
+
+
 def test_monthly_ai_schedule_checkout_validates_role_and_pack(client, stripe_mock):
     assert client.post('/billing/ai-budget/schedule', json={'pack_id': 'gbp_10'}).status_code == 401
     _login(client, role='business_staff')
@@ -44,6 +55,18 @@ def test_monthly_ai_schedule_checkout_validates_role_and_pack(client, stripe_moc
     assert client.post('/billing/ai-budget/schedule', json={'pack_id': 'gbp_5'}).status_code == 400
     assert client.post('/billing/ai-budget/schedule', json={'pack_id': 'gbp_999'}).status_code == 400
     stripe_mock.assert_not_called()
+
+
+@pytest.mark.parametrize(('pack', 'pence'), [('gbp_10', 1000), ('gbp_25', 2500), ('gbp_50', 5000)])
+def test_owner_checkout_separate_monthly_pack(client, stripe_mock, pack, pence):
+    _login(client, role='business_owner')
+    stripe_mock.return_value = {'id': 'cs_monthly', 'url': 'https://checkout.stripe.com/c/pay/monthly',
+                                'expires_at': int(time.time()) + 3600}
+    assert client.post('/billing/ai-budget/schedule', json={'pack_id': pack}).status_code == 200
+    payload = stripe_mock.call_args.args[2]
+    assert payload['subscription_data[metadata][kind]'] == 'ai_monthly'
+    assert payload['line_items[0][price_data][unit_amount]'] == pence
+    assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
 
 def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(client, stripe_mock):
@@ -90,7 +113,8 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
         'total': 1000,
         'amount_paid': 1000,
         'amount_remaining': 0,
-        'subscription': 'sub_aimonthly1',
+        'parent': {'type': 'subscription_details', 'subscription_details': {
+            'subscription': 'sub_aimonthly1', 'metadata': sub_obj['metadata']}},
         'hosted_invoice_url': 'https://invoice.stripe.com/i/aimonth1',
         'lines': {'data': [{'description': 'V7 monthly scheduled AI processing credit (£10/month)', 'amount': 1000}]},
     }
@@ -103,6 +127,9 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
     }
 
     def fake_stripe(m, p, *args, **kwargs):
+        if p == '/v1/invoice_payments':
+            invoice = {i['id']: i for i in (inv1, inv2)}[args[0]['invoice']]
+            return {'data': [_allocation(invoice)], 'has_more': False}
         if m == 'GET' and p == '/v1/invoices/in_aimonth1':
             return inv1
         if m == 'GET' and p == '/v1/invoices/in_aimonth2':
@@ -112,6 +139,11 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
         raise AssertionError(f'Unexpected Stripe call: {m} {p}')
 
     stripe_mock.side_effect = fake_stripe
+
+    completed = json.dumps({'type': 'checkout.session.completed', 'data': {'object': {
+        'id': 'cs_ai_month_1', 'subscription': sub_obj['id'], 'invoice': None}}}).encode()
+    assert client.post('/billing/stripe/webhook', data=completed, headers={'Stripe-Signature': _sign(completed)}).status_code == 200
+    assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
     # Deliver month 1 invoice.paid twice — must credit £10 exactly once.
     event1 = json.dumps({'id': 'evt_1', 'type': 'invoice.paid', 'data': {'object': {'id': 'in_aimonth1'}}}).encode()
@@ -131,6 +163,8 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
     assert budget['monthly_schedule']['cancel_at_end'] is False
 
     sub_report = client.get('/billing/subscription').json
+    assert budget['monthly_schedule']['next_due'] == now + 30 * 86400
+    assert {i['id'] for i in sub_report['invoices'] if i['kind'] == 'ai_monthly'} == {inv1['id'], inv2['id']}
     assert sub_report['monthly_ai_schedule']['enabled'] is True
     assert sub_report['monthly_ai_schedule']['credit_pence'] == 1000
 
@@ -232,14 +266,22 @@ def test_monthly_ai_schedule_update_cancel_reactivate_and_refund_reconcile(clien
                 'total': 1000,
                 'amount_paid': 1000,
                 'amount_remaining': 0,
-                'subscription': 'sub_manage',
+                'parent': {'type': 'subscription_details', 'subscription_details': {'subscription': 'sub_manage',
+                    'metadata': {'tenant':'EXAMPLE', 'kind':'ai_monthly','billing_ref':ref,'ai_pack_id':'gbp_10'}}},
                 'lines': {'data': [{'description': 'V7 monthly scheduled AI processing credit (£10/month)', 'amount': 1000}]},
             }
+        if p == '/v1/invoice_payments':
+            if data.get('invoice'):
+                assert data['invoice'] == 'in_manage1'
+                allocation = _allocation({'id': 'in_manage1'}, state.get('refunded', 0))
+            else:
+                assert data['payment[payment_intent]'] == 'pi_manage1'
+                allocation = {'invoice': 'in_manage1', 'payment': {'type':'payment_intent', 'payment_intent':'pi_manage1'}}
+            return {'data': [allocation], 'has_more': False}
         if m == 'GET' and p == '/v1/charges/ch_manage1':
             return {
                 'id': 'ch_manage1',
                 'payment_intent': 'pi_manage1',
-                'invoice': 'in_manage1',
                 'amount_refunded': 1000,
                 'disputed': False,
             }
@@ -259,6 +301,8 @@ def test_monthly_ai_schedule_update_cancel_reactivate_and_refund_reconcile(clien
     assert cancelled.status_code == 200
     assert cancelled.json['schedule']['cancel_at_end'] is True
 
+    assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 1000 * usage_wallet.NANO_PER_PENNY
+
     # Reactivate renewal.
     resumed = client.post('/billing/ai-budget/schedule/reactivate', json={})
     assert resumed.status_code == 200
@@ -272,8 +316,13 @@ def test_monthly_ai_schedule_update_cancel_reactivate_and_refund_reconcile(clien
     assert upgraded.json['schedule']['credit_pence'] == 2500
 
     # Refunding the month-1 charge reconciles usage_wallet back to 0.
+    state['refunded'] = 250
     refund_evt = json.dumps({'id': 'evt_ref', 'type': 'charge.refunded', 'data': {'object': {'id': 'ch_manage1'}}}).encode()
     assert client.post('/billing/stripe/webhook', data=refund_evt, headers={'Stripe-Signature': _sign(refund_evt)}).status_code == 200
+    assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 750 * usage_wallet.NANO_PER_PENNY
+    state['refunded'] = 1000
+    for _ in range(2):
+        assert client.post('/billing/stripe/webhook', data=refund_evt, headers={'Stripe-Signature': _sign(refund_evt)}).status_code == 200
     assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
 

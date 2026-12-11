@@ -620,6 +620,13 @@ def _fulfill_monthly_ai_invoice(identity, invoice):
     if not choice or choice['plan_id'] not in plan_catalog.MONTHLY_AI_PACKS:
         raise ValueError('unknown_monthly_ai_pack')
     pack_id = choice['plan_id']
+    # The invoice snapshot retains the purchased pack after a later plan change.
+    snapshot = ((invoice.get('parent') or {}).get('subscription_details') or {}).get('metadata') or {}
+    if snapshot:
+        if (snapshot.get('tenant') != tenant or snapshot.get('billing_ref') != identity['billing_ref']
+                or snapshot.get('kind') != 'ai_monthly' or snapshot.get('ai_pack_id') not in plan_catalog.MONTHLY_AI_PACKS):
+            raise ValueError('unknown_monthly_ai_pack')
+        pack_id = snapshot['ai_pack_id']
     credit_pence = plan_catalog.MONTHLY_AI_PACKS[pack_id]
     raw_lines = (invoice.get('lines') or {}).get('data') or []
     if isinstance(invoice.get('subtotal_excluding_tax'), int):
@@ -633,6 +640,8 @@ def _fulfill_monthly_ai_invoice(identity, invoice):
         raise ValueError('monthly_ai_invoice_amount_mismatch')
     from service import usage_wallet
     receipt = _safe_url(invoice.get('hosted_invoice_url'), 'invoice.stripe.com') or ''
+    from service.usage_payments import monthly_payment_state
+    refunded, disputed, states = monthly_payment_state(invoice)
     payment_ref = 'ai-monthly:' + invoice_id
     usage_wallet.apply_payment(
         tenant,
@@ -642,6 +651,7 @@ def _fulfill_monthly_ai_invoice(identity, invoice):
         paid_pence,
         invoice_id=invoice_id,
         receipt_url=receipt,
+        refunded_pence=refunded, disputed=disputed, dispute_states=states,
         metadata={'kind': 'ai_monthly', 'pack_id': pack_id, 'billing_ref': identity['billing_ref']},
     )
 

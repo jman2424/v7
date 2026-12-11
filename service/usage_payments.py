@@ -472,23 +472,64 @@ def handle_usage_event(event):
                 raise ValueError("usage_checkout_binding_pending")
             _fulfill(row["checkout"], event_id=event_id, canonical_dispute=canonical_dispute)
             return True
-    charge_invoice_id = charge.get("invoice")
-    if isinstance(charge_invoice_id, str) and re.fullmatch(r"in_[A-Za-z0-9]+", charge_invoice_id):
-        inv = stripe.stripe_request("GET", "/v1/invoices/" + charge_invoice_id)
-        parent_sub = ((inv.get("parent") or {}).get("subscription_details") or {}).get("subscription") or inv.get("subscription")
-        if isinstance(parent_sub, str) and re.fullmatch(r"sub_[A-Za-z0-9]+", parent_sub):
-            sub = stripe.stripe_request("GET", "/v1/subscriptions/" + parent_sub)
-            sub_meta = sub.get("metadata") or {}
-            if sub_meta.get("kind") == "ai_monthly":
-                tenant = sub_meta.get("tenant")
-                if isinstance(tenant, str) and session_store._TENANT_KEY.fullmatch(tenant):
-                    refunded = _integer(charge.get("amount_refunded"))
-                    disputed = bool(charge.get("disputed")) or bool(canonical_dispute and canonical_dispute.get("status") not in {"won", "warning_closed"})
-                    dispute_states = None
-                    if canonical_dispute and isinstance(canonical_dispute.get("id"), str):
-                        status = "won" if canonical_dispute.get("status") in {"won", "warning_closed"} else "lost" if canonical_dispute.get("status") == "lost" else "open"
-                        dispute_states = {canonical_dispute["id"]: status}
-                    usage_wallet.reconcile_payment(tenant, "ai-monthly:" + charge_invoice_id, refunded,
-                                                   disputed=disputed, dispute_states=dispute_states, event_id=event_id)
-                    return True
+    if not payment_intent_id:
+        return False
+    listing = stripe.stripe_request("GET", "/v1/invoice_payments", {
+        "payment[type]": "payment_intent", "payment[payment_intent]": payment_intent_id,
+        "status": "paid", "limit": 100,
+    })
+    if listing.get("has_more") is not False or not isinstance(listing.get("data"), list):
+        raise ValueError("incomplete_invoice_payment_proof")
+    for allocation in listing["data"]:
+        if (allocation.get("payment") or {}).get("payment_intent") != payment_intent_id:
+            raise ValueError("invalid_invoice_payment_proof")
+        invoice_id = _id(allocation.get("invoice"), "in")
+        invoice = stripe.stripe_request("GET", "/v1/invoices/" + invoice_id)
+        details = (invoice.get("parent") or {}).get("subscription_details") or {}
+        if (details.get("metadata") or {}).get("kind") == "ai_monthly":
+            # Re-read the complete paid invoice and all charge allocations. This
+            # also handles a reversal delivered before the invoice.paid event.
+            subscriptions.sync_invoice(invoice_id)
+            return True
     return False
+
+
+def monthly_payment_state(invoice):
+    """Verify paid allocations and their cumulative refunds before changing the wallet."""
+    stripe = subscriptions.client()
+    listing = stripe.stripe_request("GET", "/v1/invoice_payments", {
+        "invoice": invoice["id"], "status": "paid", "limit": 100,
+        "expand[0]": "data.payment.payment_intent.latest_charge",
+    })
+    if listing.get("has_more") is not False or not isinstance(listing.get("data"), list):
+        raise ValueError("incomplete_invoice_payment_proof")
+    paid = refunded = 0
+    disputed = False
+    states, seen = {}, set()
+    for allocation in listing["data"]:
+        payment = allocation.get("payment") or {}
+        intent = payment.get("payment_intent")
+        if (allocation.get("invoice") != invoice["id"] or allocation.get("status") != "paid"
+                or payment.get("type") != "payment_intent" or not isinstance(intent, dict)):
+            raise ValueError("invalid_invoice_payment_proof")
+        pi = _common(intent, invoice, "pi")
+        charge = intent.get("latest_charge")
+        if not isinstance(charge, dict) or pi in seen or charge.get("payment_intent") != pi:
+            raise ValueError("invalid_invoice_payment_proof")
+        seen.add(pi)
+        _common(charge, invoice, "ch")
+        amount = _integer(allocation.get("amount_paid"))
+        if (intent.get("status") != "succeeded" or charge.get("paid") is not True
+                or charge.get("amount_captured") != amount or type(charge.get("disputed")) is not bool):
+            raise ValueError("invalid_invoice_charge")
+        paid += amount
+        returned = _integer(charge.get("amount_refunded"))
+        if returned > amount:
+            raise ValueError("invalid_invoice_charge")
+        refunded += returned
+        if charge["disputed"]:
+            held, outcomes = _disputed(stripe, charge, invoice)
+            disputed |= held
+            states.update(outcomes)
+    _integer(paid, invoice["amount_paid"])
+    return refunded, disputed, states
