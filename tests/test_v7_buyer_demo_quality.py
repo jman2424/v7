@@ -607,6 +607,52 @@ def test_later_channel_requirement_can_expand_website_only_quote(client, monkeyp
     assert '£209' in response['reply']
 
 
+@pytest.mark.parametrize('turns', [
+    (
+        ('I was looking at the Business plan because I wanted WhatsApp. Which plan covers that?', 'Business (£199/month'),
+        ('Actually we only need website chat. What is our first month with a £10 AI credit pack?', '£109 for those two items'),
+        ('We now need email handling as well. How much is the first month with £25 AI credit?', '£224 for those two items'),
+    ),
+    (
+        ('How much is Starter in the first month?', '£109 for those two items'),
+        ('How much for Scale in the first month?', '£359 for those two items'),
+        ('And with a £25 AI credit pack, what is my first-month total?', '£374 for those two items'),
+    ),
+    (
+        ('How much is the Business plan in the first month?', '£209 for those two items'),
+        ('We only need website chat. Which plan fits?', 'Starter (£99/month'),
+        ('And what would the first month cost with £25 AI credit?', '£124 for those two items'),
+    ),
+    (
+        ('Not Starter. How much is Scale in the first month with £25 AI credit?', '£374 for those two items'),
+        ('What about with £50 AI credit in the first month?', '£399 for those two items'),
+    ),
+    (
+        ('We only need website chat. What would the first month cost with £10 AI credit?', '£109 for those two items'),
+        ('What would I pay in the first month for the Business plan with £10 AI credit?', '£209 for those two items'),
+        ('And what would month one cost with £25 AI credit?', '£224 for those two items'),
+    ),
+])
+def test_public_chat_quotes_the_latest_plan_or_narrowed_requirements(client, app, monkeypatch, turns):
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'EXAMPLE')
+    monkeypatch.setattr(
+        app.container, 'settings',
+        replace(app.container.settings, PLATFORM_MARKETING_TENANT='EXAMPLE', BASE_URL='https://vertex-seven.com'),
+    )
+    token = None
+    for prompt, expected in turns:
+        payload = {'tenant': 'EXAMPLE', 'message': prompt}
+        if token:
+            payload['conversation_token'] = token
+        response = client.post('/chat_api', json=payload)
+        assert response.status_code == 200, response.json
+        assert expected in response.json['reply'], (prompt, response.json['reply'])
+        assert response.json['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
+        token = response.json['conversation_token']
+        assert token
+
+
 @pytest.mark.parametrize(('question', 'lead', 'path'), [
     ('I have £130 total this month. Does that cover Starter and a £50 AI credit pack?',
      'No — Starter plus the £50 AI credit pack costs £149', '/console/?apply=1'),
