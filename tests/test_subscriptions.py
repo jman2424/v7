@@ -404,3 +404,17 @@ def test_complimentary_grant_can_be_revoked_without_touching_invoices(client):
     assert subscriptions.complimentary_plan('EXAMPLE') is None
     with subscriptions.connection('EXAMPLE') as db:
         assert db.execute("SELECT COUNT(*) n FROM billing_invoices WHERE tenant=?",('EXAMPLE',)).fetchone()['n'] == 0
+
+
+def test_complimentary_whatsapp_respects_prior_pause_and_requires_an_active_grant(client, stripe):
+    identity(client)
+    with subscriptions.connection('EXAMPLE') as db:
+        db.execute("INSERT INTO billing_plan_state (tenant,selected_plan,active_plan,whatsapp_paused) "
+                   "VALUES ('EXAMPLE','scale','scale',1)")
+    subscriptions.grant_complimentary_scale('EXAMPLE')
+    assert not subscriptions.whatsapp_enabled('EXAMPLE')
+    assert client.post('/billing/whatsapp', json={'enabled': True}).status_code == 200
+    assert subscriptions.whatsapp_enabled('EXAMPLE')
+    subscriptions.grant_complimentary_scale('EXAMPLE', enabled=False)
+    assert not subscriptions.whatsapp_enabled('EXAMPLE')
+    stripe.assert_not_called()

@@ -261,3 +261,44 @@ def test_twilio_delivery_failure_uses_signed_business_sender(client, app):
     assert client.post(path, data=data).status_code == 403
     assert client.post(path, data=data, headers={'X-Twilio-Signature':sig}).status_code == 204
     assert webhook_inbox.delivery_counts('EXAMPLE', 60)['failed'] == 1
+
+
+def test_complimentary_scale_grants_whatsapp_without_a_paid_contract(client, app, monkeypatch):
+    from service import subscriptions
+    from tests.test_subscriptions import identity
+
+    monkeypatch.setattr(subscriptions, 'configured', lambda: True)
+    monkeypatch.setattr(subscriptions, 'client', lambda: pytest.fail('provider billing call'))
+    calls = []
+    monkeypatch.setattr('routes.whatsapp_routes._reply', lambda *_: calls.append('reply') or 'Test answer')
+    identity(client)
+    grant = {'plan_id': 'scale', 'reason': 'Owner development workspace'}
+    assert client.post('/billing/complimentary-plan', json=grant).status_code == 200
+
+    def status():
+        return client.get('/admin/api/integrations?tenant=EXAMPLE').get_json()['whatsapp']
+
+    def receive(event):
+        payload = _cloud_payload()
+        payload['entry'][0]['changes'][0]['value']['messages'][0]['id'] = event
+        assert cloud_post(client, payload).status_code == 200
+
+    assert status()['subscription_enabled'] is True
+    assert not subscriptions.whatsapp_enabled('OTHER')
+    receive('wamid.active')
+    receive('wamid.active')
+    assert calls == ['reply']
+    assert client.post('/billing/whatsapp', json={'enabled': False}).status_code == 200
+    assert subscriptions.plan_state('EXAMPLE')['whatsapp_paused']
+    assert status()['subscription_enabled'] is False
+    receive('wamid.paused')
+    assert calls == ['reply']
+    assert client.post('/billing/whatsapp', json={'enabled': True}).status_code == 200
+    receive('wamid.resumed')
+    assert calls == ['reply', 'reply']
+    assert client.post('/billing/complimentary-plan', json={**grant, 'enabled': False}).status_code == 200
+    assert status()['subscription_enabled'] is False
+    receive('wamid.revoked')
+    assert calls == ['reply', 'reply']
+    monkeypatch.setattr(subscriptions, 'configured', lambda: False)
+    assert not subscriptions.whatsapp_enabled('EXAMPLE')
