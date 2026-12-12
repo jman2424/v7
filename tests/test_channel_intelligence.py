@@ -114,6 +114,21 @@ def test_campaign_draft_uses_same_grounded_model_and_has_no_customer_tools(app, 
     assert context['approved_request_actions'] == [] and context['recent_conversation'] == []
 
 
+def test_phone_reads_ranges_without_losing_the_upper_bound():
+    answer = 'Usually 2–4 days. From £20–£40/month — subject to approval.'
+    spoken, _ = render_queued_reply({'reply': answer}, 'phone', lambda: [])
+    assert spoken == 'Usually 2 to 4 days. From £20 to £40 per month, subject to approval.'
+    assert render_queued_reply({'reply': answer}, 'email', lambda: [])[0] == answer
+
+
+@pytest.mark.parametrize(('language', 'expected'), [
+    ('fr-FR', '2 à 4 par mois.'), ('es-ES', '2 a 4 al mes.'), ('de-DE', '2 bis 4 pro Monat.'),
+])
+def test_voice_ranges_follow_the_call_language(language, expected):
+    spoken, _ = render_queued_reply({'reply': '2–4/mo'}, 'phone', lambda: [], language=language)
+    assert spoken == expected
+
+
 def test_email_links_and_spoken_pages_preserve_the_same_material_terms():
     target = {'id': 'estimates', 'label': 'Estimates', 'url': 'https://business.example/estimates'}
     reply = {'reply': '**From £80**\n- The team confirms the final quote after inspection.',

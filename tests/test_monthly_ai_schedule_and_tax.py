@@ -78,7 +78,9 @@ def test_unconfirmed_monthly_checkout_cannot_switch_pack(client, stripe_mock):
     stripe_mock.side_effect = None
     stripe_mock.return_value = {'id': 'cs_retry', 'url': 'https://checkout.stripe.com/c/pay/retry',
                                 'expires_at': int(time.time()) + 3600}
-    assert client.post(path, json={'pack_id': 'gbp_25'}).status_code == 409
+    blocked = client.post(path, json={'pack_id': 'gbp_25'})
+    assert blocked.status_code == 409
+    assert blocked.json == {'error': 'budget_monthly_checkout_pending'}
     assert stripe_mock.call_count == 1
     assert client.post(path, json={'pack_id': 'gbp_10'}).status_code == 200
     assert stripe_mock.call_args.kwargs['idempotency_key'] == first_key

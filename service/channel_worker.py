@@ -50,7 +50,7 @@ def _answer(container, job, text, *, phone_preview=False):
 
     language = job.get('payload', {}).get('language')
     prompt = phone_copy(language, 'website_pages') if channel == 'phone' else None
-    answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt)
+    answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt, language=language)
     if channel == 'phone':
         return answer, routine and not result.get('_phone_needs_human') and len(answer) <= 1400 and not needs_team(result)
     if job.get('payload', {}).get('inbox_id'):

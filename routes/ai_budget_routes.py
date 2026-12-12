@@ -83,7 +83,9 @@ def schedule_post():
         result = subscriptions.checkout_monthly_ai(tenant,actor['email'],data['pack_id'],get_container().settings.BASE_URL.rstrip('/'))
     except ApplicationError as exc:
         return jsonify(error=exc.code),exc.status
-    except ValueError:
+    except ValueError as exc:
+        if str(exc) == 'payment_processing_refresh_soon':
+            return jsonify(error='budget_monthly_checkout_pending'),409
         current_app.logger.warning('AI Budget monthly schedule checkout rejected')
         return jsonify(error='budget_checkout_unavailable'),409
     from routes.admin_api_routes import _audit

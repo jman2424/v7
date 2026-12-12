@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, Optional
 
 from flask import Blueprint, Response, abort, jsonify, request
@@ -114,7 +114,7 @@ def export_csv_route():
     else:
         header = ["last_session_id", "lead_id", "name", "phone", "status", "tags", "updated_utc"]
 
-    ts = datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     filename = f"analytics-{tenant}-{ts}.csv"
 
     return Response(

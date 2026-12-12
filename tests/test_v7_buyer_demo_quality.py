@@ -409,6 +409,12 @@ def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypat
             [{'role': 'user', 'content': '\u00a35 is my hard limit for AI credit.'}], destinations,
         ) == (answer, [])
 
+        refund = 'Contact the team about a billing correction.'
+        assert pok.enforce_platform_reply(
+            'VERTEX', 'How do I dispute an AI credit charge?', refund, [],
+            [{'role': 'user', 'content': '\u00a35 is my hard limit for AI credit.'}], destinations,
+        ) == (refund, [])
+
         # 5) LLM mentioning phantom email link or info@vertex-seven.com gets real Contact button,
         #    and sign-in-walled Choose Starter button is upgraded to Apply for V7 for new buyers.
         healed_reply, healed_actions = pok.enforce_platform_reply(
