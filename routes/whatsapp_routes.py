@@ -18,7 +18,7 @@ from routes import get_container
 from service import webhook_inbox
 from service.ai_disclosure import message_reply
 from service.analytics_db import log_error, log_message, set_lead_session, upsert_lead
-from service.whatsapp_configuration import has_secret, provider_enabled, recipient_routes, recipient_tenant, twilio_token
+from service.whatsapp_configuration import has_secret, provider_enabled, recipient_routes, recipient_tenant, setup_urls, twilio_token
 
 bp = Blueprint("whatsapp", __name__, url_prefix="/whatsapp")
 
@@ -309,7 +309,13 @@ def webhook_receive():
         if events:
             reply = _process(c, events[0], source)
             if reply:
-                response.message(reply)
+                # Twilio may use either attribute for WhatsApp replies. Use
+                # the same configured HTTPS destination, never the request Host.
+                callback = setup_urls(root.settings)['status_callback_url']
+                if callback:
+                    response.message(reply, action=callback, status_callback=callback, method='POST')
+                else:
+                    response.message(reply)
         return Response(str(response), mimetype="application/xml")
 
     payload = request.get_json(silent=True)

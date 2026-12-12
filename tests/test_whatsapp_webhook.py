@@ -1,7 +1,7 @@
 """
 WhatsApp webhook tests:
 - GET verification handshake
-- POST inbound message with signature verification bypassed via monkeypatch
+- Signed inbound messages, replay handling and delivery status callbacks
 """
 
 from __future__ import annotations
@@ -71,6 +71,7 @@ def test_webhook_inbound_dispatch_ok(client):
 def test_assistant_disclosure_survives_retries_without_duplicate_answers(client, app, monkeypatch, provider):
     from service.ai_disclosure import MESSAGE_LABEL
     from xml.etree import ElementTree
+    app.container.settings = replace(app.container.settings, BASE_URL='https://platform.example.test')
     answer = 'Small £100\nMedium £150\nLarge £200'
     calls, sends = [], []
     def handle(*args, **kwargs):
@@ -90,7 +91,10 @@ def test_assistant_disclosure_survives_retries_without_duplicate_answers(client,
         first = client.post('/whatsapp/webhook', data=form, headers={'X-Twilio-Signature': signed})
         replay = client.post('/whatsapp/webhook', data=form, headers={'X-Twilio-Signature': signed})
         assert first.status_code == replay.status_code == 200
-        reply = ElementTree.fromstring(first.data).find('Message').text
+        message = ElementTree.fromstring(first.data).find('Message')
+        assert message.attrib['action'] == message.attrib['statusCallback'] == 'https://platform.example.test/whatsapp/status'
+        assert message.attrib['method'] == 'POST'
+        reply = message.text
         assert ElementTree.fromstring(replay.data).find('Message').text == reply
     assert len(calls) == 1
     assert reply == MESSAGE_LABEL+'\n\n'+answer
