@@ -34,6 +34,7 @@ source += `
 globalThis.harness = {
   restoreSession, login, confirmMfa, providerLogin, loadProviders, logout, loadInsights, loadTenantWorkspace, loadWorkspaceSection, loadAccounts, loadTenants,
   mayOpenScreen, defaultWorkspaceScreen, mayReadModelParameters, mayReadConversionSettings, openDefaultWorkspace,
+  expireSession: () => { anonymousSession.issued -= 120001; },
   identity: (value) => { user = value; tenant = value.tenant; },
     credentials: () => { email = scenario === 'username-sign-in' ? 'legacy-admin' : 'synthetic@example.test'; password = 'Synthetic-fixture-password-123'; csrf = 'stale'; totp = '123456';
     catalog = {version:1,categories:[{id:'old',name:'old',items:[]}]}; profile.name = 'Old company'; accounts = [{id:'old',email:'old@synthetic.test',roles:['business_owner'],active:true,permissions:[]}];
@@ -110,7 +111,7 @@ const context = vm.createContext({
       'stale-workspace-response':'/admin/api/widget?tenant=OLD',
       'stale-activation-response':'/admin/api/activation?tenant=OLD',
       'stale-accounts-response':'/admin/api/accounts?tenant=OLD',
-      'stale-insights-response':'/admin/api/insights?tenant=OLD&minutes=10080&limit=50&home_channels=1',
+      'stale-insights-response':'/admin/api/insights?tenant=OLD&minutes=10080&limit=50&home_channels=1&summary=home',
       'stale-directory-response':'/admin/api/tenants',
     }[scenario];
     if (path === oldTarget) { announceOld(); return oldResponse; }
@@ -257,12 +258,17 @@ vm.runInContext(ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTar
       assert.deepEqual(fullDocumentNavigations,[]);assert.deepEqual(navigations,['/console/home?tenant=SHOP&view=overview']);
     }
   } else {
+    if (['fresh-login','expired-login'].includes(scenario)) await h.restoreSession();
+    if (scenario === 'expired-login') h.expireSession();
     await h.login();
+    if (scenario === 'fresh-login') assert.equal(sessionReads, 1);
+    if (scenario === 'expired-login') assert.equal(sessionReads, 2);
     if (scenario === 'login-network-error') {
       assert.equal(h.state().user, null);
       assert.ok(h.state().loginError);
       assert.ok(!h.state().loginError.includes('private-provider-detail'));
     } else if (scenario === 'trusted-login') {
+      assert.ok(h.state().passwordCleared);
       assert.ok(h.state().user);
       assert.equal(h.state().loginError, '');
       assert.deepEqual(navigations,['/console/home?tenant=SHOP&view=overview']);
@@ -287,7 +293,7 @@ vm.runInContext(ts.transpileModule(source, {compilerOptions:{target:ts.ScriptTar
     'tenant-deep-link', 'revoked-tenant-deep-link', 'invalid-tenant-deep-link',
     'configured-company-key', 'revoked-configured-company-key', 'invalid-configured-company-key', 'username-sign-in',
     'password-challenge', 'revoked-cookie', 'restricted-mfa',
-    'trusted-login', 'workspace-network-error', 'login-network-error',
+    'fresh-login', 'expired-login', 'trusted-login', 'workspace-network-error', 'login-network-error',
     'logout-clears-workspace', 'insights-failure-clears-leads',
     'owner-workspace', 'stale-workspace-response', 'stale-activation-response',
     'stale-accounts-response', 'stale-insights-response', 'stale-directory-response',

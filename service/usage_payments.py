@@ -494,6 +494,43 @@ def handle_usage_event(event):
     return False
 
 
+def reconciliation_summary(tenant):
+    """Compare verified payment records with the wallet. Never grant credit on a read."""
+    from service import ai_budget_store
+    with usage_wallet._connection(tenant) as db:
+        _schema(db)
+        ai_budget_store.schema(db)
+        # One statement sees a consistent snapshot. Allow a short interval for
+        # the invoice webhook to finish writing its separate ledger transaction.
+        row = db.execute("""
+            SELECT
+              (SELECT COUNT(*) FROM billing_invoices i
+               WHERE i.tenant=? AND i.kind='ai_monthly' AND i.status='paid'
+                 AND i.paid>0 AND i.issued<=?
+                 AND NOT EXISTS (SELECT 1 FROM usage_wallet_payments w
+                     WHERE w.tenant=i.tenant AND w.invoice_id=i.id
+                       AND w.reference='ai-monthly:' || i.id AND w.paid_pence=i.paid)
+              ) AS monthly,
+              (SELECT COUNT(*) FROM usage_checkout_requests c
+               WHERE c.tenant=? AND c.status='paid'
+                 AND NOT EXISTS (SELECT 1 FROM usage_wallet_payments w
+                     WHERE w.tenant=c.tenant AND w.reference=c.reference
+                       AND w.payment_id=c.payment_id AND w.paid_pence=c.total_pence
+                       AND w.credit_nano_gbp=c.credit_pence*10000000)
+              ) AS manual,
+              (SELECT COUNT(*) FROM ai_budget_recharges a
+               WHERE a.tenant=? AND a.status='succeeded'
+                 AND NOT EXISTS (SELECT 1 FROM usage_wallet_payments w
+                     WHERE w.tenant=a.tenant AND w.reference=a.reference
+                       AND w.payment_id=a.payment_id AND w.paid_pence=a.amount_pence
+                       AND w.credit_nano_gbp=a.credit_pence*10000000)
+              ) AS automatic,
+              (SELECT COUNT(*) FROM usage_wallet_payments
+               WHERE tenant=? AND dispute_open=1) AS disputes
+        """, (tenant, int(time.time()) - 600, tenant, tenant, tenant)).fetchone()
+        return {key: int(row[key]) for key in ('monthly', 'manual', 'automatic', 'disputes')}
+
+
 def monthly_payment_state(invoice):
     """Verify paid allocations and their cumulative refunds before changing the wallet."""
     stripe = subscriptions.client()

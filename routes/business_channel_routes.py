@@ -298,7 +298,10 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
         if polls == 2:
             _say(response, phone_copy(language, 'waiting'), language)
         delay = min(1 if polls < 3 else 2, max(1, math.ceil(remaining)))
-        response.pause(length=delay)
+        # Let the first signed continuation pick up a fast local answer immediately.
+        # Every later poll still backs off and shares the original turn deadline.
+        if polls:
+            response.pause(length=delay)
         token = call.proof(job=job['id'], turn=turn, poll=polls+1)
         response.redirect('/channels/phone/poll?token='+token, method='POST')
         return _xml(response)

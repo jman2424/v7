@@ -231,3 +231,29 @@ def test_whatsapp_offers_only_configured_team_link_on_handoff(client, app, monke
     assert cloud_post(client, _cloud_payload()).status_code == 200
     assert len(sent) == 1
     assert ('Contact the team: ' + url in sent[0]) is expected
+
+
+def test_signed_delivery_receipts_monotonic_without_ai(client, app, monkeypatch):
+    from service import webhook_inbox
+    monkeypatch.setattr('routes.whatsapp_routes._reply', lambda *_: pytest.fail('status invoked AI'))
+    payload = _cloud_payload()
+    value = payload['entry'][0]['changes'][0]['value']
+    del value['messages']
+    value['statuses'] = [{'id': 'wamid.1', 'status': status} for status in ('sent', 'read', 'delivered', 'failed')]
+    assert client.post('/whatsapp/webhook', json=payload).status_code == 403
+    assert cloud_post(client, payload).status_code == 200
+    assert cloud_post(client, payload).status_code == 200
+    assert webhook_inbox.delivery_counts('EXAMPLE', 60) == dict(sent=0, delivered=0, read=1, failed=0)
+    assert sum(webhook_inbox.delivery_counts('OTHER', 60).values()) == 0
+    value['metadata']['phone_number_id'] = 'unmapped'
+    assert cloud_post(client, payload).status_code == 403
+
+
+def test_twilio_delivery_failure_uses_signed_business_sender(client, app):
+    from service import webhook_inbox
+    path = '/whatsapp/status'
+    data = {'From':'whatsapp:+447700900999','MessageSid':'SM_test','MessageStatus':'undelivered'}
+    sig = RequestValidator('configured-token').compute_signature(app.container.settings.BASE_URL.rstrip('/') + path, data)
+    assert client.post(path, data=data).status_code == 403
+    assert client.post(path, data=data, headers={'X-Twilio-Signature':sig}).status_code == 204
+    assert webhook_inbox.delivery_counts('EXAMPLE', 60)['failed'] == 1

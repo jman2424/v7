@@ -7,8 +7,8 @@ Verified against the code in November 2026. Remove an entry when it is resolved.
 - **One web worker.** Conversation memory, rate-limit buckets and the per-tenant
   container cache are held in process memory. Keep `WEB_CONCURRENCY=1` until these
   move to shared storage.
-- **Per-tenant containers are cached without eviction.** Memory grows with the number
-  of tenants that have received traffic since the last restart.
+- Each process keeps up to 64 tenant containers. An evicted workspace needs to
+  reload its configuration on the next request.
 - **The live instance has not moved to PostgreSQL.** See
   [operations/supabase-migration.md](operations/supabase-migration.md) and
   [operations/live-backup.md](operations/live-backup.md) before changing its storage.
@@ -61,4 +61,5 @@ Verified against the code in November 2026. Remove an entry when it is resolved.
   was removed in November 2026. The unused translation files and the "Remember my
   language" cookie option remain and can be deleted.
 - The public site, console and widget use separate colour and type definitions.
-- All languages ship in the initial console bundle.
+- The English build omits the translation dictionaries. Check bundle size and
+  language coverage before re-enabling the picker.

@@ -133,6 +133,16 @@ def test_replayed_turn_cannot_reinterpret_a_saved_review_message(client, app, co
     assert job['payload']['mode_at_intake'] == 'review'
 
 
+def test_fast_first_continuation_then_backoff(client, app, configured):
+    incoming = phone(client, app)
+    gather = _next_path(incoming, 'Gather')
+    pending = phone(client, app, gather, SpeechResult='Opening hours?')
+    assert '<Pause' not in pending.text
+    poll = _next_path(pending, 'Redirect')
+    waiting = phone(client, app, poll)
+    assert '<Pause' in waiting.text
+
+
 def test_wait_uses_the_original_job_deadline_on_provider_retry(client, app, configured):
     poll = _start_question(client, app)
     job, = operations.listing('EXAMPLE')

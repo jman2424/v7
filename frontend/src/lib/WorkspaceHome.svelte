@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type {HomeChannelActivity} from './statisticsTypes';
+ import type {HomeChannelActivity} from './statisticsTypes';
  import {t} from './i18n';
  import {base} from './consoleBase';
  import {sectionHref,workspaceHref} from './workspaceArchitecture';
@@ -8,14 +8,34 @@
  export let name:string;
  export let activation:{active:boolean;status:string}|null;
  export let configured:boolean|null=null;
+ export let canManageChannels=false;
  export let activityReady=false,activityLoading=false;
  export let permissions:string[]=[];
  export let apiPrefix='';
  export let refreshActivity:()=>void;
- export let insights:{channelActivity:HomeChannelActivity[];kpis:{inbound:number;sessions:number;leads:number};sales_funnel:{active:number;won:number;handoffs:number};leads:{lead_id:string;name?:string|null;phone?:string|null;status:string;updated_utc:string}[]};
+ export let insights:{channelActivity:HomeChannelActivity[];receipts:{sent:number;read:number;delivered:number;failed:number}|null;billingChecks:number|null;
+   kpis:{inbound:number;sessions:number;leads:number;fallbacks:number};
+   sales_funnel:{active:number;open:number;qualified:number;lost:number;won:number;handoffs:number};leads:{lead_id:string;name?:string|null;phone?:string|null;status:string;updated_utc:string}[]};
  const may=(permission:string)=>permissions.includes(permission);
  $: analytics=permissions.includes('analytics.read');
  $: active=activation?.active===true;
+ $: ready=analytics&&activityReady;
+ $: funnel=insights.sales_funnel;
+ $: closed=funnel.won+funnel.lost;
+ let averageSale:number|undefined;
+ const currency=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:2});
+ $: pipelineEstimate=averageSale && averageSale>0 && averageSale<=1000000
+   ? currency.format(Math.round(averageSale*100)*funnel.qualified/100) : '';
+ $: receipt=insights.receipts;
+ $: pending=Object.fromEntries(insights.channelActivity.map(row=>[row.name,row.secondary??0]));
+ $: attention=ready?[
+   {label:'Review emails',count:pending.Email,section:'email',allowed:canManageChannels&&may('business_settings.write')&&may('customers.read')},
+   {label:'Review calls',count:pending.Phone,section:'phone',allowed:canManageChannels&&may('business_settings.write')&&may('customers.read')},
+   {label:'Check failed WhatsApp deliveries',count:receipt?.failed??0,section:'whatsapp-qr',allowed:may('integrations.read')},
+   {label:'Follow up qualified leads',count:funnel.qualified,section:'pipeline',allowed:may('customers.read')},
+   {label:'Review unanswered questions',count:insights.kpis.fallbacks,section:'conversations',allowed:may('conversations.read')},
+   {label:'Review AI payment discrepancies or disputes',count:insights.billingChecks??0,section:'budget',allowed:may('view_costs')},
+ ].filter(row=>row.allowed&&row.count>0):[];
  $: tasks=[
    ...(configured===false&&may('business_settings.read')?[{label:'Set up your website assistant',section:'website',hint:'Add your embed snippet and check your welcome message.'}]:[]),
    ...(activation&&!active?[{label:activation.status==='awaiting_business_approval'?'Review your business application':'Review activation requirements',section:activation.status==='awaiting_business_approval'?'application':'subscription',hint:'Confirm your plan and activation status to go live.'}]:[]),
@@ -30,7 +50,7 @@
  <div class="welcome-copy">
   <span class="readiness-pill" class:ready={active}>
    <span class="dot" aria-hidden="true"></span>
-   {$t(activation?(active?'Live and ready':'Activation pending'):'Checking status')}
+   {$t(activation?(active?'Workspace active':'Activation pending'):'Checking status')}
   </span>
   <h2 id="home-welcome-title">{$t('Welcome back, {name}',{name})}</h2>
   <p>{$t('Manage your saved knowledge, connect customer channels, and track enquiries from one workspace.')}</p>
@@ -45,6 +65,16 @@
  </div>
 </section>
 
+{#if attention.length}
+ <section class="home-panel attention" aria-label="Needs your attention">
+  <header><h3>Needs your attention</h3><small>Last 7 days · Leads and billing show current totals</small></header>
+  <div class="attention-grid">
+   {#each attention as item}
+    <a href={sectionHref(base,item.section,tenant)}><b>{item.count.toLocaleString()}</b><span>{item.label}</span><span aria-hidden="true">→</span></a>
+   {/each}
+  </div>
+ </section>
+{/if}
 {#if may('business_settings.read') || may('integrations.read')}
 <section class="channels-strip" aria-label={$t('Customer channels')}>
  <header class="strip-head">
@@ -74,7 +104,7 @@
   {#if may('business_settings.read')}
    <a class="channel-row" href={workspaceHref(base,'channels','phone',tenant)}>
     <span class="ch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1Z"/></svg></span>
-    <span class="ch-info"><strong class="ch-title-inline">{$t('Phone calling')} <span class="exp-pill">{$t('Experimental')}</span></strong><small>{$t('Scale · Meta & Twilio · Requires your business number')}</small></span>
+    <span class="ch-info"><strong class="ch-title-inline">{$t('Phone calling')} <span class="exp-pill">{$t('Experimental')}</span></strong><small>{$t('Scale · Twilio voice number required')}</small></span>
     <span class="ch-go" aria-hidden="true">→</span>
    </a>
   {/if}
@@ -84,20 +114,43 @@
 
 <div class="home-layout">
  <div class="home-main">
+  {#if ready}
+   <section class="home-panel outcomes">
+    <header><h3>Sales outcomes</h3><small>Current pipeline</small></header>
+    <p>{funnel.open} open · {funnel.qualified} qualified · {funnel.won} won · {funnel.lost} lost</p>
+    {#if closed}
+     <progress max={closed} value={funnel.won} aria-label="Won leads out of decided leads"></progress>
+     <strong>{Math.round(100*funnel.won/closed)}% won across {closed} decided leads</strong>
+    {:else}<p>Mark a lead won or lost to see your win rate.</p>{/if}
+    {#if may('customers.read')}<a href={sectionHref(base,'pipeline',tenant)}>Review sales pipeline →</a>{/if}
+    {#if may('view_costs') && may('customers.read') && funnel.qualified}
+     <details class="estimate">
+      <summary>Estimate qualified pipeline value</summary>
+      <label>Average sale (£)<input type="number" min="0.01" max="1000000" step="0.01" inputmode="decimal" bind:value={averageSale}/></label>
+      <output aria-live="polite">{pipelineEstimate ? pipelineEstimate+' if all '+funnel.qualified+' qualified leads buy.' : 'Enter a typical sale value to estimate this opportunity.'}</output>
+      <small>This is an estimate. Only recorded wins count towards your win rate. Your input stays on this page.</small>
+     </details>
+    {/if}
+   </section>
+  {/if}
   {#if analytics&&!activityReady}<section class="home-panel"><h3>{$t(activityLoading?'Loading activity…':'Activity is not available')}</h3><p>{$t('Recorded activity will appear when the report is available. Unavailable totals are not shown as zero.')}</p>{#if !activityLoading}<button type="button" on:click={refreshActivity}>{$t('Refresh')}</button>{/if}</section>{/if}
   {#if analytics && activityReady}<section class="overview-metrics" aria-label={$t('Activity in the last 7 days')}><div><span>{$t('Customer messages')}</span><strong>{insights.kpis.inbound}</strong><small>{$t('Last 7 days')}</small></div><div><span>{$t('Active leads')}</span><strong>{insights.sales_funnel.active}</strong><small>{$t('Current pipeline')}</small></div><div><span>{$t('Won leads')}</span><strong>{insights.sales_funnel.won}</strong><small>{$t('Recorded outcomes')}</small></div></section>{/if}
   {#if analytics && activityReady}
    <section class="home-panel"><header><div><h3>{$t('Channel activity')}</h3><p>{$t('Last 7 days')}</p></div><div class="activity-actions"><button type="button" on:click={refreshActivity}>{$t('Refresh')}</button><a href={sectionHref(base,'statistics',tenant)}>{$t('View statistics')} →</a></div></header>
+    {#if receipt && receipt.sent+receipt.delivered+receipt.read+receipt.failed>0}
+     <p class="delivery">WhatsApp delivery · Latest status per message<br/>
+      {receipt.sent} sent · {receipt.delivered} delivered · {receipt.read} read · {receipt.failed} failed</p>
+    {/if}
     <div class="activity-grid">{#each insights.channelActivity as row}<div><strong>{$t(row.name)}</strong><b>{row.value===null?'—':row.value.toLocaleString()}</b><small>{$t(row.value===null?'Unavailable':row.detail)}</small>{#if row.secondary!==null}<small>{$t(row.secondaryLabel)} · {row.secondary.toLocaleString()}</small>{/if}</div>{/each}</div>
    </section>
   {/if}
   {#if tasks.length}<section class="home-panel tasks"><header><h3>{$t('Next steps')}</h3><span>{$t('{count} to review',{count:tasks.length})}</span></header>{#each tasks as task}<a href={sectionHref(base,task.section,tenant)}><div><strong>{$t(task.label)}</strong><small>{$t(task.hint)}</small></div><span aria-hidden="true">→</span></a>{/each}</section>{/if}
   {#if analytics && activityReady}<section class="home-panel"><header><div><h3>{$t('Recent enquiries')}</h3><p>{$t('Your latest recorded leads. Open Sales to manage the next step.')}</p></div><a href={sectionHref(base,'pipeline',tenant)}>{$t('View sales')} →</a></header><div class="enquiries">{#each insights.leads.slice(0,5) as lead}<a href={sectionHref(base,'pipeline',tenant)}><span class="person" aria-hidden="true">{(lead.name||'?').charAt(0).toUpperCase()}</span><div><strong>{lead.name||lead.phone||$t('Customer enquiry')}</strong><small>{new Date(lead.updated_utc).toLocaleDateString()}</small></div><span class="lead-status">{lead.status}</span></a>{:else}<div class="empty"><h4>{$t('Ready for your first enquiry')}</h4><p>{$t('Customer leads will appear here when contact details are shared with your assistant.')}</p></div>{/each}</div></section>{/if}
-  <section class="home-panel"><header><h3>{$t('Quick actions')}</h3></header><div class="quick-actions">{#if may('conversations.read')}<a href={sectionHref(base,'conversations',tenant)}><span>{$t('View messages')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('offerings.read')}<a href={sectionHref(base,'catalog',tenant)}><span>{$t('Update products & services')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('business_settings.read')}<a href={workspaceHref(base,'channels','website',tenant,'test')}><span>{$t('Test my assistant')}</span><span aria-hidden="true">→</span></a><a href={sectionHref(base,'faqs',tenant)}><span>{$t('Update an answer')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('integrations.read')}<a href={sectionHref(base,'whatsapp-qr',tenant)}><span>{$t('Connect WhatsApp')}</span><span aria-hidden="true">→</span></a>{/if}<a href={sectionHref(base,'account',tenant)}><span>{$t('Manage account security')}</span><span aria-hidden="true">→</span></a></div></section>
-  {#if may('business_settings.read')}<section class="home-panel tasks"><header><h3>{$t('Before going live')}</h3></header><p>{$t('Business activation enables service. Review these steps before sending customers to your assistant.')}</p><a href={sectionHref(base,'profile',tenant)}>{$t('Review current prices, policies and contact details')} →</a><a href={workspaceHref(base,'channels','website',tenant,'test')}>{$t('Test answers, follow-up questions and human handoff')} →</a><a href={sectionHref(base,'website',tenant)}>{$t('Install and test your widget on mobile and desktop')} →</a>{#if may('view_costs')}<a href={sectionHref(base,'budget',tenant)}>{$t('Check AI funds, the selected model and spending alerts')} →</a>{/if}<p>{$t('Complete these checks again after changing your knowledge, integrations or plan.')}</p></section>{/if}
  </div>
  <aside class="home-side">
   {#if may('view_costs')}{#key tenant}<BillingOverview {tenant} compact canViewCosts {apiPrefix}/>{/key}{/if}
+  <section class="home-panel"><header><h3>{$t('Quick actions')}</h3></header><div class="quick-actions">{#if may('conversations.read')}<a href={sectionHref(base,'conversations',tenant)}><span>{$t('View messages')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('offerings.read')}<a href={sectionHref(base,'catalog',tenant)}><span>{$t('Update products & services')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('business_settings.read')}<a href={workspaceHref(base,'channels','website',tenant,'test')}><span>{$t('Test my assistant')}</span><span aria-hidden="true">→</span></a><a href={sectionHref(base,'faqs',tenant)}><span>{$t('Update an answer')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('integrations.read')}<a href={sectionHref(base,'whatsapp-qr',tenant)}><span>{$t('Connect WhatsApp')}</span><span aria-hidden="true">→</span></a>{/if}<a href={sectionHref(base,'account',tenant)}><span>{$t('Manage account security')}</span><span aria-hidden="true">→</span></a></div></section>
+  {#if may('business_settings.read')}<section class="home-panel tasks"><header><h3>{$t('Before going live')}</h3></header><p>{$t('Business activation enables service. Review these steps before sending customers to your assistant.')}</p><a href={sectionHref(base,'profile',tenant)}>{$t('Review current prices, policies and contact details')} →</a><a href={workspaceHref(base,'channels','website',tenant,'test')}>{$t('Test answers, follow-up questions and human handoff')} →</a><a href={sectionHref(base,'website',tenant)}>{$t('Install and test your widget on mobile and desktop')} →</a>{#if may('view_costs')}<a href={sectionHref(base,'budget',tenant)}>{$t('Check AI funds, the selected model and spending alerts')} →</a>{/if}<p>{$t('Complete these checks again after changing your knowledge, integrations or plan.')}</p></section>{/if}
   <section class="home-panel knowledge-card">
    <span class="knowledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
    <h3>{$t('Good answers start with your business')}</h3>
@@ -108,6 +161,21 @@
 </div>
 
 <style>
+ .estimate{border-top:1px solid var(--v7-line);padding-top:12px}
+ .estimate summary{cursor:pointer;font-weight:600}
+ .estimate label,.estimate output,.estimate small{display:block;margin-top:10px}
+ .estimate input{display:block;width:100%;max-width:16rem;margin-top:6px}
+ .attention{margin-bottom:20px}
+ .home-side .quick-actions{grid-template-columns:1fr}
+ .attention-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:10px}
+ .attention-grid a{display:flex;align-items:center;gap:12px;border:1px solid var(--v7-line);padding:14px;border-radius:12px;color:inherit;text-decoration:none}
+ .attention-grid a:is(:hover,:focus-visible){border-color:var(--v7-brand)}
+ .attention-grid b{font-size:1.35rem;font-variant-numeric:tabular-nums}
+ .attention-grid span:last-child{margin-left:auto}
+ .outcomes{display:grid;gap:10px}
+ .outcomes progress{width:100%;height:10px;accent-color:var(--v7-brand)}
+ .delivery{line-height:1.65}
+
  .welcome-field{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding:28px 30px;margin-block:4px 24px;border-radius:var(--v7-radius-field,20px);background:var(--v7-brand);color:var(--v7-on-brand)}
  .welcome-copy{max-width:58ch;display:grid;gap:10px}
  .welcome-copy h2{font-size:var(--v7-text-2xl);letter-spacing:-.035em;margin:0;font-weight:600;color:var(--v7-on-brand);text-wrap:balance}

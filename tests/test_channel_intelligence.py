@@ -318,6 +318,8 @@ def test_public_catalogue_email_excludes_generated_and_private_text():
 @pytest.mark.parametrize('channel', ['web', 'whatsapp', 'email', 'phone'])
 @pytest.mark.parametrize(('question', 'expected'), [
     ('What is your phone number?', 'Our phone number is +44 20 7946 0123.'),
+    ('Hi, can I get your phone number please?', 'Our phone number is +44 20 7946 0123.'),
+    ('How can I email you?', 'Our email address is team@example.com.'),
     ('What is your email address?', 'Our email address is team@example.com.'),
 ])
 def test_public_contact_replies_need_no_model_or_navigation_lookup(app, configured, monkeypatch, channel, question, expected):

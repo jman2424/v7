@@ -24,6 +24,9 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/guides/business-use-cases` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/guides/choosing-a-website-chatbot` | GET | `routes/public_seo_routes.py` · `buying_guide` |
 | `/guides/getting-started` | GET | `routes/public_seo_routes.py` · `setup_guide` |
+| `/industries/automotive` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/industries/home-services` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/industries/online-retail` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/integrations` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/marketing/attribution` | POST | `routes/public_seo_routes.py` · `campaign_attribution` |
 | `/pricing` | GET | `routes/public_seo_routes.py` · `pricing_page` |

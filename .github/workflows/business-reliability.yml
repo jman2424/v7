@@ -1,5 +1,8 @@
 name: Business reliability
 on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
   push:
     branches: [main, develop]
   pull_request:
@@ -7,6 +10,21 @@ on:
 permissions:
   contents: read
 jobs:
+  restore-drill:
+    name: Isolated backup and restore drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Restore synthetic snapshots and verify account and tenant boundaries
+        run: python -m pytest tests/test_ops_second_pass.py tests/test_snapshot_security.py -q -ra
   postgres:
     name: PostgreSQL isolation (${{ matrix.suite }})
     # Keep the PostgreSQL matrix on a stable OS image.

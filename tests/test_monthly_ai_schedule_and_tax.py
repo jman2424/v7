@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from connectors.billing import BillingClient
-from service import plan_catalog, subscriptions, usage_wallet
+from service import plan_catalog, subscriptions, usage_wallet, usage_payments
 from tests.conftest import set_test_identity
 
 
@@ -67,6 +67,32 @@ def test_owner_checkout_separate_monthly_pack(client, stripe_mock, pack, pence):
     assert payload['subscription_data[metadata][kind]'] == 'ai_monthly'
     assert payload['line_items[0][price_data][unit_amount]'] == pence
     assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
+
+
+def test_reconciliation_is_tenant_scoped_and_never_creates_credit(client, stripe_mock):
+    _login(client)
+    with subscriptions.connection('EXAMPLE') as db:
+        db.execute("INSERT INTO billing_invoices VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                   ('in_lost', 'EXAMPLE', 'ai_monthly', '2026-01', 100, None, 1000, 1000, 0, 'paid', '[]', None))
+    assert usage_payments.reconciliation_summary('EXAMPLE')['monthly'] == 1
+    assert usage_payments.reconciliation_summary('OTHER')['monthly'] == 0
+    assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
+    stripe_mock.assert_not_called()
+    usage_wallet.apply_payment('EXAMPLE', 'ai-monthly:in_lost', 'ai-monthly:in_lost',
+                               1000, 1000, invoice_id='in_lost')
+    assert usage_payments.reconciliation_summary('EXAMPLE')['monthly'] == 0
+
+
+def test_daily_comparison_is_idempotent_and_does_not_call_stripe(client, stripe_mock):
+    from service import ai_budget_store, ai_budget_worker
+    for _ in range(2):
+        ai_budget_worker.audit_settlement('EXAMPLE')
+    with ai_budget_store.connection('EXAMPLE') as db:
+        events = db.execute("SELECT details FROM ai_budget_events WHERE tenant=? AND kind='settlement_check'",
+                            ('EXAMPLE',)).fetchall()
+    assert len(events) == 1
+    assert json.loads(events[0]['details']) == dict(monthly=0, manual=0, automatic=0, disputes=0)
+    stripe_mock.assert_not_called()
 
 
 def test_unconfirmed_monthly_checkout_cannot_switch_pack(client, stripe_mock):

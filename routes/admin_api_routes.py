@@ -1440,7 +1440,7 @@ def api_business_operations_decision(operation_id):
         return jsonify(error='invalid_operation_id'), 400
     data = request.get_json(silent=True)
     if (not isinstance(data, dict) or set(data) - {'decision', 'version', 'reply'}
-            or not isinstance(data.get('decision'), str) or data['decision'] not in {'approve', 'reject', 'complete'}
+            or not isinstance(data.get('decision'), str) or data['decision'] not in {'approve', 'reject', 'complete', 'take_over', 'resume'}
             or type(data.get('version')) is not int or data['version'] < 1
             or (data.get('reply') is not None and (not isinstance(data['reply'], str)
                 or len(data['reply']) > 6000 or '\x00' in data['reply']))):
@@ -1457,7 +1457,10 @@ def api_business_operations_decision(operation_id):
         # Audit the authorised instruction before mutating the queue. An audit
         # storage failure must not leave a reply approved for background sending.
         _audit_operation(tenant, operation_id, 'business.operation.decision', data['decision'])
-        outcome = operations.decide(tenant, operation_id, data.get('version'), data.get('decision'), reply=data.get('reply'))
+        if data['decision'] in {'take_over', 'resume'}:
+            outcome = operations.set_thread_review(tenant, operation_id, data['version'], data['decision'] == 'take_over')
+        else:
+            outcome = operations.decide(tenant, operation_id, data.get('version'), data.get('decision'), reply=data.get('reply'))
     except LookupError:
         abort(404)
     except ValueError as exc:
@@ -1596,6 +1599,25 @@ def api_insights():
     # KPIs
     kpis = get_kpis(tenant=tenant, minutes=minutes)
     sales_funnel = get_sales_funnel(tenant=tenant, minutes=minutes)
+
+    if request.args.get('summary') == 'home':
+        # No chart series, raw questions, logs or billing history on initial load.
+        from service.business_operations import channel_counts
+        from service.webhook_inbox import delivery_counts
+        user = management_user()
+        summary = {
+            'tenant': tenant, 'window_minutes': minutes, 'kpis': kpis, 'sales_funnel': sales_funnel,
+            'channel_breakdown': get_channel_breakdown(tenant=tenant, minutes=minutes),
+            'sessions_by_channel': _safe_import("get_sessions_by_channel", _fb_dict)(tenant=tenant, minutes=minutes),
+            'home_channel_counts': channel_counts(tenant, minutes),
+            'whatsapp_delivery': delivery_counts(tenant, minutes),
+            'top_intents': get_top_intents(tenant=tenant, minutes=minutes, top=top),
+            'leads': get_leads(tenant=tenant, limit=limit) if has_permission(user, "customers.read") else [],
+        }
+        if has_permission(user, 'view_costs'):
+            from service.usage_payments import reconciliation_summary
+            summary['reconciliation'] = reconciliation_summary(tenant)
+        return jsonify(summary)
 
     # Timeseries
     msg_series = get_timeseries(tenant=tenant, minutes=minutes, bucket_minutes=bucket)

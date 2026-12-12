@@ -99,6 +99,14 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
                            (tenant, channel, source_address, now-3600)).fetchone()['n']
         if burst >= (10 if channel == 'email' else 36):
             raise ValueError('channel_sender_limit')
+        if channel == 'email':
+            # Carry the owner's choice into newly queued messages, including
+            # beyond retention of the first message on an active thread.
+            previous = db.execute("SELECT payload FROM business_operations WHERE tenant=? AND channel='email' "
+                                  "AND conversation_id=? AND state!='expired' ORDER BY created DESC LIMIT 1",
+                                  (tenant, conversation_id)).fetchone()
+            if previous and json.loads(previous['payload']).get('team_review'):
+                encoded = _encoded_payload({**payload, 'team_review': True})
         if channel == 'phone' and db.execute('SELECT COUNT(*) AS n FROM business_operations WHERE tenant=? AND conversation_id=?',
                                              (tenant, conversation_id)).fetchone()['n'] >= 12:
             raise ValueError('call_turn_limit')
@@ -123,12 +131,42 @@ def channel_counts(tenant, minutes):
         return counts
 
 
+def set_thread_review(tenant, operation_id, version, enabled):
+    """Let an owner pause automatic answers on one retained email conversation."""
+    with connection(tenant, write=True) as db:
+        anchor = db.execute("SELECT * FROM business_operations WHERE tenant=? AND id=?",
+                            (tenant, operation_id)).fetchone()
+        if (not anchor or anchor['channel'] != 'email' or not anchor['conversation_id']
+                or anchor['conversation_id'] == 'platform-support' or anchor['state'] == 'expired'):
+            raise LookupError('operation_not_found')
+        if type(version) is not int or anchor['version'] != version or type(enabled) is not bool:
+            raise ValueError('operation_changed')
+        rows = db.execute("""SELECT id,state,payload FROM business_operations
+            WHERE tenant=? AND channel='email' AND conversation_id=? AND state!='expired'""",
+                          (tenant, anchor['conversation_id'])).fetchall()
+        # A worker with a live lease could overwrite the hold or have started a send.
+        if any(row['state'] in ('processing', 'sending') for row in rows):
+            raise ValueError('operation_changed')
+        for row in rows:
+            payload = json.loads(row['payload'])
+            if enabled:
+                payload['team_review'] = True
+            else:
+                payload.pop('team_review', None)
+            db.execute("""UPDATE business_operations SET payload=?,version=version+1
+                           WHERE tenant=? AND id=?""", (_encoded_payload(payload), tenant, row['id']))
+        return _decode(db.execute("SELECT * FROM business_operations WHERE tenant=? AND id=?",
+                                  (tenant, operation_id)).fetchone())
+
+
 def email_thread_hold(job):
     """Keep a conversation with its reviewer and bound unattended reply loops."""
     with connection(job['tenant']) as db:
         rows = db.execute("""SELECT state,payload FROM business_operations WHERE tenant=? AND channel='email'
                           AND conversation_id=? AND id<>? ORDER BY updated DESC,id DESC""",
                           (job['tenant'], job['conversation_id'], job['id'])).fetchall()
+    if job.get('payload', {}).get('team_review') or any(json.loads(row['payload']).get('team_review') for row in rows):
+        return 'email_human_followup'
     if any(row['state'] in ('needs_review', 'uncertain') for row in rows):
         return 'email_human_followup'
     count = 0

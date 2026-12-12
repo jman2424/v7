@@ -142,3 +142,53 @@ def test_owner_home_report_includes_recorded_channel_counts(client):
     assert response.json['home_channel_counts']['email'] == 1
     assert 'web' in response.json['channel_breakdown']
     assert 'whatsapp' in response.json['sessions_by_channel']
+
+
+def test_owner_takeover_blocks_only_matching_thread_and_rejects_stale_actions(database):
+    first, _ = enqueue()
+    other, _ = enqueue(key='separate')
+    foreign, _ = enqueue(tenant='BETA')
+    held = operations.set_thread_review('ALPHA', first['id'], first['version'], True)
+    assert operations.email_thread_hold({**first,'id':'next'}) == 'email_human_followup'
+    assert not operations.email_thread_hold(other)
+    assert not operations.email_thread_hold(foreign)
+    with pytest.raises(LookupError):
+        operations.set_thread_review('BETA', first['id'], first['version'], False)
+    with pytest.raises(ValueError):
+        operations.set_thread_review('ALPHA', first['id'], first['version'], False)
+    resumed = operations.set_thread_review('ALPHA', held['id'], held['version'], False)
+    assert not operations.email_thread_hold(resumed)
+    assert 'team_review' not in resumed['payload']
+
+
+def test_home_summary_avoids_report_queries_and_exposes_only_aggregate_billing(client, monkeypatch):
+    from tests.test_subscriptions import identity
+    from routes import admin_api_routes
+    identity(client, 'business_owner')
+    for name in ('get_timeseries', 'get_sessions_timeseries', 'get_common_questions', 'get_errors', 'get_overview_daily'):
+        monkeypatch.setattr(admin_api_routes, name, lambda **kw: pytest.fail('full report was requested'))
+    response = client.get('/admin/api/insights?tenant=EXAMPLE&summary=home&minutes=10080')
+    assert response.status_code == 200
+    assert 'common_questions' not in response.json and 'ai_budget' not in response.json
+    assert response.json['reconciliation'] == dict(monthly=0, manual=0, automatic=0, disputes=0)
+    assert response.json['whatsapp_delivery']['failed'] == 0
+
+
+def test_owner_review_endpoint_protects_later_messages_and_resumes(client):
+    from tests.test_subscriptions import identity
+    job, _ = enqueue(tenant='EXAMPLE')
+    path = '/admin/api/business-operations/'+job['id']+'/decision?tenant=EXAMPLE'
+    data = {'decision': 'take_over', 'version': job['version']}
+    identity(client, 'business_staff')
+    assert client.post(path, json=data).status_code == 403
+    identity(client, 'business_owner')
+    held = client.post(path, json=data)
+    assert held.status_code == 200 and held.json['operation']['payload']['team_review']
+    assert client.post(path, json=data).status_code == 409
+    following, _ = operations.enqueue('EXAMPLE', 'email', 'new-event', job['conversation_id'],
+                                      'customer@example.com', {'recipient': 'business@example.com'})
+    assert following['payload']['team_review']
+    assert operations.email_thread_hold(following) == 'email_human_followup'
+    result = client.post(path, json={'decision': 'resume', 'version': held.json['operation']['version']})
+    assert result.status_code == 200
+    assert not operations.email_thread_hold(operations.get('EXAMPLE', following['id']))

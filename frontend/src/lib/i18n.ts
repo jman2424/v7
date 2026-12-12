@@ -21,14 +21,26 @@ export type Language = typeof languages[number]['id'];
 */
 export const consoleLanguageChoice: boolean = false;
 export const language = writable<Language>('en');
-const messages: Record<string, Record<string, string>> = {};
-for (const option of languages) {
-  const key = option.id as keyof typeof dictionary;
-  messages[key] = {...workspaceDictionary[key],...(dictionary[key] || {}), ...(featureDictionary[key] || {}), ...(subscriptionDictionary[key] || {}), ...(accountDictionary[key] || {}), ...((referralDictionary as Record<string,Record<string,string>>)[key] || {})};
+type Dictionary = Record<string, Record<string, string>>;
+
+function translator(messages: Dictionary) {
+  return derived(language, current => (text: string, values: Record<string, string | number> = {}) =>
+    (messages[current]?.[text] || text).replace(/\{([A-Za-z_]+)\}/g, (placeholder, key: string) =>
+      Object.hasOwn(values, key) ? String(values[key]) : placeholder));
 }
-export const t = derived(language, current => (text: string, values: Record<string, string | number> = {}) =>
-  (messages[current]?.[text] || text).replace(/\{([A-Za-z_]+)\}/g, (placeholder, key: string) =>
-    Object.hasOwn(values, key) ? String(values[key]) : placeholder));
+
+// English source strings are the message keys. Keep the complete locale store
+// available for multilingual builds without loading six dictionaries at sign-in.
+export function multilingualTranslator() {
+  const messages: Record<string, Record<string, string>> = {};
+  for (const option of languages) {
+    const key = option.id as keyof typeof dictionary;
+    messages[key] = {...workspaceDictionary[key],...(dictionary[key] || {}), ...(featureDictionary[key] || {}), ...(subscriptionDictionary[key] || {}), ...(accountDictionary[key] || {}), ...((referralDictionary as Record<string,Record<string,string>>)[key] || {})};
+  }
+  return translator(messages);
+}
+
+export const t = consoleLanguageChoice ? multilingualTranslator() : translator({});
 
 export function cookieValue(name: string): string {
   const value = document.cookie.split('; ').find(item => item.startsWith(name + '='));

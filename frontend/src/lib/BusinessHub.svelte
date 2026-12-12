@@ -23,7 +23,7 @@
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
   type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
-  type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
+  type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;conversation_id:string;payload:{team_review?:boolean;subject?:string;text?:string;recipient?:string}};
   let savedSettings='',savedDrafts='';
   let confirmation:ConfirmDialog;
   $: dirty=Boolean(savedSettings&&savedSettings!==JSON.stringify(settings))||Boolean(savedDrafts&&savedDrafts!==JSON.stringify(drafts))||Boolean(actionFor);
@@ -129,6 +129,22 @@
     try {await call('business-channel-grants',{method:'PUT',body:JSON.stringify(grants)});if (!disposed) status = 'Platform channel permissions saved.';}
     catch(err) {if (!disposed) {error = true;status = err instanceof Error?err.message:'Could not save permissions.';}}
     finally {if (!disposed) saving = false;}
+  }
+  async function toggleReview(row:Operation, enabled:boolean) {
+    if (!canManage || busyId) return;
+    busyId=row.id; error=false; status='';
+    try {
+      const result=await call(`business-operations/${row.id}/decision`,{method:'POST',
+        body:JSON.stringify({decision:enabled?'take_over':'resume',version:row.version})});
+      if (disposed) return;
+      operations=operations.map(item=>item.id===row.id?result.operation:
+        item.channel==='email' && item.conversation_id===row.conversation_id?
+          {...item,version:item.version+1,payload:{...item.payload,team_review:enabled}}:item);
+      status=enabled?'Team review is on for this email thread. New replies need approval.':
+        'Channel rules apply to future emails. Existing reviews still need a decision.';
+    } catch {
+      if (!disposed) {error=true;status='This thread may be busy or out of date. Refresh activity and try again.';}
+    } finally {if (!disposed) busyId='';}
   }
   async function decide(row:Operation,decision:'approve'|'reject'|'complete') {
     if (!canManage || busyId) return;
@@ -310,6 +326,13 @@
         <p>{row.source_address}</p>{#if row.payload.subject}<h4>{row.payload.subject}</h4>{/if}
         {#if row.payload.text}<pre>{row.payload.text}</pre>{/if}
         {#if row.error_code}<p class="hint">{operationReasons[row.error_code]||'This item needs a review. Check its state and connection before taking further action.'} <span>Reference: {row.error_code.replaceAll('_',' ')}</span></p>{/if}
+        {#if row.channel==='email' && canManage && row.conversation_id}
+          <div class="buttons">
+            <button type="button" class="secondary" disabled={Boolean(busyId)||['processing','sending'].includes(row.state)}
+              on:click={()=>toggleReview(row,!row.payload.team_review)}>{row.payload.team_review?'Resume channel rules':'Take over email thread'}</button>
+            <small>{row.payload.team_review?'Team review on':'Pause automatic replies for this thread only.'}</small>
+          </div>
+        {/if}
         {#if row.state==='needs_review'&&row.channel==='email'}<label for={'draft-'+row.id}>Reply to {row.source_address}<textarea id={'draft-'+row.id} bind:value={drafts[row.id]} maxlength="6000" rows="6" disabled={!canManage||Boolean(busyId)}></textarea></label><p class="hint">Approving sends this reply only to the original sender, from the verified business support address.</p><details class="email-preview"><summary>Preview final email</summary><p><strong>To:</strong> {row.source_address}</p><p><strong>Subject:</strong> {emailSubject(row.payload.subject||'')}</p><pre>{emailPreview(drafts[row.id]||'')}</pre></details>{:else if row.reply}<pre>{row.reply}</pre>{/if}
         {#if isPlatform&&row.provider_id}<p class="hint">Result reference: <code>{row.provider_id}</code></p>{/if}
         {#if row.state==='uncertain'}<p>Check the provider before taking further action. V7 will not automatically repeat this send.</p>{/if}
