@@ -69,6 +69,39 @@ def test_owner_checkout_separate_monthly_pack(client, stripe_mock, pack, pence):
     assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
 
+def test_unconfirmed_monthly_checkout_cannot_switch_pack(client, stripe_mock):
+    _login(client)
+    path = '/billing/ai-budget/schedule'
+    stripe_mock.side_effect = ValueError('stripe_response_invalid')
+    assert client.post(path, json={'pack_id': 'gbp_10'}).status_code == 409
+    first_key = stripe_mock.call_args.kwargs['idempotency_key']
+    stripe_mock.side_effect = None
+    stripe_mock.return_value = {'id': 'cs_retry', 'url': 'https://checkout.stripe.com/c/pay/retry',
+                                'expires_at': int(time.time()) + 3600}
+    blocked = client.post(path, json={'pack_id': 'gbp_25'})
+    assert blocked.status_code == 409
+    assert blocked.json == {'error': 'budget_monthly_checkout_pending'}
+    assert stripe_mock.call_count == 1
+    assert client.post(path, json={'pack_id': 'gbp_10'}).status_code == 200
+    assert stripe_mock.call_args.kwargs['idempotency_key'] == first_key
+
+
+def test_replacing_ended_schedule_clears_old_renewal(client, stripe_mock, monkeypatch):
+    _login(client)
+    contract = subscriptions._contract('EXAMPLE', 'ai_monthly')
+    with subscriptions.connection('EXAMPLE') as db:
+        db.execute("UPDATE billing_contracts SET status='canceled',subscription='sub_old',"
+                   "cancel_at_end=1,next_due=123 WHERE ref=?", (contract['ref'],))
+    monkeypatch.setattr(subscriptions, 'sync_subscription', lambda _: None)
+    stripe_mock.return_value = {'id': 'cs_restart', 'url': 'https://checkout.stripe.com/c/pay/restart',
+                                'expires_at': int(time.time()) + 3600}
+    assert client.post('/billing/ai-budget/schedule', json={'pack_id': 'gbp_25'}).status_code == 200
+    new = subscriptions._contract('EXAMPLE', 'ai_monthly')
+    assert new['ref'] != contract['ref']
+    assert new['status'] == 'not_started' and not new['cancel_at_end']
+    assert new['next_due'] is None and new['subscription'] is None
+
+
 def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(client, stripe_mock):
     _login(client, role='business_owner')
     stripe_mock.return_value = {
@@ -103,7 +136,7 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
         'items': {'data': [{'id': 'si_ai1', 'current_period_end': now + 30 * 86400, 'price': {'product': 'prod_ai1'}}]},
     }
     inv1 = {
-        'id': 'in_aimonth1',
+        'id': 'in_aimonth1', 'customer': 'cus_example1',
         'currency': 'gbp',
         'livemode': False,
         'status': 'paid',
@@ -144,6 +177,15 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
         'id': 'cs_ai_month_1', 'subscription': sub_obj['id'], 'invoice': None}}}).encode()
     assert client.post('/billing/stripe/webhook', data=completed, headers={'Stripe-Signature': _sign(completed)}).status_code == 200
     assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
+
+    for field, wrong_value in [('id', 'in_other'), ('customer', 'cus_unrelated'),
+                               ('amount_remaining', 100), ('total', 1200)]:
+        original = inv1[field]
+        inv1[field] = wrong_value
+        with pytest.raises(ValueError, match='monthly_ai_invoice_'):
+            subscriptions.sync_invoice('in_aimonth1')
+        inv1[field] = original
+        assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
     # Deliver month 1 invoice.paid twice — must credit £10 exactly once.
     event1 = json.dumps({'id': 'evt_1', 'type': 'invoice.paid', 'data': {'object': {'id': 'in_aimonth1'}}}).encode()
@@ -207,7 +249,7 @@ def test_monthly_ai_schedule_blocks_spoofed_pack_and_subtotal_mismatch(client, s
                 'items': {'data': [{'current_period_end': now + 86400}]},
             }
         return {
-            'id': 'in_mismatch',
+            'id': 'in_mismatch', 'customer': 'cus_1',
             'currency': 'gbp',
             'livemode': False,
             'status': 'paid',
@@ -257,7 +299,7 @@ def test_monthly_ai_schedule_update_cancel_reactivate_and_refund_reconcile(clien
             return {'id': 'sub_manage'}
         if m == 'GET' and p == '/v1/invoices/in_manage1':
             return {
-                'id': 'in_manage1',
+                'id': 'in_manage1', 'customer': 'cus_m',
                 'currency': 'gbp',
                 'livemode': False,
                 'status': 'paid',

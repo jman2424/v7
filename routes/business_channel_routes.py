@@ -46,9 +46,10 @@ _SPOKEN_GOODBYE = re.compile(
     re.I,
 )
 _SPOKEN_HANDOVER = re.compile(
-    r'\b(?:(?:speak|talk|connect|put\s+me\s+through|transfer(?:\s+me)?)\s+(?:to\s+)?'
-    r'(?:a\s+|an\s+|the\s+)?(?:human|real\s+person|person|someone|somebody|team|staff|agent|representative|operator|manager)|'
-    r'human\s+agent|real\s+person\s+please|speak\s+to\s+someone)\b',
+    r"(?:(?:please|can i|could i|can you|could you|i(?:'d| would) like to|i want to|i need to)\s+)?"
+    r"(?:please\s+)?(?:(?:speak|talk|connect(?: me)?|put me through|transfer(?: me)?)\s+(?:to\s+)?)?"
+    r"(?:a |an |the )?(?:human(?: agent)?|real person|person|someone|somebody|team|staff|agent|"
+    r"representative|operator|manager|customer service|customer support)(?:,? please)?[.?!]*",
     re.I,
 )
 
@@ -368,7 +369,8 @@ def phone_turn():
     if not handoff and call_mode == 'automatic' and not low_confidence:
         if _SPOKEN_GOODBYE.fullmatch(text):
             return _end_call(response, language, 'goodbye')
-        if offer and _SPOKEN_HANDOVER.search(text):
+        # A support question or a negated phrase must not trigger a transfer.
+        if offer and (score is None or score >= 0.8) and _SPOKEN_HANDOVER.fullmatch(text):
             return _hand_over(response, call, turn, config, call_mode)
     review = 'review' in (call_mode, config['mode']) or handoff or low_confidence
     try:

@@ -12,9 +12,10 @@ def response_profile(channel: str) -> dict[str, str]:
     )
     profiles = {
         'web': ('website conversation', chat_style + 'Approved destinations appear as buttons.'),
-        'test': ('website conversation test', 'Use the same knowledge and reasoning as the customer widget.'),
+        'test': ('website conversation test', chat_style + 'Use the same knowledge and reasoning as the customer widget.'),
         'email': ('business support email',
-                  'Answer every part of the current enquiry in clear plain-text paragraphs. '
+                  'Answer the current enquiry directly. For one simple question use one or two sentences. '
+                  'Skip introductions, repeated facts and unrelated setup instructions. '
                   'Keep necessary terms and prices complete; use a short list for several questions. '
                   'The server appends approved page links and the AI notice. Do not refer to chat buttons. '
                   'Use only supplied conversation context; ask one focused clarification when a previous '
@@ -69,7 +70,7 @@ def navigation_targets(runtime, tenant):
     return targets + public_destinations(tenant, runtime.website_destinations)
 
 
-def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None):
+def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None, language=None):
     """Adapt an accepted business reply for email or speech without granting actions."""
     if not isinstance(result, dict):
         raise ValueError('channel_invalid_answer')
@@ -107,7 +108,7 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
             raise ValueError('channel_unapproved_link')
         if _INVALID_SPEECH.search(answer):
             raise ValueError('channel_invalid_answer')
-        answer = _speech_text(answer)
+        answer = _speech_text(answer, language)
     if len(answer) > 6000:
         raise ValueError('channel_answer_too_long')
     local_conversation = (result.get('intent') in {'greeting', 'smalltalk', 'out_of_scope'}
@@ -118,13 +119,18 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
     return answer, routine
 
 
-def _speech_text(text):
+def _speech_text(text, language=None):
+    connector, month = {
+        'fr': ('à', 'par mois'), 'es': ('a', 'al mes'), 'de': ('bis', 'pro Monat'),
+    }.get((language or 'en')[:2], ('to', 'per month'))
     lines = []
     for line in text.splitlines():
         line = re.sub(r'^\s*#{1,6}\s+', '', line)
         line = re.sub(r'^\s*(?:[-*•]|\d{1,2}[.)])\s+', '', line)
         line = re.sub(r'\*\*([^*\n]+)\*\*|\x60([^\x60\n]+)\x60', r'\1\2', line)
-        line = re.sub(r'\b/(?:mo|month)\b', ' per month', line, flags=re.I)
+        line = re.sub(r'\b/(?:mo|month)\b', ' ' + month, line, flags=re.I)
+        # Preserve the relationship between quantities when reading ranges aloud.
+        line = re.sub(r'(?<=\d)\s*[—–]\s*(?=[£€$]?\d)', ' ' + connector + ' ', line)
         line = re.sub(r'\s*[—–]\s*', ', ', line)
         line = re.sub(r'\s+', ' ', line).strip()
         if line:

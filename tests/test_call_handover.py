@@ -50,11 +50,25 @@ def test_without_a_number_pressing_0_still_takes_a_message(client, app, configur
     assert phone_copy('en-GB', 'message') in response.text
 
 
-def test_pressing_0_dials_the_saved_number_and_records_it(client, app, configured):
+@pytest.mark.parametrize('utterance', ['Customer service.', 'I do not want to speak to a human.'])
+def test_unclear_or_negated_speech_does_not_dial(client, app, configured, utterance):
+    _set(configured, handover_number=TEAM)
+    confidence = '0.3' if utterance == 'Customer service.' else '0.95'
+    response = phone(client, app, _gather_path(phone(client, app)), SpeechResult=utterance, Confidence=confidence)
+    assert response.status_code == 200
+    assert ElementTree.fromstring(response.data).find('Dial') is None
+
+
+@pytest.mark.parametrize('request_fields', [
+    {'Digits': '0'},
+    {'SpeechResult': 'Customer service.', 'Confidence': '0.96'},
+    {'SpeechResult': 'Can I speak to a human, please?', 'Confidence': '0.93'},
+])
+def test_team_request_dials_the_saved_number_and_records_it(client, app, configured, request_fields):
     _set(configured, handover_number=TEAM)
     incoming = phone(client, app)
     assert phone_copy('en-GB', 'question', handover=True) in incoming.text
-    response = phone(client, app, _gather_path(incoming), Digits='0')
+    response = phone(client, app, _gather_path(incoming), **request_fields)
     root = ElementTree.fromstring(response.data)
     dial = root.find('Dial')
     assert dial is not None and dial.find('Number').text == TEAM

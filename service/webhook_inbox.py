@@ -30,7 +30,7 @@ def claim(tenant, provider, message_id):
                 "SET state='processing', updated=EXCLUDED.updated",
                 (tenant, provider, message_id, now),
             )
-        return 'new', None
+        return 'new', row[2] if row else None
     with session_store.connection() as db:
         db.execute("CREATE TABLE IF NOT EXISTS webhook_inbox (tenant TEXT, provider TEXT, message_id TEXT, state TEXT NOT NULL, updated REAL NOT NULL, reply TEXT, PRIMARY KEY (tenant, provider, message_id))")
         db.execute("BEGIN IMMEDIATE")
@@ -44,7 +44,7 @@ def claim(tenant, provider, message_id):
         db.execute("INSERT INTO webhook_inbox VALUES (?, ?, ?, 'processing', ?, NULL) "
                    "ON CONFLICT(tenant, provider, message_id) DO UPDATE SET state='processing', updated=excluded.updated",
                    (tenant, provider, message_id, now))
-    return "new", None
+    return "new", row[2] if row else None
 
 
 def finish(tenant, provider, message_id, reply, failed=False):

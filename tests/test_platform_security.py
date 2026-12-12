@@ -69,6 +69,23 @@ def login(client, email="owner@example.test", password="Test-only-password-42!")
     return response.json["csrf_token"]
 
 
+def test_warmed_tenants_are_bounded_and_recently_used_entries_survive(platform, monkeypatch):
+    import shutil
+    from pathlib import Path
+
+    root = platform[0].container
+    monkeypatch.setattr("app.container._MAX_WARM_TENANTS", 2)
+    for tenant in ("GAMMA", "DELTA"):
+        shutil.copytree(Path("business/BETA"), Path("business") / tenant)
+    beta = root.for_tenant("BETA")
+    gamma = root.for_tenant("GAMMA")
+    assert root.for_tenant("BETA") is beta
+    root.for_tenant("DELTA")
+    assert list(root._tenant_containers) == ["BETA", "DELTA"]
+    assert root.for_tenant("GAMMA") is not gamma
+    assert root.for_tenant("ALPHA") is root
+
+
 def test_public_homepage_does_not_expose_business_data(platform):
     client = platform[0].test_client()
     response = client.get("/?tenant=BETA")

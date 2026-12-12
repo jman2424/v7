@@ -96,6 +96,30 @@ def test_assistant_disclosure_survives_retries_without_duplicate_answers(client,
     assert reply == MESSAGE_LABEL+'\n\n'+answer
 
 
+def test_cloud_delivery_retry_reuses_answer_without_another_paid_turn(client, app, monkeypatch):
+    calls, attempts = [], []
+    def generate(text, **kwargs):
+        calls.append(text)
+        return {'reply': 'We open at nine.', 'intent': 'store_info'}
+
+    def deliver(event, reply, **kwargs):
+        attempts.append(reply)
+        if len(attempts) == 1:
+            raise RuntimeError('simulated provider failure')
+
+    monkeypatch.setattr(app.container.for_tenant('EXAMPLE').handler, 'handle', generate)
+    monkeypatch.setattr('routes.whatsapp_routes.send_reply', deliver)
+    assert cloud_post(client, _cloud_payload()).status_code == 503
+    mismatch = _cloud_payload()
+    mismatch['entry'][0]['changes'][0]['value']['messages'][0]['from'] = '447700900321'
+    assert cloud_post(client, mismatch).status_code == 503
+    assert len(attempts) == 1
+    assert cloud_post(client, _cloud_payload()).status_code == 200
+    assert cloud_post(client, _cloud_payload()).status_code == 200
+    assert len(calls) == 1
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+
+
 def test_twilio_webhook_keeps_customer_content_out_of_operational_logs(client, app, caplog):
     caplog.set_level(logging.INFO)
     caplog.clear()

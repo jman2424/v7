@@ -125,10 +125,11 @@ def about_page():
 @bp.get("/sitemap.xml")
 def sitemap():
     urlset = Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
-    paths = ["/", "/about", "/faqs", "/guides/getting-started", "/pricing", "/guides/choosing-a-website-chatbot"] + ["/solutions/" + slug for slug in SOLUTIONS] + list(RESOURCE_PAGES)
+    paths = ["/", "/about", "/faqs", "/guides/getting-started", "/pricing", "/ai-usage-pricing", "/guides/choosing-a-website-chatbot"] + ["/solutions/" + slug for slug in SOLUTIONS] + list(RESOURCE_PAGES)
+    origin = _site_origin()
     for path in paths:
         url = SubElement(urlset, "url")
-        SubElement(url, "loc").text = _site_origin() + path
+        SubElement(url, "loc").text = origin + path
     return Response(tostring(urlset, encoding="utf-8", xml_declaration=True),
                     mimetype="application/xml")
 

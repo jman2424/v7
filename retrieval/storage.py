@@ -66,7 +66,7 @@ KNOWN_FILES: Dict[str, Optional[str]] = {
 
 
 def _utc_now_iso() -> str:
-    return datetime.utcnow().replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -269,7 +269,7 @@ class Storage:
     def versions_day_dir(self, day: Optional[str] = None, tenant: Optional[str] = None) -> Path:
         if self._using_postgres():
             raise RuntimeError("Tenant versions have no filesystem path in PostgreSQL mode")
-        date_str = day or datetime.utcnow().strftime("%Y-%m-%d")
+        date_str = day or datetime.now(timezone.utc).strftime("%Y-%m-%d")
         datetime.strptime(date_str, "%Y-%m-%d")
         root = self.versions_root.resolve()
         day_root = root / date_str

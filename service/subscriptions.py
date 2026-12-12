@@ -757,7 +757,7 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
         if contract['status'] not in {'canceled', 'incomplete_expired'}:
             raise ValueError('subscription_already_exists')
         with connection(tenant) as db:
-            db.execute("UPDATE billing_contracts SET ref=?,subscription=NULL,checkout=NULL,checkout_url=NULL,checkout_expires=NULL WHERE ref=?",
+            db.execute("UPDATE billing_contracts SET ref=?,subscription=NULL,checkout=NULL,checkout_url=NULL,checkout_expires=NULL,status='not_started',next_due=NULL,cancel_at_end=0 WHERE ref=? AND kind='ai_monthly'",
                        (secrets.token_urlsafe(24), contract['ref']))
         contract = _contract(tenant, 'ai_monthly')
 
@@ -781,15 +781,29 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
         contract = _contract(tenant, 'ai_monthly')
 
     with connection(tenant) as db:
+        # Serialize pack selection. Stripe may already have created a session
+        # even when its response has not yet reached (or been saved by) V7.
+        postgres = session_store._using_postgres()
+        if not postgres:
+            db.execute('BEGIN IMMEDIATE')
+        current = db.execute(
+            "SELECT * FROM billing_contracts WHERE tenant=? AND kind='ai_monthly'"
+            + (" FOR UPDATE" if postgres else ""), (tenant,),
+        ).fetchone()
+        if not current or current['ref'] != contract['ref'] or current['subscription'] or current['checkout']:
+            raise ValueError('payment_processing_refresh_soon')
+        contract = dict(current)
         choice = db.execute("SELECT plan_id FROM billing_plan_choices WHERE ref=? AND tenant=? AND kind='ai_monthly'",
                             (contract['ref'], tenant)).fetchone()
         if choice and choice['plan_id'] != pack_id:
+            if (contract['checkout_expires'] or 0) > time.time():
+                raise ValueError('payment_processing_refresh_soon')
             fresh = secrets.token_urlsafe(24)
             db.execute("UPDATE billing_contracts SET ref=?,checkout=NULL,checkout_url=NULL,checkout_expires=NULL WHERE ref=? AND tenant=?",
                        (fresh, contract['ref'], tenant))
             contract = dict(db.execute("SELECT * FROM billing_contracts WHERE tenant=? AND kind='ai_monthly'", (tenant,)).fetchone())
         db.execute("UPDATE billing_contracts SET checkout_expires=? WHERE ref=? AND checkout_expires IS NULL",
-                   (int(time.time()) + 3600, contract['ref']))
+                   (int(time.time()) + 86400, contract['ref']))
         reference_insert = ('INSERT INTO billing_references VALUES (?,?,?) ON CONFLICT DO NOTHING'
                             if session_store._using_postgres() else
                             'INSERT OR IGNORE INTO billing_references VALUES (?,?,?)')
@@ -907,7 +921,10 @@ def sync_subscription(subscription_id):
         except Exception as exc:
             from service.chat_diagnostics import emit
             emit('chat_optional_failure', phase='business_retention', error_type=type(exc).__name__)
-    return {**dict(row),'billing_ref':metadata['billing_ref']}
+    identity = {**dict(row), 'billing_ref': metadata['billing_ref']}
+    if row['kind'] == 'ai_monthly':
+        identity['customer'] = data.get('customer')
+    return identity
 
 
 def sync_invoice(invoice_id):
@@ -922,6 +939,14 @@ def sync_invoice(invoice_id):
     subscription_id = parent.get('subscription') or invoice.get('subscription')
     if subscription_id:
         identity = sync_subscription(subscription_id)
+        if identity['kind'] == 'ai_monthly':
+            if (invoice.get('id') != invoice_id or not identity.get('customer')
+                    or invoice.get('customer') != identity['customer']):
+                raise ValueError('monthly_ai_invoice_identity_mismatch')
+            if invoice.get('status') == 'paid' and (
+                invoice.get('amount_remaining') != 0 or invoice.get('amount_paid') != invoice.get('total')
+            ):
+                raise ValueError('monthly_ai_invoice_amount_mismatch')
         month = datetime.fromtimestamp(invoice.get('period_start') or invoice['created'],timezone.utc).strftime('%Y-%m')
     else:
         metadata = invoice.get('metadata') or {}

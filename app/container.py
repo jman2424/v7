@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections import OrderedDict
 from dataclasses import InitVar, dataclass, field, replace
 from pathlib import Path
 from threading import RLock
@@ -78,12 +79,16 @@ def _bootstrap_persistent_business_data(only: Optional[str] = None) -> None:
     marker.write_text("initialized\n", encoding="utf-8")
 
 
+# Per worker. Eviction releases retrieval objects, not durable conversation history.
+_MAX_WARM_TENANTS = 64
+
+
 @dataclass
 class Container:
     settings: Settings
     # Filled during __post_init__
     handler: Optional[MessageHandler] = None
-    _tenant_containers: Dict[str, "Container"] = field(default_factory=dict, init=False, repr=False)
+    _tenant_containers: OrderedDict[str, "Container"] = field(default_factory=OrderedDict, init=False, repr=False)
     _tenant_lock: object = field(default_factory=RLock, init=False, repr=False)
 
     shared_analytics: InitVar[Optional[AnalyticsService]] = None
@@ -164,11 +169,14 @@ class Container:
 
         cached = self._tenant_containers.get(tenant_key)
         if cached is not None:
+            self._tenant_containers.move_to_end(tenant_key)
             return cached
 
         tenant_container = Container(replace(self.settings, BUSINESS_KEY=tenant_key),
                                      shared_analytics=self.analytics, shared_crm=self.crm)
         self._tenant_containers[tenant_key] = tenant_container
+        if len(self._tenant_containers) > _MAX_WARM_TENANTS:
+            self._tenant_containers.popitem(last=False)
         return tenant_container
 
     def invalidate_tenant(self, tenant: str) -> None:
