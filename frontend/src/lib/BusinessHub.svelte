@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {base} from './consoleBase';
+  import {workspaceHref} from './workspaceArchitecture';
   import {recordAnchor} from './workspaceSearch';
   import { businessLabel } from './businessLabel';
   import {onMount,onDestroy} from 'svelte';
@@ -19,6 +21,7 @@
   export let showRules=true;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
   let activitySearch='',activityState='';
+  $: reviewChannel=presentation==='activity'&&channel ? channel : '';
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
@@ -61,7 +64,10 @@
     action_outcome_unknown:'The action outcome needs checking. Refresh activity and check existing requests before doing anything again.',
     action_outcome_needs_reconciliation:'Check existing requests before taking further action. Refresh activity for its status.',
     consent_required:'Confirm the customer’s consent before submitting.',invalid_operation_reply:'Enter a reply of up to 6,000 characters.'};
-  function url(path:string) {return `${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}`;}
+  function url(path:string) {
+    const scope=path==='business-operations'&&reviewChannel?'&review='+reviewChannel:'';
+    return `${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}${scope}`;
+  }
   function filterOperations(rows:Operation[],search:string,state:string) {
     const query=search.trim().toLocaleLowerCase();
     return rows.filter(row=>(!state||row.state===state)&&(!query||[row.source_address,row.payload.subject||'',row.payload.text||''].some(value=>value.toLocaleLowerCase().includes(query))));
@@ -177,6 +183,7 @@
     finally {if(!disposed)busyId='';}
   }
   onMount(()=>{
+    if (reviewChannel) activityState='needs_review';
     phoneWebhook = new URL(`${apiPrefix}/channels/phone/incoming`,window.location.origin).href;
     metaPhoneWebhook = new URL(`${apiPrefix}/whatsapp/webhook`,window.location.origin).href;
     load();
@@ -187,6 +194,9 @@
 <DraftGuard {dirty}/><ConfirmDialog bind:this={confirmation}/>
 <section class="hub" aria-labelledby="business-hub-title">
   <div class="heading"><div><div class="title-row"><h2 id="business-hub-title">{presentation==='activity'?'Review and follow up':channel==='email'?'Your email assistant':channel==='phone'?'Your phone assistant':'Email, calls and follow-ups'}</h2>{#if channel==='phone'}<span class="experimental-badge">Experimental</span>{/if}</div><p>{channel==='phone'?'AI phone calling is experimental and included in the Scale plan. Connect via Meta WhatsApp Calling or Twilio Voice, test in review mode first, and keep full control over hand-overs.':'Use the same saved business knowledge across your website, email and phone. Review important requests and confirmed outcomes here.'}</p></div><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh activity and drafts</button></div>
+  {#if reviewChannel}
+    <a href={workspaceHref(base,'channels',reviewChannel,tenant)}>Open {reviewChannel} settings</a>
+  {/if}
   {#if channel==='phone'}<div class="experimental-callout" role="note"><strong>Experimental channel</strong><p>Phone calling is in active experimental release. Callers always hear an AI and synthetic-voice notice and can press 0 to reach your team. Start in <strong>Review first</strong> mode to take messages before enabling automatic answers.</p></div>{/if}
   {#if channel==='phone' && presentation!=='activity'}<details><summary>Test a phone call in your browser</summary><p>Simulate an automatic call using your phone assistant. Type or dictate the caller’s words. Enter 0 for the team or 9 to hang up. Transfers are simulated.</p>{#await import('./AgentTest.svelte') then test}<svelte:component this={test.default} {tenant} {csrf} {apiPrefix} phonePreview={true}/>{/await}</details>{/if}
   {#if status}<p role="status" class:error>{status}</p>{/if}
@@ -318,7 +328,7 @@
     {#if channel}<section class="channel-test" id="channel-test"><h3>Test the saved connection</h3><p>{channel==='email'?'With the channel enabled in review mode, send a normal enquiry to your connected business inbox from a separate address. In review mode, check the draft in Activity, approve it only when correct, and verify receipt in the sender’s inbox. A provider-accepted result does not establish inbox delivery.':'Call your connected number and check the AI disclosure and language. Review mode should take a message for your team; automatic mode may answer permitted routine questions. Check the recorded activity and the follow-up path before publishing your number.'}</p><p class="hint">This page does not send a test email or place a call. Provider charges may apply to your own test. Check Activity after your test and confirm the result before sharing the address or number with customers.</p></section>{/if}
   {/if}
   <section class="activity" aria-labelledby="hub-activity"><h3 id="hub-activity">Activity and approvals</h3><p>Refresh reloads drafts. “Completed” records a prepared call response, a provider-accepted email, or an item your team marked as handled; it does not establish inbox delivery or a completed external booking.</p>
-    <p class="hint">{reviewCount} awaiting review · Search covers the latest {channelOperations.length} loaded items.</p>
+    <p class="hint">{reviewCount} awaiting review · Search covers {channelOperations.length} loaded items.{reviewChannel?' Pending reviews appear first.':''}</p>
     <div class="activity-filters"><label>Search enquiries<input type="search" bind:value={activitySearch} placeholder="Sender, subject or enquiry"/></label><label>Activity status<select bind:value={activityState}><option value="">All statuses</option>{#each Object.entries(stateNames) as [value,label]}<option {value}>{label}</option>{/each}</select></label></div>
     {#if !visibleOperations.length&&!loading&&!error}<p>{channelOperations.length?'No enquiries match these filters.':'No channel activity yet. Connect and enable a channel to start receiving enquiries.'}</p>{/if}
     {#each visibleOperations as row (row.id)}

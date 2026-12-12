@@ -284,10 +284,19 @@ def decide(tenant, operation_id, version, decision, *, reply=None):
     return get(tenant, operation_id)
 
 
-def listing(tenant, limit=50):
+def listing(tenant, limit=50, *, review=None):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError('invalid_operation_limit')
     with connection(tenant) as db:
+        if review is not None:
+            if review not in ('email', 'phone'):
+                raise ValueError('invalid_channel')
+            # Filter before limiting so unrelated traffic cannot hide pending work.
+            rows = db.execute("""SELECT * FROM business_operations WHERE tenant=? AND channel=?
+                AND state!='expired' AND conversation_id!='platform-support'
+                ORDER BY CASE WHEN state='needs_review' THEN 0 ELSE 1 END,created DESC,id DESC LIMIT ?""",
+                              (tenant, review, limit))
+            return [_decode(row) for row in rows.fetchall()]
         return [_decode(row) for row in db.execute("SELECT * FROM business_operations WHERE tenant=? AND state!='expired' AND conversation_id!='platform-support' ORDER BY created DESC LIMIT ?", (tenant, limit)).fetchall()]
 
 

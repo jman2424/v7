@@ -192,3 +192,20 @@ def test_owner_review_endpoint_protects_later_messages_and_resumes(client):
     result = client.post(path, json={'decision': 'resume', 'version': held.json['operation']['version']})
     assert result.status_code == 200
     assert not operations.email_thread_hold(operations.get('EXAMPLE', following['id']))
+
+
+def test_owner_review_links_prioritise_pending_in_the_selected_channel(client):
+    from tests.test_subscriptions import identity
+    identity(client, 'business_owner')
+    pending, _ = enqueue(tenant='EXAMPLE', key='for-review')
+    job = operations.claim('EXAMPLE')
+    operations.finish('EXAMPLE', job['id'], job['lease'], 'needs_review')
+    enqueue(tenant='EXAMPLE', key='later-email')
+    phone, _ = enqueue(tenant='EXAMPLE', key='later-call', channel='phone')
+    enqueue(tenant='OTHER', key='other')
+    path = '/admin/api/business-operations?tenant=EXAMPLE&review='
+    emails = client.get(path+'email').json['operations']
+    assert len(emails) == 2 and emails[0]['id'] == pending['id']
+    assert operations.listing('EXAMPLE', limit=1, review='email') == [emails[0]]
+    assert client.get(path+'phone').json['operations'] == [phone]
+    assert client.get(path+'other').status_code == 400

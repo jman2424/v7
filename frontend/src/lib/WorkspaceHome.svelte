@@ -70,7 +70,9 @@
   <header><h3>Needs your attention</h3><small>Last 7 days · Leads and billing show current totals</small></header>
   <div class="attention-grid">
    {#each attention as item}
-    <a href={sectionHref(base,item.section,tenant)}><b>{item.count.toLocaleString()}</b><span>{item.label}</span><span aria-hidden="true">→</span></a>
+    <a href={item.section==='email'||item.section==='phone'
+       ? workspaceHref(base,'channels',item.section,tenant,'review')
+       : sectionHref(base,item.section,tenant)}><b>{item.count.toLocaleString()}</b><span>{item.label}</span><span aria-hidden="true">→</span></a>
    {/each}
   </div>
  </section>

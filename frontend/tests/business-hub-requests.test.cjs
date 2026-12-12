@@ -9,9 +9,9 @@ const script=component.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
 const tree=ts.createSourceFile('BusinessHub.ts',script,ts.ScriptTarget.Latest,true);
 const functions=ts.transpileModule(tree.statements.filter(ts.isFunctionDeclaration).map(node=>node.getText(tree)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const constants=ts.transpileModule(tree.statements.filter(node=>ts.isVariableStatement(node)&&node.declarationList.declarations.some(row=>row.name.getText(tree)==='errorMessages')).map(node=>node.getText(tree)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-function harness(){
+function harness(reviewChannel=""){
   const requests=[];
-  const context=vm.createContext({AbortController,setTimeout,clearTimeout,fetch(url,options){
+  const context=vm.createContext({reviewChannel,AbortController,setTimeout,clearTimeout,fetch(url,options){
     let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
     requests.push({url,options,resolve,reject});return promise;
   }});
@@ -20,7 +20,7 @@ function harness(){
     let settings=null,grants={},readiness={},workerEnabled=false,emailNotice='',operations=[],drafts={},status='',error=false,loading=false,saving=false,busyId='',disposed=false,generation=0;
     let actionFor='',actionType='callback',actionName='',actionContact='',actionDetails='',actionSlot='',actionConsent=false;
     const controllers=new Set();${constants}${functions}
-    globalThis.subject={load,decide,performAction,prepareAction,
+    globalThis.subject={load,decide,toggleReview,performAction,prepareAction,
       dispose(){disposed=true;generation++;for(const controller of controllers)controller.abort();},
       draft(id,text){drafts[id]=text;},consent(value){actionConsent=value;},
       state(){return {operations,settings,status,error,busyId,loading};}};`,context);
@@ -75,4 +75,26 @@ test('missing queue storage leaves client setup and settings accessible',async()
   assert.equal(subject.state().settings.marker,'available');
   assert.equal(subject.state().operations.length,0);
   assert.match(subject.state().status,/awaiting platform provisioning/);
+});
+
+test('review link scopes the activity request and preserves versioned takeover decisions',async()=>{
+  const {subject,requests}=harness('email');
+  const load=subject.load();
+  assert.equal(requests[1].url,'/admin/api/business-operations?tenant=FIRST&review=email');
+  const row={id:'mail',version:3,channel:'email',conversation_id:'thread',payload:{},reply:'Draft'};
+  respond(requests[0],config('example'));
+  respond(requests[1],{operations:[row,{...row,id:'related',version:9}]});
+  await load;
+  const hold=subject.toggleReview(row,true);
+  assert.equal(requests[2].url,'/admin/api/business-operations/mail/decision?tenant=FIRST');
+  assert.deepEqual(JSON.parse(requests[2].options.body),{decision:'take_over',version:3});
+  respond(requests[2],{operation:{...row,version:4,payload:{team_review:true}}});
+  await hold;
+  const related=subject.state().operations[1];
+  assert.equal(related.payload.team_review,true);
+  const resume=subject.toggleReview(related,false);
+  assert.deepEqual(JSON.parse(requests[3].options.body),{decision:'resume',version:10});
+  respond(requests[3],{operation:{...related,version:11,payload:{}}});
+  await resume;
+  assert.equal(subject.state().operations[0].payload.team_review,false);
 });

@@ -1421,7 +1421,10 @@ def api_business_operations_get():
     from service.business_operations import listing
     import sqlite3
     try:
-        rows = listing(_tenant())
+        review = request.args.get('review')
+        if review is not None and review not in ('email', 'phone'):
+            return jsonify(error='invalid_channel'), 400
+        rows = listing(_tenant(), review=review) if review else listing(_tenant())
     except (RuntimeError, sqlite3.OperationalError) as exc:
         logger.error('Channel storage unavailable (%s)', type(exc).__name__)
         return jsonify(error='channel_storage_unavailable'), 503
