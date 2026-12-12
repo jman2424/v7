@@ -96,8 +96,16 @@ def install_request_id(app):
         if (request.path.startswith(NON_INDEXABLE_PREFIXES)
                 or (request.path == "/privacy" and "tenant" in request.args)):
             response.headers["X-Robots-Tag"] = "noindex, nofollow"
-        if request.path.startswith(("/admin", "/auth", "/billing", "/files", "/analytics", "/__diag", "/console", "/mcp", "/oauth", "/api/v1", "/mode", "/version", "/export_catalog_csv", "/catalog_webhook")):
+        private = request.path.startswith((
+            "/admin", "/auth", "/billing", "/files", "/analytics", "/__diag", "/console",
+            "/mcp", "/oauth", "/api/v1", "/mode", "/version", "/export_catalog_csv",
+            "/catalog_webhook", "/channels/", "/whatsapp/", "/business-applications",
+            "/chat_api", "/chat/",
+        ))
+        if private or request.path == "/chat_ui":
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+        if private:
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Content-Security-Policy"] += "; frame-ancestors 'none'"
         elif request.path == "/chat_ui":

@@ -12,9 +12,10 @@ def response_profile(channel: str) -> dict[str, str]:
     )
     profiles = {
         'web': ('website conversation', chat_style + 'Approved destinations appear as buttons.'),
-        'test': ('website conversation test', 'Use the same knowledge and reasoning as the customer widget.'),
+        'test': ('website conversation test', chat_style + 'Use the same knowledge and reasoning as the customer widget.'),
         'email': ('business support email',
-                  'Answer every part of the current enquiry in clear plain-text paragraphs. '
+                  'Answer the current enquiry directly. For one simple question use one or two sentences. '
+                  'Skip introductions, repeated facts and unrelated setup instructions. '
                   'Keep necessary terms and prices complete; use a short list for several questions. '
                   'The server appends approved page links and the AI notice. Do not refer to chat buttons. '
                   'Use only supplied conversation context; ask one focused clarification when a previous '

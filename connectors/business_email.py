@@ -249,7 +249,10 @@ def question_text(clean: dict) -> str:
         raise EmailTransportError('email_body_needs_review')
     if len(body) > _QUESTION_LIMIT:
         raise EmailTransportError('email_body_needs_review')
-    if subject and ' '.join(subject.split()).casefold() != ' '.join(body.split()).casefold():
+    def normalized(value):
+        return ' '.join(value.split()).casefold().rstrip('?.!')
+
+    if subject and normalized(subject) not in {normalized(body), 'question', 'quick question', 'enquiry', 'hello'}:
         combined = f'Subject: {subject}\n\n{body}'
         if len(combined) <= _QUESTION_LIMIT:
             return combined

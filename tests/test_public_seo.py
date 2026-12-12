@@ -305,6 +305,20 @@ def test_public_pages_identify_same_brand_and_product_without_private_contacts(s
     assert "untrusted.example" not in json.dumps(metadata)
 
 
+def test_ai_rates_structured_data_uses_the_canonical_pricing_path(seo_client):
+    page = seo_client.get('/ai-usage-pricing?tenant=EXAMPLE', base_url='https://untrusted.example')
+    head = HomeStructuredData()
+    head.feed(page.text)
+    script, = head.scripts
+    data = json.loads(script['text'])
+    assert script['nonce'] and script['nonce'] in page.headers['Content-Security-Policy']
+    assert head.canonicals == [data['url']] == [ORIGIN + '/ai-usage-pricing']
+    assert data['name'] in ' '.join(head.visible_text)
+    assert [item['item'] for item in data['breadcrumb']['itemListElement']] == [
+        ORIGIN + '/', ORIGIN + '/pricing', data['url'],
+    ]
+
+
 def test_sitemap_lists_only_known_public_pages(seo_client):
     response = seo_client.get("/sitemap.xml?tenant=EXAMPLE", base_url="https://untrusted.example")
     assert response.status_code == 200
@@ -312,8 +326,8 @@ def test_sitemap_lists_only_known_public_pages(seo_client):
     tree = ElementTree.fromstring(response.data)
     locations = [element.text for element in tree.findall("{*}url/{*}loc")]
     assert set(SOLUTIONS) == SOLUTION_SLUGS
-    assert locations == [ORIGIN + "/", ORIGIN + "/about", ORIGIN + "/faqs", ORIGIN + "/guides/getting-started", ORIGIN + "/pricing", ORIGIN + "/guides/choosing-a-website-chatbot"] + [ORIGIN + "/solutions/" + slug for slug in SOLUTIONS] + [ORIGIN + path for path in RESOURCE_PAGES]
-    assert len(locations) == 18
+    assert locations == [ORIGIN + "/", ORIGIN + "/about", ORIGIN + "/faqs", ORIGIN + "/guides/getting-started", ORIGIN + "/pricing", ORIGIN + "/ai-usage-pricing", ORIGIN + "/guides/choosing-a-website-chatbot"] + [ORIGIN + "/solutions/" + slug for slug in SOLUTIONS] + [ORIGIN + path for path in RESOURCE_PAGES]
+    assert len(locations) == 19
     assert all("?" not in location for location in locations)
     assert "EXAMPLE" not in response.text
     assert "untrusted.example" not in response.text

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import re
 from dataclasses import replace
@@ -211,9 +212,20 @@ def _process(c, event, source):
         return message_reply(cached_reply)
     if state == "busy":
         abort(503, description="message_processing")
+    _, sender = _validate_event(event, source)
+    phone_id = event.get("metadata", {}).get("phone_number_id")
+    # Bind the pending delivery without storing a second copy of the sender number.
+    binding = hashlib.sha256(json.dumps([phone_id, sender, message_id]).encode()).hexdigest()
+    pending = cached_reply
     try:
+        if pending and source == "cloud":
+            saved = json.loads(pending)
+            if saved["binding"] != binding:
+                raise ValueError("whatsapp_delivery_mismatch")
+            send_reply(event, saved["reply"], settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
+            webhook_inbox.finish(*key, saved["reply"])
+            return saved["reply"]
         from service import customer_message_limits as message_limits
-        _, sender = _validate_event(event, source)
         if not message_limits.allow(c.settings.BUSINESS_KEY, 'whatsapp',
                                     [(message_limits.subject('whatsapp', sender), 1)]):
             # Over the business's daily limit: no AI and no plan allowance used.
@@ -221,23 +233,20 @@ def _process(c, event, source):
             from service.tenant_access import notice_due
             notice = (message_limits.limit_reached_notice(c.business_profile)
                       if notice_due(c.settings.BUSINESS_KEY, 'message-limit:' + sender) else '')
-            if notice and source == "cloud":
-                phone_id = event.get("metadata", {}).get("phone_number_id")
-                send_reply(event, notice, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
-            webhook_inbox.finish(*key, notice)
-            return message_reply(notice) if notice else ''
-        from service.plan_usage import use_resource
-        if not use_resource(c.settings.BUSINESS_KEY, "whatsapp_messages", source + ":" + message_id):
-            webhook_inbox.finish(*key, "")
-            return ""
-        reply = _reply(c, event, source)
-        if source == "cloud":
-            phone_id = event.get("metadata", {}).get("phone_number_id")
+            reply = message_reply(notice) if notice else ""
+        else:
+            from service.plan_usage import use_resource
+            if not use_resource(c.settings.BUSINESS_KEY, "whatsapp_messages", source + ":" + message_id):
+                webhook_inbox.finish(*key, "")
+                return ""
+            reply = _reply(c, event, source)
+        if source == "cloud" and reply:
+            pending = json.dumps({"binding": binding, "reply": reply})
             send_reply(event, reply, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
         webhook_inbox.finish(*key, reply)
         return reply
     except Exception as error:
-        webhook_inbox.finish(*key, None, failed=True)
+        webhook_inbox.finish(*key, pending, failed=True)
         log_error(tenant=c.settings.BUSINESS_KEY, channel="whatsapp", session_id="provider",
                   error_code="wa_processing_failure", error_type=type(error).__name__)
         abort(503, description="whatsapp_processing_failed")
@@ -267,7 +276,9 @@ def webhook_receive():
             _validate_event(event, source)
         response = MessagingResponse()
         if events:
-            response.message(_process(c, events[0], source))
+            reply = _process(c, events[0], source)
+            if reply:
+                response.message(reply)
         return Response(str(response), mimetype="application/xml")
 
     payload = request.get_json(silent=True)

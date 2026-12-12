@@ -461,6 +461,21 @@ def test_unconnected_refund_has_a_server_owned_capability_fact(monkeypatch):
 
 
 
+def test_single_email_question_keeps_only_the_complete_matching_faq():
+    from connectors.business_email import question_text
+    from service.grounded_statements import published_email_facts
+
+    knowledge = {
+        'faq:days': {'question': 'When are you open?', 'answer': 'Weekdays only, except bank holidays.'},
+        'faq:location': {'question': 'Where are you based?', 'answer': 'We are based in Leeds.'},
+    }
+    for subject in ('Quick question', 'Re: When are you open'):
+        question = question_text({'subject': subject, 'text': 'When are you open?'})
+        assert published_email_facts(list(knowledge), knowledge, question) == knowledge['faq:days']['answer']
+    mixed = question_text({'subject': 'Where are you based?', 'text': 'When are you open?'})
+    assert 'Leeds' in published_email_facts(list(knowledge), knowledge, mixed)
+
+
 def test_email_overview_selects_one_faq_and_preserves_conditions():
     from service.grounded_statements import published_email_facts
 

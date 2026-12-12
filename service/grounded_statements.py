@@ -457,6 +457,15 @@ def published_email_facts(sources, knowledge, question):
         overview = brief_email_overview(question, faqs)
         if overview:
             return overview
+        # An exact single FAQ beats adjacent topics retrieved for similar words.
+        # Keep all evidence for mixed questions, ambiguous titles and policy pairs.
+        def title(text):
+            return ' '.join(text.split()).casefold().rstrip('?.!')
+
+        if question.count('?') <= 1 and title(question):
+            exact = [row for row in faqs if title(row.get('question') or '') == title(question)]
+            if len(exact) == 1:
+                return exact[0]['answer'].strip()
     return '\n\n'.join(dict.fromkeys(lines))
 
 

@@ -403,6 +403,12 @@ def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypat
         assert cap_reply.startswith('No — you cannot buy a prepaid AI credit pack within a £5 limit.')
         assert cap_actions[0]['url'] == 'https://vertex-seven.com/ai-usage-pricing'
 
+        answer = "You can customise your widget colours in the workspace."
+        assert pok.enforce_platform_reply(
+            'VERTEX', 'Can I customise widget colours?', answer, [],
+            [{'role': 'user', 'content': '\u00a35 is my hard limit for AI credit.'}], destinations,
+        ) == (answer, [])
+
         # 5) LLM mentioning phantom email link or info@vertex-seven.com gets real Contact button,
         #    and sign-in-walled Choose Starter button is upgraded to Apply for V7 for new buyers.
         healed_reply, healed_actions = pok.enforce_platform_reply(

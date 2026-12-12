@@ -164,6 +164,18 @@ def test_embed_script_and_hosted_chat_are_tenant_scoped(client):
     assert chat.status_code == 200
     assert "Example Butchers Assistant" in chat.get_data(as_text=True)
     assert "frame-ancestors" in chat.headers["Content-Security-Policy"]
+    assert chat.headers["Cache-Control"] == "no-store"
+    assert chat.headers["Referrer-Policy"] == "no-referrer"
+    assert "X-Frame-Options" not in chat.headers
+
+
+@pytest.mark.parametrize("path", ["/channels/email/webhook", "/chat_api", "/chat/transcribe",
+                                  "/whatsapp/webhook", "/business-applications"])
+def test_channel_responses_never_cached_even_on_error(client, path):
+    response = client.get(path)
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.headers["Referrer-Policy"] == "no-referrer"
+    assert response.headers["X-Frame-Options"] == "DENY"
 
 
 @pytest.mark.parametrize("favicon", [None, "https://www.example.test/company-icon.png"])

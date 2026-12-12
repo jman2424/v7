@@ -1461,8 +1461,9 @@ def enforce_platform_reply(
         act = _find_destination_action(destinations, dest_id, dest_suffix)
         return fixed_reply, ([act] if act else out_actions)
 
-    # 3) Catch ignored < £10 AI credit hard limit.
-    if profile.credit_budget_pence is not None and profile.credit_budget_pence < packs[0]['credit_pence']:
+    # A previous budget constrains purchases, not unrelated support questions.
+    credit_question = re.search(r'\b(?:credits?|top[ -]?ups?|prepaid|ai budget|spending cap)\b', question, re.I)
+    if credit_question and profile.credit_budget_pence is not None and profile.credit_budget_pence < packs[0]['credit_pence']:
         acknowledged = bool(re.search(
             r'\b(?:cannot\s+buy|can[\'’]t\s+buy|not\s+enough|won[\'’]t\s+cover|does\s+not\s+cover|no\s+[—\-]\s+you\s+cannot|'
             r'below\s+the\s+(?:smallest|minimum)|under\s+the\s+(?:smallest|minimum))\b',
