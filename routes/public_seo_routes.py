@@ -175,6 +175,9 @@ def buying_guide():
                            canonical_url=site_origin + "/guides/choosing-a-website-chatbot")
 
 
+@bp.get('/industries/home-services')
+@bp.get('/industries/online-retail')
+@bp.get('/industries/automotive')
 @bp.get('/integrations')
 @bp.get('/security')
 @bp.get('/guides/business-knowledge')

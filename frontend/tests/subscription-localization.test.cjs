@@ -34,6 +34,17 @@ const i18n = loadModule('i18n.ts', {
   '../../../dashboard/static/i18n/referrals.json': require('../../dashboard/static/i18n/referrals.json'),
 });
 
+const multilingual = i18n.multilingualTranslator();
+
+test('English sign-in and workspace strings need no translation payload', () => {
+  const english = stores.get(i18n.t);
+  assert.equal(english('Welcome back, {name}', {name: 'Test'}), 'Welcome back, Test');
+  for (const file of ['workspaces', 'ui', 'features', 'subscription', 'accounts', 'referrals']) {
+    const entries = require('../../dashboard/static/i18n/' + file + '.json').en || {};
+    for (const [key, value] of Object.entries(entries)) assert.equal(key, value);
+  }
+});
+
 function walk(node, visit, parent) {
   if (!node || typeof node !== 'object') return;
   visit(node, parent);
@@ -76,7 +87,7 @@ test('language changes translate a pending success message and interpolate forma
   const message = 'Plan selected. Subscribe to activate your business. One-time assistance is optional.';
   for (const language of ['en', 'es', 'fr', 'ar']) {
     i18n.language.set(language);
-    const translate = stores.get(i18n.t);
+    const translate = stores.get(multilingual);
     assert.equal(translate(message), dictionary[language][message]);
     const price = format.subscriptionMoney(11880, format.subscriptionLocales[language]);
     const text = translate('{price} / month including {percent}% VAT', {price, percent: '20'});
@@ -98,7 +109,7 @@ test('each translation preserves every dynamic placeholder', () => {
 test('plan review hint explains that opening the link does not select or pay in every language', () => {
   for (const language of ['en', 'es', 'fr', 'ar']) {
     i18n.language.set(language);
-    const translate = stores.get(i18n.t);
+    const translate = stores.get(multilingual);
     assert.equal(translate('Review {plan}', {plan: 'Starter'}), dictionary[language]['Review {plan}'].replace('{plan}', 'Starter'));
     const notice = 'Opening this link does not select a plan or take payment.';
     assert.ok(dictionary[language][notice]?.trim());
@@ -174,7 +185,7 @@ test('known billing errors are actionable and localized while arbitrary provider
   assert.equal(format.subscriptionError(known), known, 'Retain a previously normalized safe error');
   for (const language of ['en', 'es', 'fr', 'ar']) {
     i18n.language.set(language);
-    const translate = stores.get(i18n.t);
+    const translate = stores.get(multilingual);
     assert.equal(translate(known), dictionary[language][known]);
     assert.equal(translate(fallback), dictionary[language][fallback]);
   }

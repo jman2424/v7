@@ -107,3 +107,15 @@ def test_native_worker_discovers_financial_tenants_without_an_admin_session(pg_r
     with pytest.raises(RuntimeError):
         with session_store.postgres_connection(tenant) as db:
             db.execute('DELETE FROM ai_budget_work_tenants WHERE tenant=%s',(tenant,))
+
+
+def test_native_settlement_comparison_does_not_cross_workspaces(pg_runtime):
+    from service import usage_payments
+    tenant, other = pg_runtime['tenant'], pg_runtime['other']
+    assert not any(usage_payments.reconciliation_summary(tenant).values())
+    worker.audit_settlement(tenant)
+    worker.audit_settlement(tenant)
+    for workspace, expected in ((tenant, 1), (other, 0)):
+        with store.connection(workspace) as db:
+            assert db.execute("SELECT COUNT(*) AS n FROM ai_budget_events WHERE tenant=? "
+                              "AND kind='settlement_check'", (tenant,)).fetchone()['n'] == expected

@@ -145,6 +145,26 @@ def _work_tenants(container):
     return keys
 
 
+def audit_settlement(tenant):
+    """Record one daily ledger comparison without creating or replaying payments."""
+    from service.usage_payments import reconciliation_summary
+
+    day_start = int(time.time() // 86400) * 86400
+    query = "SELECT 1 FROM ai_budget_events WHERE tenant=? AND kind='settlement_check' AND created>=? LIMIT 1"
+    with store.connection(tenant) as db:
+        if db.execute(query, (tenant, day_start)).fetchone():
+            return
+    counts = reconciliation_summary(tenant)
+    # Serialize the final check so concurrent workers only emit one audit event.
+    with store.connection(tenant, write=True) as db:
+        if db.execute(query, (tenant, day_start)).fetchone():
+            return
+        store.audit(db, tenant, 'settlement_check', 'system', counts)
+    if any(counts.values()):
+        from flask import current_app
+        current_app.logger.warning('AI credit settlement needs review count=%d', sum(counts.values()))
+
+
 def run_once(container,tenants=None):
     global _offset
     keys=list(_work_tenants(container) if tenants is None else tenants)
@@ -177,6 +197,11 @@ def run_once(container,tenants=None):
         except Exception as exc:
             from flask import current_app
             current_app.logger.warning('Budget bookkeeping failed error_type=%s',type(exc).__name__)
+        try:
+            audit_settlement(tenant)
+        except Exception as exc:
+            from flask import current_app
+            current_app.logger.warning('AI credit settlement check failed error_type=%s', type(exc).__name__)
     return processed
 
 

@@ -1650,11 +1650,22 @@ class MessageHandlerV7:
     def _single_contact_detail(self, question):
         from service.faq_integrity import question_key
         key = question_key(question).replace("’", "'")
-        match = re.fullmatch(r"(?:(?:what is|what's|can i have) your |your )?"
-                             r"(phone number|telephone number|email address)", key)
-        if not match:
+        # Standalone directory requests only. Resist treating "email me" or
+        # "call my number" as a request for the business's public details.
+        key = re.sub(r"^(?:hi|hello|hey)[,!]?\s+", "", key).rstrip("!.")
+        key = re.sub(r",?\s+please$", "", key)
+        match = re.fullmatch(
+            r"(?:(?:what is|what's|can i (?:get|have)|could i (?:get|have)) your |your )?"
+            r"(phone number|telephone number|email address|email)", key)
+        if match:
+            detail = match[1]
+        elif key in {'how can i phone you', 'how do i call you', 'how can i call you', 'what number can i call'}:
+            detail = 'phone number'
+        elif key in {'how do i email you', 'how can i email you', 'where can i email you'}:
+            detail = 'email'
+        else:
             return None
-        if match[1] == 'email address':
+        if detail in {'email', 'email address'}:
             email = self.business_profile.get('email')
             if isinstance(email, str) and re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", email.strip()):
                 return f"Our email address is {email.strip()}."

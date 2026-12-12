@@ -17,13 +17,15 @@
 5. Configure the website widget, approve the intended website origin, copy the
    embed code and test it on desktop and mobile. Check a known fact, an unknown
    question, a follow-up and a handoff to the business.
-6. For WhatsApp, open the connection panel in Subscription. An eligible number,
+6. For WhatsApp, open Channels → WhatsApp. An eligible number,
    provider approval and protected credentials are required. Meta/provider
    invoices and number costs are separate from V7 and AI credit.
 
 Low-credit and paused-AI alerts appear in the signed-in console. Owners can view
 balances, token charges and history; the platform operator can review companies.
-There is no automatic recharge. Email alerts are not promised by this guide.
+Monthly AI credit is a separate subscription. Check its own invoice and renewal
+date in AI Budget. Threshold-based recharge is a separate opt-in where available.
+Keep it off during verification. See [owner checks](../operations/owner-readiness.md).
 Saved-knowledge replies can remain available when paid AI is paused.
 
 ## Operator setup before taking real AI credit payments

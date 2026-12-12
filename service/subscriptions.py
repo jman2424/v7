@@ -113,10 +113,16 @@ def internal_business(tenant):
     return activation(tenant)['status'] == 'platform_internal'
 
 
-def complimentary_plan(tenant):
+def _complimentary_grant(tenant):
     with connection(tenant) as db:
-        row = db.execute("SELECT kind FROM billing_contracts WHERE tenant=? AND kind='complimentary_scale' AND status='active'", (tenant,)).fetchone()
-    return 'scale' if row else None
+        return db.execute("""SELECT c.paused, p.whatsapp_paused
+            FROM billing_contracts c LEFT JOIN billing_plan_state p ON p.tenant=c.tenant
+            WHERE c.tenant=? AND c.kind='complimentary_scale' AND c.status='active'""",
+                          (tenant,)).fetchone()
+
+
+def complimentary_plan(tenant):
+    return 'scale' if _complimentary_grant(tenant) else None
 
 
 def grant_complimentary_scale(tenant, *, enabled=True):
@@ -136,10 +142,11 @@ def grant_complimentary_scale(tenant, *, enabled=True):
 
 
 def plan_state(tenant):
-    grant = complimentary_plan(tenant)
+    grant = _complimentary_grant(tenant)
     if grant:
-        return {'selected_plan':grant, 'active_plan':grant, 'setup_plan':grant,
-                'whatsapp_paused':False, 'checkout_pending':False, 'checkout_expires':None}
+        return {'selected_plan':'scale', 'active_plan':'scale', 'setup_plan':'scale',
+                'complimentary':True, 'whatsapp_paused':bool(grant['paused'] or grant['whatsapp_paused']),
+                'checkout_pending':False, 'checkout_expires':None}
     with connection(tenant) as db:
         row = db.execute('SELECT selected_plan,active_plan,setup_plan,whatsapp_paused FROM billing_plan_state WHERE tenant=?', (tenant,)).fetchone()
         if row:
@@ -1050,8 +1057,12 @@ def change_whatsapp(tenant, enabled):
     if enabled:
         from service.business_applications import require_eligible
         require_eligible(tenant)
-    if configured_plan(tenant):
+    # A complimentary workspace can have no paid plan row. Persist the
+    # channel pause on its own grant and honour any earlier plan pause.
+    if complimentary_plan(tenant) or configured_plan(tenant):
         with connection(tenant) as db:
+            db.execute("UPDATE billing_contracts SET paused=? WHERE tenant=? "
+                       "AND kind='complimentary_scale' AND status='active'", (int(not enabled), tenant))
             db.execute('UPDATE billing_plan_state SET whatsapp_paused=? WHERE tenant=?', (int(not enabled),tenant))
         return
     contract = _contract(tenant,'whatsapp')
@@ -1081,9 +1092,15 @@ def portal(tenant, base_url):
 def whatsapp_enabled(tenant):
     state = plan_state(tenant)
     if state:
+        if not state['active_plan'] or 'whatsapp' not in get_plan(state['active_plan'])['channels'] or state['whatsapp_paused']:
+            return False
+        # Only an active, tenant-scoped operator grant supplies this flag.
+        # An internal workspace or a selected plan alone confers no access.
+        if state.get('complimentary'):
+            return True
         with connection(tenant) as db:
             base = db.execute("SELECT status,next_due FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,)).fetchone()
-        if not state['active_plan'] or 'whatsapp' not in get_plan(state['active_plan'])['channels'] or state['whatsapp_paused'] or not base:
+        if not base:
             return False
         if base['status'] in {'active', 'trialing'}:
             return (base['next_due'] or 0) > time.time()
@@ -1094,6 +1111,10 @@ def whatsapp_enabled(tenant):
         return False
     with connection(tenant) as db:
         row = db.execute("SELECT paused,status,next_due FROM billing_contracts WHERE tenant=? AND kind='whatsapp'",(tenant,)).fetchone()
+        # A revoked grant must not fall through to the unconfigured legacy default.
+        if not row and db.execute("SELECT 1 FROM billing_contracts WHERE tenant=? AND kind='complimentary_scale'",
+                                  (tenant,)).fetchone():
+            return False
     # Enforce purchased access when a billing contract exists. Preserve legacy integrations until migrated.
     return (not configured() if row is None else not row['paused'] and row['status'] in {'active','trialing'} and (row['next_due'] or 0)>time.time())
 

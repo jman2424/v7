@@ -1,7 +1,7 @@
 """
 WhatsApp webhook tests:
 - GET verification handshake
-- POST inbound message with signature verification bypassed via monkeypatch
+- Signed inbound messages, replay handling and delivery status callbacks
 """
 
 from __future__ import annotations
@@ -71,6 +71,7 @@ def test_webhook_inbound_dispatch_ok(client):
 def test_assistant_disclosure_survives_retries_without_duplicate_answers(client, app, monkeypatch, provider):
     from service.ai_disclosure import MESSAGE_LABEL
     from xml.etree import ElementTree
+    app.container.settings = replace(app.container.settings, BASE_URL='https://platform.example.test')
     answer = 'Small £100\nMedium £150\nLarge £200'
     calls, sends = [], []
     def handle(*args, **kwargs):
@@ -90,7 +91,10 @@ def test_assistant_disclosure_survives_retries_without_duplicate_answers(client,
         first = client.post('/whatsapp/webhook', data=form, headers={'X-Twilio-Signature': signed})
         replay = client.post('/whatsapp/webhook', data=form, headers={'X-Twilio-Signature': signed})
         assert first.status_code == replay.status_code == 200
-        reply = ElementTree.fromstring(first.data).find('Message').text
+        message = ElementTree.fromstring(first.data).find('Message')
+        assert message.attrib['action'] == message.attrib['statusCallback'] == 'https://platform.example.test/whatsapp/status'
+        assert message.attrib['method'] == 'POST'
+        reply = message.text
         assert ElementTree.fromstring(replay.data).find('Message').text == reply
     assert len(calls) == 1
     assert reply == MESSAGE_LABEL+'\n\n'+answer
@@ -231,3 +235,70 @@ def test_whatsapp_offers_only_configured_team_link_on_handoff(client, app, monke
     assert cloud_post(client, _cloud_payload()).status_code == 200
     assert len(sent) == 1
     assert ('Contact the team: ' + url in sent[0]) is expected
+
+
+def test_signed_delivery_receipts_monotonic_without_ai(client, app, monkeypatch):
+    from service import webhook_inbox
+    monkeypatch.setattr('routes.whatsapp_routes._reply', lambda *_: pytest.fail('status invoked AI'))
+    payload = _cloud_payload()
+    value = payload['entry'][0]['changes'][0]['value']
+    del value['messages']
+    value['statuses'] = [{'id': 'wamid.1', 'status': status} for status in ('sent', 'read', 'delivered', 'failed')]
+    assert client.post('/whatsapp/webhook', json=payload).status_code == 403
+    assert cloud_post(client, payload).status_code == 200
+    assert cloud_post(client, payload).status_code == 200
+    assert webhook_inbox.delivery_counts('EXAMPLE', 60) == dict(sent=0, delivered=0, read=1, failed=0)
+    assert sum(webhook_inbox.delivery_counts('OTHER', 60).values()) == 0
+    value['metadata']['phone_number_id'] = 'unmapped'
+    assert cloud_post(client, payload).status_code == 403
+
+
+def test_twilio_delivery_failure_uses_signed_business_sender(client, app):
+    from service import webhook_inbox
+    path = '/whatsapp/status'
+    data = {'From':'whatsapp:+447700900999','MessageSid':'SM_test','MessageStatus':'undelivered'}
+    sig = RequestValidator('configured-token').compute_signature(app.container.settings.BASE_URL.rstrip('/') + path, data)
+    assert client.post(path, data=data).status_code == 403
+    assert client.post(path, data=data, headers={'X-Twilio-Signature':sig}).status_code == 204
+    assert webhook_inbox.delivery_counts('EXAMPLE', 60)['failed'] == 1
+
+
+def test_complimentary_scale_grants_whatsapp_without_a_paid_contract(client, app, monkeypatch):
+    from service import subscriptions
+    from tests.test_subscriptions import identity
+
+    monkeypatch.setattr(subscriptions, 'configured', lambda: True)
+    monkeypatch.setattr(subscriptions, 'client', lambda: pytest.fail('provider billing call'))
+    calls = []
+    monkeypatch.setattr('routes.whatsapp_routes._reply', lambda *_: calls.append('reply') or 'Test answer')
+    identity(client)
+    grant = {'plan_id': 'scale', 'reason': 'Owner development workspace'}
+    assert client.post('/billing/complimentary-plan', json=grant).status_code == 200
+
+    def status():
+        return client.get('/admin/api/integrations?tenant=EXAMPLE').get_json()['whatsapp']
+
+    def receive(event):
+        payload = _cloud_payload()
+        payload['entry'][0]['changes'][0]['value']['messages'][0]['id'] = event
+        assert cloud_post(client, payload).status_code == 200
+
+    assert status()['subscription_enabled'] is True
+    assert not subscriptions.whatsapp_enabled('OTHER')
+    receive('wamid.active')
+    receive('wamid.active')
+    assert calls == ['reply']
+    assert client.post('/billing/whatsapp', json={'enabled': False}).status_code == 200
+    assert subscriptions.plan_state('EXAMPLE')['whatsapp_paused']
+    assert status()['subscription_enabled'] is False
+    receive('wamid.paused')
+    assert calls == ['reply']
+    assert client.post('/billing/whatsapp', json={'enabled': True}).status_code == 200
+    receive('wamid.resumed')
+    assert calls == ['reply', 'reply']
+    assert client.post('/billing/complimentary-plan', json={**grant, 'enabled': False}).status_code == 200
+    assert status()['subscription_enabled'] is False
+    receive('wamid.revoked')
+    assert calls == ['reply', 'reply']
+    monkeypatch.setattr(subscriptions, 'configured', lambda: False)
+    assert not subscriptions.whatsapp_enabled('EXAMPLE')

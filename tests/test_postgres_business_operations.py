@@ -70,3 +70,17 @@ def test_native_cleanup_receipts_and_body_retention_are_tenant_scoped(pg_runtime
     assert 'text' not in result['payload']
     assert operations.previously_trashed(tenant,inbox,thread)
     assert not operations.previously_trashed(other,inbox,thread)
+
+
+def test_delivery_receipts_and_email_takeover_stay_tenant_scoped(pg_runtime):
+    from service import webhook_inbox
+    tenant, other = pg_runtime['tenant'], pg_runtime['other']
+    webhook_inbox.record_delivery(tenant, 'meta', [('outbound', 'sent'), ('outbound', 'read')])
+    webhook_inbox.record_delivery(tenant, 'meta', [('outbound', 'sent')])
+    assert webhook_inbox.delivery_counts(tenant, 60) == dict(sent=0, failed=0, delivered=0, read=1)
+    assert not any(webhook_inbox.delivery_counts(other, 60).values())
+    job, _ = operations.enqueue(tenant, 'email', 'incoming', 'thread', 'sender@example.net', {})
+    held = operations.set_thread_review(tenant, job['id'], job['version'], True)
+    assert operations.email_thread_hold(held) == 'email_human_followup'
+    with pytest.raises(LookupError):
+        operations.set_thread_review(other, held['id'], held['version'], False)

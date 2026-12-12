@@ -242,6 +242,8 @@
 
   type Insights = {
     channelActivity: HomeChannelActivity[];
+    receipts: {sent:number;delivered:number;read:number;failed:number}|null;
+    billingChecks: number|null;
     kpis: InsightKpis;
     sales_funnel: SalesFunnel;
     leads: InsightLead[];
@@ -304,6 +306,7 @@
 
   let user: User | null = null;
   let csrf = '';
+  let anonymousSession: { token: string; issued: number } | null = null;
   let widget: Widget = normalizeWidget({});
   let catalog: Catalog = { version: 1, currency: 'GBP', categories: [] };
   let faqs: Faq[] = [];
@@ -446,7 +449,7 @@
   let agentError = false;
   let insightsAvailable=false,insightsBusy=false;
   let insights: Insights = {
-    channelActivity: [],
+    channelActivity: [], receipts:null, billingChecks:null,
     kpis: { inbound: 0, sessions: 0, leads: 0, fallbacks: 0 },
     sales_funnel: { total: 0, active: 0, open: 0, contacted: 0, qualified: 0, won: 0, lost: 0, other: 0, handoffs: 0, contacts_captured: 0 },
     leads: [],
@@ -735,6 +738,8 @@
     const messages = source.channel_breakdown as Record<string, {inbound?:number}> | undefined;
     const validCount = (n:unknown) => typeof n==='number' && Number.isSafeInteger(n) && n>=0 ? n : null;
     const sessions = source.sessions_by_channel as Record<string, unknown> | undefined;
+    const receipts = source.whatsapp_delivery as Record<string,unknown> | undefined;
+    const checks = source.reconciliation as Record<string,unknown> | undefined;
     const channelActivity = [
       {name:'Website', value:validCount(messages?.web?.inbound), detail:'Incoming messages', secondary:validCount(sessions?.web), secondaryLabel:'Conversations'},
       {name:'WhatsApp', value:validCount(messages?.whatsapp?.inbound), detail:'Incoming messages', secondary:validCount(sessions?.whatsapp), secondaryLabel:'Conversations'},
@@ -745,6 +750,9 @@
     const intents = Array.isArray(source.top_intents) ? source.top_intents : [];
     return {
       channelActivity,
+      receipts: receipts ? {sent:safeCount(receipts.sent),delivered:safeCount(receipts.delivered),
+        read:safeCount(receipts.read),failed:safeCount(receipts.failed)} : null,
+      billingChecks: checks ? safeCount(checks.monthly)+safeCount(checks.manual)+safeCount(checks.automatic)+safeCount(checks.disputes) : null,
       kpis: { inbound: safeCount(kpis.inbound), sessions: safeCount(kpis.sessions), leads: safeCount(kpis.leads), fallbacks: safeCount(kpis.fallbacks) },
       sales_funnel: {
         total: safeCount(funnel.total), active: safeCount(funnel.active), open: safeCount(funnel.open), contacted: safeCount(funnel.contacted),
@@ -1022,7 +1030,7 @@
     insights = normalizeInsights({});
     activityStatus = 'Loading activity...';
     try {
-      const { response, data } = await requestJson(`/admin/api/insights?tenant=${encodeURIComponent(selectedTenant)}&minutes=10080&limit=50&home_channels=1`, { credentials: 'same-origin' }, activeLoad);
+      const { response, data } = await requestJson(`/admin/api/insights?tenant=${encodeURIComponent(selectedTenant)}&minutes=10080&limit=50&home_channels=1&summary=home`, { credentials: 'same-origin' }, activeLoad);
       if (!isCurrentWorkspace(activeLoad)) return;
       if (!response.ok) { activityStatus = 'Sales activity is currently unavailable. Try refreshing.'; return false; }
       if(section==='pipeline' && window.location.hash?.startsWith('#record-pipeline-') && user?.permissions?.includes('customers.read')){
@@ -1073,6 +1081,7 @@
     user = data.user;
     mfa = data.mfa || null;
     csrf = data.csrf_token || '';
+    anonymousSession = !user && !mfa && csrf ? { token: csrf, issued: Date.now() } : null;
     const configuredTenant = typeof data.login_tenant === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(data.login_tenant) ? data.login_tenant : null;
     tenant = validRequestedTenant || user?.tenant || configuredTenant || tenant;
     if (user) {
@@ -1099,19 +1108,27 @@
       : 'Could not complete sign-in. Please try again.';
   }
 
+  async function prepareLogin() {
+    // The page already checked the anonymous session. Consume that result once,
+    // in memory only. The server still validates the cookie and CSRF on every POST.
+    const snapshot = anonymousSession;
+    anonymousSession = null;
+    if (snapshot && !user && !mfa && snapshot.token === csrf) {
+      const age = Date.now() - snapshot.issued;
+      if (age >= 0 && age < 120_000) return true;
+    }
+    let session = await requestJson('/auth/session', {credentials:'same-origin'});
+    if (session.response.status === 401) session = await requestJson('/auth/session', {credentials:'same-origin'});
+    csrf = session.response.ok ? session.data.csrf_token || '' : '';
+    return Boolean(csrf);
+  }
+
   async function login() {
     if (signingIn) return;
     signingIn = true;
     loginError = '';
     try {
-      let session = await requestJson('/auth/session', {credentials:'same-origin'});
-      // A revoked cookie is cleared by the first request. Get a fresh anonymous
-      // CSRF token before submitting credentials, without retrying the login.
-      if (session.response.status === 401) {
-        session = await requestJson('/auth/session', {credentials:'same-origin'});
-      }
-      csrf = session.data.csrf_token || '';
-      if (!session.response.ok || !csrf) {
+      if (!await prepareLogin()) {
         loginError = 'Could not start a secure sign-in session. Reload the page and allow cookies for this site.';
         return;
       }
@@ -1128,6 +1145,7 @@
         loginError = signInFailure(response, data, 'password');
         return;
       }
+      password = ''; totp = '';
       user = data.user;
       csrf = data.csrf_token || '';
       tenant = user?.tenant || tenant;
@@ -1210,10 +1228,7 @@
     if (signingIn) return;
     signingIn = true; loginError = '';
     try {
-      let session = await requestJson('/auth/session', {credentials:'same-origin'});
-      if (session.response.status === 401) session = await requestJson('/auth/session', {credentials:'same-origin'});
-      if (!session.response.ok || !session.data.csrf_token) throw new Error();
-      csrf = session.data.csrf_token;
+      if (!await prepareLogin()) throw new Error();
       const { response, data: start } = await requestJson('/auth/oidc/'+provider+'/start', {method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({intent:'login'})});
       if (!response.ok) {
         loginError = signInFailure(response, start, 'provider');
@@ -1240,6 +1255,8 @@
 
   async function logout() {
     if((dirtyResources.length||widgetDirty||hasUnsavedDrafts())&&!await draftConfirmation.ask())return;
+    anonymousSession = null;
+    password = ''; totp = '';
     clearTenantWorkspace();
     try {
       const { response } = await requestJson('/auth/logout', {
@@ -1912,11 +1929,11 @@
       {#if !canEditCurrent}<p class="notice" role="status">You have view-only access. Ask your business owner for permission to edit this information.</p>{/if}
       {#if dirtyResources.includes(currentDraftKey)}<div class="draft-strip" role="status"><span>{$t('Unsaved changes · Your draft stays here while you move between business views.')}</span><button on:click={discardDraft}>Discard changes</button></div>{/if}
       {#if oidcNotice}<p class="notice" role="status">{$t(oidcNotice)}</p>{/if}
-      {#if section === 'home'}{#key tenant}<WorkspaceHome {tenant} name={businessName} {activation} configured={tenants.find(item=>item.key===tenant)?.widget_configured??null} permissions={user.permissions||[]} {insights} refreshActivity={()=>loadInsights(tenant)} activityReady={insightsAvailable} activityLoading={insightsBusy} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
+      {#if section === 'home'}{#key tenant}<WorkspaceHome {tenant} canManageChannels={isOwner||isPlatform} name={businessName} {activation} configured={tenants.find(item=>item.key===tenant)?.widget_configured??null} permissions={user.permissions||[]} {insights} refreshActivity={()=>loadInsights(tenant)} activityReady={insightsAvailable} activityLoading={insightsBusy} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
       {#if section === 'billing-overview'}{#key tenant}<BillingOverview {tenant} {canViewCosts} {canViewSubscriptions} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
       {#if section === 'spending' && canViewCosts}{#key tenant}{#await import('./AIBudget.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAIBudget}<svelte:component this={loadedAIBudget.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} {canViewCosts} canManageBilling={isPlatform||isOwner} presentation="history" apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'cookies'}<section class="surface"><div class="surface-body"><h2>Make this workspace yours</h2><p>Essential cookies keep sign-in and security working. You choose whether to save language preferences and allow optional analytics.</p><button class="primary" on:click={(event)=>cookiePreferences?.showPreferences(event.currentTarget)}>Manage cookie preferences</button><p><a href="/cookies">Read the cookie policy</a></p></div></section>{/if}
-      {#if section === 'phone' || section === 'email'}{#key tenant+section}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} channel={section} ownerSetup={isOwner||isPlatform} showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
+      {#if section === 'phone' || section === 'email'}{#key tenant+section+workspacePanel}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} channel={section} presentation={workspacePanel==='review'?'activity':'all'} ownerSetup={isOwner||isPlatform} showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'account'}{#if isOwner||isPlatform}<section class="workspace-business-link"><span>Manage the businesses linked to this account.</span><a href={sectionHref(base,'companies',tenant)}>Your businesses →</a></section>{/if}{#await import('./AccountSecurity.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAccountSecurity}<svelte:component this={loadedAccountSecurity.default} {tenant} {csrf} teamUrl={canManageAccounts ? sectionHref(base,'team',tenant) : ''} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{#if isPlatform||isOwner}{#key tenant}{#await import('./Referrals.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedReferrals}<svelte:component this={loadedReferrals.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}{/if}
       {#if section === 'privacy'}{#key tenant}{#await import('./PrivacySettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedPrivacySettings}<svelte:component this={loadedPrivacySettings.default} {tenant} {csrf} canEdit={isPlatform || isOwner} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'data-sources'}{#key tenant}{#await import('./DataSources.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedDataSources}<svelte:component this={loadedDataSources.default} {tenant} {csrf} canEdit={isPlatform||isOwner} {isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}

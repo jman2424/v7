@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {base} from './consoleBase';
+  import {workspaceHref} from './workspaceArchitecture';
   import {recordAnchor} from './workspaceSearch';
   import { businessLabel } from './businessLabel';
   import {onMount,onDestroy} from 'svelte';
@@ -19,11 +21,12 @@
   export let showRules=true;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
   let activitySearch='',activityState='';
+  $: reviewChannel=presentation==='activity'&&channel ? channel : '';
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
   type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
-  type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
+  type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;conversation_id:string;payload:{team_review?:boolean;subject?:string;text?:string;recipient?:string}};
   let savedSettings='',savedDrafts='';
   let confirmation:ConfirmDialog;
   $: dirty=Boolean(savedSettings&&savedSettings!==JSON.stringify(settings))||Boolean(savedDrafts&&savedDrafts!==JSON.stringify(drafts))||Boolean(actionFor);
@@ -61,7 +64,10 @@
     action_outcome_unknown:'The action outcome needs checking. Refresh activity and check existing requests before doing anything again.',
     action_outcome_needs_reconciliation:'Check existing requests before taking further action. Refresh activity for its status.',
     consent_required:'Confirm the customer’s consent before submitting.',invalid_operation_reply:'Enter a reply of up to 6,000 characters.'};
-  function url(path:string) {return `${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}`;}
+  function url(path:string) {
+    const scope=path==='business-operations'&&reviewChannel?'&review='+reviewChannel:'';
+    return `${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}${scope}`;
+  }
   function filterOperations(rows:Operation[],search:string,state:string) {
     const query=search.trim().toLocaleLowerCase();
     return rows.filter(row=>(!state||row.state===state)&&(!query||[row.source_address,row.payload.subject||'',row.payload.text||''].some(value=>value.toLocaleLowerCase().includes(query))));
@@ -130,6 +136,22 @@
     catch(err) {if (!disposed) {error = true;status = err instanceof Error?err.message:'Could not save permissions.';}}
     finally {if (!disposed) saving = false;}
   }
+  async function toggleReview(row:Operation, enabled:boolean) {
+    if (!canManage || busyId) return;
+    busyId=row.id; error=false; status='';
+    try {
+      const result=await call(`business-operations/${row.id}/decision`,{method:'POST',
+        body:JSON.stringify({decision:enabled?'take_over':'resume',version:row.version})});
+      if (disposed) return;
+      operations=operations.map(item=>item.id===row.id?result.operation:
+        item.channel==='email' && item.conversation_id===row.conversation_id?
+          {...item,version:item.version+1,payload:{...item.payload,team_review:enabled}}:item);
+      status=enabled?'Team review is on for this email thread. New replies need approval.':
+        'Channel rules apply to future emails. Existing reviews still need a decision.';
+    } catch {
+      if (!disposed) {error=true;status='This thread may be busy or out of date. Refresh activity and try again.';}
+    } finally {if (!disposed) busyId='';}
+  }
   async function decide(row:Operation,decision:'approve'|'reject'|'complete') {
     if (!canManage || busyId) return;
     busyId = row.id;status = '';error = false;
@@ -161,6 +183,7 @@
     finally {if(!disposed)busyId='';}
   }
   onMount(()=>{
+    if (reviewChannel) activityState='needs_review';
     phoneWebhook = new URL(`${apiPrefix}/channels/phone/incoming`,window.location.origin).href;
     metaPhoneWebhook = new URL(`${apiPrefix}/whatsapp/webhook`,window.location.origin).href;
     load();
@@ -171,6 +194,9 @@
 <DraftGuard {dirty}/><ConfirmDialog bind:this={confirmation}/>
 <section class="hub" aria-labelledby="business-hub-title">
   <div class="heading"><div><div class="title-row"><h2 id="business-hub-title">{presentation==='activity'?'Review and follow up':channel==='email'?'Your email assistant':channel==='phone'?'Your phone assistant':'Email, calls and follow-ups'}</h2>{#if channel==='phone'}<span class="experimental-badge">Experimental</span>{/if}</div><p>{channel==='phone'?'AI phone calling is experimental and included in the Scale plan. Connect via Meta WhatsApp Calling or Twilio Voice, test in review mode first, and keep full control over hand-overs.':'Use the same saved business knowledge across your website, email and phone. Review important requests and confirmed outcomes here.'}</p></div><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh activity and drafts</button></div>
+  {#if reviewChannel}
+    <a href={workspaceHref(base,'channels',reviewChannel,tenant)}>Open {reviewChannel} settings</a>
+  {/if}
   {#if channel==='phone'}<div class="experimental-callout" role="note"><strong>Experimental channel</strong><p>Phone calling is in active experimental release. Callers always hear an AI and synthetic-voice notice and can press 0 to reach your team. Start in <strong>Review first</strong> mode to take messages before enabling automatic answers.</p></div>{/if}
   {#if channel==='phone' && presentation!=='activity'}<details><summary>Test a phone call in your browser</summary><p>Simulate an automatic call using your phone assistant. Type or dictate the caller’s words. Enter 0 for the team or 9 to hang up. Transfers are simulated.</p>{#await import('./AgentTest.svelte') then test}<svelte:component this={test.default} {tenant} {csrf} {apiPrefix} phonePreview={true}/>{/await}</details>{/if}
   {#if status}<p role="status" class:error>{status}</p>{/if}
@@ -302,7 +328,7 @@
     {#if channel}<section class="channel-test" id="channel-test"><h3>Test the saved connection</h3><p>{channel==='email'?'With the channel enabled in review mode, send a normal enquiry to your connected business inbox from a separate address. In review mode, check the draft in Activity, approve it only when correct, and verify receipt in the sender’s inbox. A provider-accepted result does not establish inbox delivery.':'Call your connected number and check the AI disclosure and language. Review mode should take a message for your team; automatic mode may answer permitted routine questions. Check the recorded activity and the follow-up path before publishing your number.'}</p><p class="hint">This page does not send a test email or place a call. Provider charges may apply to your own test. Check Activity after your test and confirm the result before sharing the address or number with customers.</p></section>{/if}
   {/if}
   <section class="activity" aria-labelledby="hub-activity"><h3 id="hub-activity">Activity and approvals</h3><p>Refresh reloads drafts. “Completed” records a prepared call response, a provider-accepted email, or an item your team marked as handled; it does not establish inbox delivery or a completed external booking.</p>
-    <p class="hint">{reviewCount} awaiting review · Search covers the latest {channelOperations.length} loaded items.</p>
+    <p class="hint">{reviewCount} awaiting review · Search covers {channelOperations.length} loaded items.{reviewChannel?' Pending reviews appear first.':''}</p>
     <div class="activity-filters"><label>Search enquiries<input type="search" bind:value={activitySearch} placeholder="Sender, subject or enquiry"/></label><label>Activity status<select bind:value={activityState}><option value="">All statuses</option>{#each Object.entries(stateNames) as [value,label]}<option {value}>{label}</option>{/each}</select></label></div>
     {#if !visibleOperations.length&&!loading&&!error}<p>{channelOperations.length?'No enquiries match these filters.':'No channel activity yet. Connect and enable a channel to start receiving enquiries.'}</p>{/if}
     {#each visibleOperations as row (row.id)}
@@ -310,6 +336,13 @@
         <p>{row.source_address}</p>{#if row.payload.subject}<h4>{row.payload.subject}</h4>{/if}
         {#if row.payload.text}<pre>{row.payload.text}</pre>{/if}
         {#if row.error_code}<p class="hint">{operationReasons[row.error_code]||'This item needs a review. Check its state and connection before taking further action.'} <span>Reference: {row.error_code.replaceAll('_',' ')}</span></p>{/if}
+        {#if row.channel==='email' && canManage && row.conversation_id}
+          <div class="buttons">
+            <button type="button" class="secondary" disabled={Boolean(busyId)||['processing','sending'].includes(row.state)}
+              on:click={()=>toggleReview(row,!row.payload.team_review)}>{row.payload.team_review?'Resume channel rules':'Take over email thread'}</button>
+            <small>{row.payload.team_review?'Team review on':'Pause automatic replies for this thread only.'}</small>
+          </div>
+        {/if}
         {#if row.state==='needs_review'&&row.channel==='email'}<label for={'draft-'+row.id}>Reply to {row.source_address}<textarea id={'draft-'+row.id} bind:value={drafts[row.id]} maxlength="6000" rows="6" disabled={!canManage||Boolean(busyId)}></textarea></label><p class="hint">Approving sends this reply only to the original sender, from the verified business support address.</p><details class="email-preview"><summary>Preview final email</summary><p><strong>To:</strong> {row.source_address}</p><p><strong>Subject:</strong> {emailSubject(row.payload.subject||'')}</p><pre>{emailPreview(drafts[row.id]||'')}</pre></details>{:else if row.reply}<pre>{row.reply}</pre>{/if}
         {#if isPlatform&&row.provider_id}<p class="hint">Result reference: <code>{row.provider_id}</code></p>{/if}
         {#if row.state==='uncertain'}<p>Check the provider before taking further action. V7 will not automatically repeat this send.</p>{/if}

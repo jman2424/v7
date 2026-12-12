@@ -18,7 +18,7 @@ from routes import get_container
 from service import webhook_inbox
 from service.ai_disclosure import message_reply
 from service.analytics_db import log_error, log_message, set_lead_session, upsert_lead
-from service.whatsapp_configuration import has_secret, provider_enabled, recipient_routes, recipient_tenant, twilio_token
+from service.whatsapp_configuration import has_secret, provider_enabled, recipient_routes, recipient_tenant, setup_urls, twilio_token
 
 bp = Blueprint("whatsapp", __name__, url_prefix="/whatsapp")
 
@@ -252,6 +252,37 @@ def _process(c, event, source):
         abort(503, description="whatsapp_processing_failed")
 
 
+def _delivery(settings, recipient, provider, message_id, status):
+    if status not in ('sent', 'delivered', 'read', 'failed', 'undelivered'):
+        return None
+    tenant = recipient_tenant(settings, recipient, provider)
+    if not tenant:
+        abort(403)
+    if not isinstance(message_id, str) or not message_id.strip() or len(message_id) > 256:
+        abort(400)
+    return tenant, (message_id, 'failed' if status == 'undelivered' else status)
+
+
+def _meta_deliveries(settings, payload):
+    # parse_inbound has already validated the envelope. Validate the entire
+    # receipt batch before recording anything or dispatching messages.
+    deliveries = {}
+    for entry in payload.get('entry', []):
+        for change in entry.get('changes', []):
+            value = change.get('value', {})
+            statuses = value.get('statuses', [])
+            if not isinstance(statuses, list) or len(statuses) > 1000:
+                abort(400)
+            recipient = value.get('metadata', {}).get('phone_number_id')
+            for row in statuses:
+                if not isinstance(row, dict):
+                    abort(400)
+                item = _delivery(settings, recipient, 'meta', row.get('id'), row.get('status'))
+                if item:
+                    deliveries.setdefault(item[0], []).append(item[1])
+    return deliveries
+
+
 @bp.post("/webhook")
 def webhook_receive():
     source = _verify()
@@ -278,7 +309,13 @@ def webhook_receive():
         if events:
             reply = _process(c, events[0], source)
             if reply:
-                response.message(reply)
+                # Twilio may use either attribute for WhatsApp replies. Use
+                # the same configured HTTPS destination, never the request Host.
+                callback = setup_urls(root.settings)['status_callback_url']
+                if callback:
+                    response.message(reply, action=callback, status_callback=callback, method='POST')
+                else:
+                    response.message(reply)
         return Response(str(response), mimetype="application/xml")
 
     payload = request.get_json(silent=True)
@@ -295,6 +332,8 @@ def webhook_receive():
         _validate_event(event, source)
         c = recipient_container(event.get("metadata", {}).get("phone_number_id"))
         prepared_events.append((c, event))
+    for tenant, batch in _meta_deliveries(root.settings, payload).items():
+        webhook_inbox.record_delivery(tenant, 'meta', batch)
     for c, event in prepared_events:
         _process(c, event, source)
     return jsonify(ok=True, events=len(events))
@@ -308,5 +347,11 @@ def whatsapp_status():
         return jsonify(ok=True, integration="whatsapp", configured=bool(
             (provider_enabled(settings, "meta") and has_secret(settings.WHATSAPP_APP_SECRET))
             or (provider_enabled(settings, "twilio") and twilio_token(settings))))
-    _verify()
+    if _verify() == 'twilio':
+        if any(len(request.form.getlist(key)) != 1 for key in request.form):
+            abort(400)
+        status = _delivery(get_container().settings, request.form.get('From'), 'twilio',
+                           request.form.get('MessageSid'), request.form.get('MessageStatus'))
+        if status:
+            webhook_inbox.record_delivery(status[0], 'twilio', [status[1]])
     return Response(status=204)

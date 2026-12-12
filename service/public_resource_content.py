@@ -158,3 +158,67 @@ RESOURCE_PAGES['/guides/business-use-cases']['sections'].extend([
         'For a vehicle-detailing business, supply service areas, package descriptions, starting prices, exclusions and a working contact destination. Test an enquiry for a large vehicle with heavy staining. The assistant should explain the relevant package, request the details your team needs for a quote and distinguish a starting price from a confirmed quote.',
         'Ask for a specific appointment next. Unless an authorised booking integration actually confirms availability and saves the booking, the response should offer a contact or enquiry route and describe it as a request. Submit the form, find the saved lead and complete the human follow-up before launch. This example is illustrative and does not promise more sales.']}
 ])
+
+
+RESOURCE_PAGES.update({
+    '/industries/home-services': {
+        'title': 'AI Enquiry Assistant for Trades and Home Services | Vertex Seven',
+        'description': 'Handle service area questions and collect callback requests for plumbers, heating engineers and local trades with V7 website chat.',
+        'label': 'Home services',
+        'h1': 'Turn a service enquiry into a useful callback request',
+        'intro': 'V7 can answer questions about areas you cover and the services you offer. If the customer needs a quote, it can direct them to your team with the details you need.',
+        'audience': 'For trades, installers and home maintenance teams.',
+        'sections': [
+            {'heading': 'Do you cover my postcode?', 'paragraphs': [
+                'Publish your service areas and exclusions. Ask for a postcode when it changes the answer. If coverage is unclear, offer a callback instead of promising a visit.']},
+            {'heading': 'Can I get a quote today?', 'paragraphs': [
+                'Explain a published call-out fee and what it includes. Where the job needs inspection, ask for the service and a contact method. Let a team member confirm the quote and time.']},
+        ],
+        'steps': [
+            {'title': 'Add your service list', 'description': 'Include your actual call-out terms, working hours and area limits.'},
+            {'title': 'Test a boundary', 'description': 'Ask about one postcode inside and one outside the area.'},
+            {'title': 'Try a callback', 'description': 'Submit a test enquiry and check that the right person can follow up.'},
+        ],
+        'caution': 'A callback request does not reserve an engineer or guarantee an arrival time.',
+    },
+    '/industries/online-retail': {
+        'title': 'AI Product and Delivery Answers for Online Shops | Vertex Seven',
+        'description': 'Use your published catalogue and policies to answer product comparisons, delivery and returns questions before a shopper buys.',
+        'label': 'Online retail',
+        'h1': 'Help shoppers choose between products',
+        'intro': 'V7 compares products using the catalogue you provide. It can explain a price difference and direct a shopper to the approved product page.',
+        'audience': 'For online retailers and independent shops.',
+        'sections': [
+            {'heading': 'Which size should I choose?', 'paragraphs': [
+                'Put measurements, units and variant names in your catalogue. Test a customer who changes their mind about size so the assistant must compare the right options.']},
+            {'heading': 'Will my order arrive by Friday?', 'paragraphs': [
+                'Publish dispatch cut-offs and delivery estimates separately. Direct questions about a specific paid order to the team that can verify the customer and shipment.']},
+        ],
+        'steps': [
+            {'title': 'Choose two products', 'description': 'Add their differences, current prices and approved links.'},
+            {'title': 'Check a policy exception', 'description': 'Ask about returning a personalised item and verify all applicable conditions.'},
+            {'title': 'Test the next step', 'description': 'Open the suggested product page on mobile and check the selected variant.'},
+        ],
+        'caution': 'A product recommendation does not confirm live stock, take payment or authorise a refund.',
+    },
+    '/industries/automotive': {
+        'title': 'AI Enquiry Assistant for Garages and Detailers | Vertex Seven',
+        'description': 'Answer questions about vehicle services, compare packages and collect quote requests using the details published by your garage or detailing business.',
+        'label': 'Automotive',
+        'h1': 'Help drivers choose a service before they call',
+        'intro': 'V7 can explain what each package includes and which details your team needs for an estimate. Customers can ask a follow-up without starting again.',
+        'audience': 'For vehicle detailers, valeting businesses and garages.',
+        'sections': [
+            {'heading': 'How much is a full valet for an SUV?', 'paragraphs': [
+                'Give the assistant the vehicle categories and inclusions for each package. State any extra charges for condition or vehicle size beside the starting price.']},
+            {'heading': 'Can you fit me in tomorrow?', 'paragraphs': [
+                'Link your approved booking page or collect a preferred time for the team to review. A customer asking about a particular date needs an explicit confirmation before travelling.']},
+        ],
+        'steps': [
+            {'title': 'Publish your packages', 'description': 'Include exclusions and the circumstances that require inspection.'},
+            {'title': 'Compare two options', 'description': 'Try a customer who asks about interior cleaning only.'},
+            {'title': 'Check the handoff', 'description': 'Confirm a member of staff can respond to the resulting enquiry.'},
+        ],
+        'caution': 'A starting price is an estimate. Your team confirms the final work and appointment.',
+    },
+})
