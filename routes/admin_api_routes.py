@@ -1419,6 +1419,29 @@ def api_channel_routes_put():
 def api_business_operations_get():
     _require_channel_owner()
     from service.business_operations import listing
+    if request.args.get('view') == 'activity':
+        from datetime import datetime, timezone
+        from service import channel_activity
+        day = request.args.get('day')
+        try:
+            start = datetime.strptime(day, '%Y-%m-%d').replace(tzinfo=timezone.utc).timestamp() if day else None
+        except ValueError:
+            abort(400)
+        require_permission('integrations.read')
+        from service.business_channels import readiness
+        from service.whatsapp_configuration import setup_status
+        tenant = _tenant()
+        container = get_container()
+        selected = request.args.get('channel','')
+        configured = {}
+        if selected in ('phone', 'email'):
+            configured[selected] = readiness(container,tenant)['channels'][selected]['configured']
+        elif selected == 'whatsapp':
+            configured[selected] = setup_status(container,tenant)['providers']['meta']['configured']
+        response = jsonify(traces=channel_activity.listing(tenant, selected, start, request.args.get('status','')),
+                           configured=configured)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
     import sqlite3
     try:
         rows = listing(_tenant())

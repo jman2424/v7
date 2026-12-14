@@ -111,6 +111,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/business_retention.py` | Thirty days of kept data after a subscription ends, then a platform review; nothing is deleted automatically. |
 | `service/business_sync.py` | Plan, review, apply and undo business-information changes from imports and connected sources. |
 | `service/business_validation.py` | Validation for editable settings that do not yet have a full JSON schema. |
+| `service/channel_activity.py` | Tenant-scoped delivery evidence. Never pass content to the stage or reason fields. |
 | `service/channel_intelligence.py` | Delivery guidance over the shared business brain; never permission grants. |
 | `service/channel_routes.py` | Platform-assigned phone numbers, email addresses and WhatsApp senders per business. |
 | `service/channel_worker.py` | Durable customer-message jobs, driven in-process or by an explicit worker. |

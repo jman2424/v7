@@ -1,0 +1,19 @@
+# Channel activity
+
+Open Sales & Customers → Conversations → Channel activity. Selecting Phone expands the panel. Owner/operator access requires both customer and integration read permissions. Change the Channel filter above the panel, choose a UTC day and milestone, then refresh. Results show the newest 100 matching traces, including earlier milestones for context. No diagnostics export is exposed.
+
+- Phone uses Twilio signed callbacks. Each submitted turn has its own trace. A saved draft or completed job cannot prove playback. Playback requested means V7 prepared TwiML for a verified answer. The duration here runs from job creation to response preparation and includes polling. Processing measures the queue wait. The worker outcome includes validation and any provider fetch. Neither measures speech recognition or audio transport. Older held turns appear from operation state alone.
+- Support email uses signed Resend events, stored operations, separate approval and sending leases, and provider idempotency keys. The Inbox path uses the original thread when safe. The direct path uses validated message references. A team receipt can coexist with a pending review. Check the operation before acting. Marketing campaigns have separate approvals and are outside this inbox.
+- WhatsApp uses the configured Meta account for V7. Other workspaces can use Twilio. A recognized sample fixture is never sent to a customer. Unmatched fixtures are only visible in server diagnostics. An arbitrary authenticated inbound payload cannot prove a human sent it. Delivery requires a signed status correlated with an accepted outbound ID in the same workspace. Unknown or early receipts cannot prove delivery.
+- Web covers script requests, origin and session checks, chat and handoff. A script request alone cannot establish a successful install. There is no client playback or read receipt.
+- Invalid signatures and unassigned routes cannot safely identify a workspace. Consult server rejection logs and the provider. Do not infer a provider outage from absent records.
+
+Steps in one batch share a timestamp. Only measured intervals have milliseconds. Diagnostic writes are best effort and deduplicated by trace and milestone. UUIDs and provider addresses stay outside the timeline. The account tag is an opaque per-workspace fingerprint. The 14-day read window is enforced on every query. Writes and the channel maintenance task delete expired rows. Include inactive tenants in periodic database maintenance to physically purge dormant rows.
+
+## Release and rollback
+
+Run the existing migration pipeline for 20261214090000_channel_activity.sql before releasing the backend and rebuilding the console. The additive private table uses forced tenant RLS. No new secrets are required. Verify current provider event subscriptions separately. Keep delivery unknown without signed receipts.
+
+Rollback the application first, retaining the table. After all new workers have drained and the retention period has passed, a database administrator can drop only v7_private.channel_activity. Existing operations and inbox records are independent. Do not replay accepted sends.
+
+Before promotion, use an authorized test account to measure Polly.Amy-Neural disclosure duration and speech-end to first audio on routine and follow-up calls. Check review and keypad paths. Verify actual Meta inbound and reply delivery, Resend threading and receipts, and an installed widget from an approved origin. Synthetic tests exercise Flask and local storage only.

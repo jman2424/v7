@@ -213,12 +213,12 @@ def test_silence_after_a_spoken_answer_uses_the_normal_close(client, app, config
     assert phone_copy('en-GB', 'silent') not in end.text
 
 
-def test_fast_phone_turn_skips_waiting_announcement_and_slow_turn_announces_once(client, app, configured):
+def test_both_fast_and_slow_turns_skip_waiting_announcement(client, app, configured):
     gather = _next_path(phone(client, app), 'Gather')
     response = phone(client, app, gather, SpeechResult='When do you open?')
     for poll in range(4):
         spoken = [node.text for node in ElementTree.fromstring(response.data).findall('Say')]
-        assert spoken == ([phone_copy('en-GB', 'waiting')] if poll == 2 else [])
+        assert spoken == []
         response = phone(client, app, _next_path(response, 'Redirect'))
 
 

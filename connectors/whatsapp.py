@@ -169,7 +169,7 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     return events
 
 
-def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> None:
+def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> str | None:
     """
     Send a text reply back via WhatsApp Cloud API.
 
@@ -216,6 +216,18 @@ def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> None
         "text": {"body": reply},
     }
 
-    resp = requests.post(url, headers=headers, json=payload, timeout=8, allow_redirects=False)
+    try:
+        resp = requests.post(url, headers=headers, json=payload, timeout=8, allow_redirects=False)
+    except requests.RequestException:
+        logger.warning("WA stage=provider_send source=cloud outcome=transport_failed")
+        raise
     if not 200 <= resp.status_code < 300:
+        logger.warning("WA stage=provider_send source=cloud outcome=rejected status=%d", resp.status_code)
         raise RuntimeError("WhatsApp provider rejected the send")
+    logger.info("WA stage=provider_send source=cloud outcome=accepted status=%d", resp.status_code)
+    try:
+        reference = resp.json()['messages'][0]['id']
+        return reference if isinstance(reference, str) else None
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+        # An accepted POST must never be resent just because its receipt was missing.
+        return None

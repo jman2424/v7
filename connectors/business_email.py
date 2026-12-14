@@ -65,6 +65,17 @@ def verify(raw, headers, secret, *, now=None):
 
 
 def _request(method, path, *, data=None, idempotency_key=None, api_key=None):
+    import time
+    for attempt in range(2):
+        try:
+            return _once(method, path, data=data, idempotency_key=idempotency_key, api_key=api_key)
+        except EmailTransportError as exc:
+            if attempt or exc.uncertain or exc.code != 'email_provider_unavailable' or (method != 'GET' and not idempotency_key):
+                raise
+            time.sleep(0.25)
+
+
+def _once(method, path, *, data=None, idempotency_key=None, api_key=None):
     key = resend_key() if api_key is None else api_key
     if not isinstance(key, str) or not key:
         raise EmailTransportError('email_not_configured')
@@ -77,6 +88,8 @@ def _request(method, path, *, data=None, idempotency_key=None, api_key=None):
         connection.request(method, path, body=json.dumps(data).encode() if data is not None else None, headers=headers)
         response = connection.getresponse()
         raw = response.read(262145)
+        if response.status == 429 or (method == 'GET' and response.status >= 500):
+            raise EmailTransportError('email_provider_unavailable')
         if not 200 <= response.status < 300:
             # A conflicting write can already be in progress at Resend.
             uncertain = method != 'GET' and (response.status == 409 or response.status >= 500)
@@ -271,12 +284,17 @@ def content(message, *, expected_sender, expected_recipient, routed_recipients: 
         raise EmailTransportError('invalid_email_headers')
     headers = {str(key).lower(): str(value) for key, value in headers.items()}
     automated = (headers.get('auto-submitted', 'no').lower() != 'no'
-                 or bool(headers.get('list-id')) or headers.get('precedence', '').lower() in {'bulk', 'list', 'junk'}
+                 or any(key in headers for key in ('list-id', 'list-unsubscribe', 'list-post',
+                                                     'x-autoreply', 'x-autorespond', 'x-autoreply-from'))
+                 or headers.get('return-path', '').strip() == '<>' or headers.get('precedence', '').lower() in {'bulk', 'list', 'junk'}
                  or sender == expected_recipient or re.match(r'(?:mailer-daemon|postmaster|no-?reply)@', sender, re.I))
     subject = message.get('subject') or ''
     if (not isinstance(subject, str) or len(subject) > 200
             or any(ord(char) < 32 or ord(char) == 127 for char in subject)):
         raise EmailTransportError('email_subject_invalid')
+    automated = automated or re.match(
+        r'^\s*(?:out of office|automatic reply|auto[- ]?reply|delivery status notification|undeliverable)\b',
+        subject, re.I)
     text = message.get('text')
     if not isinstance(text, str) or not text.strip():
         html = message.get('html') or ''
@@ -299,6 +317,7 @@ def content(message, *, expected_sender, expected_recipient, routed_recipients: 
     previous_content_only = previous_content_only or bool(text.strip() and not current)
     authentication = message.get('authentication') or {}
     clean = {'text': current, 'subject': subject, 'message_id': _message_reference(message.get('message_id')),
+             'references': ' '.join(filter(None, map(_message_reference, headers.get('references', '')[-700:].split()[-6:]))),
              'automated': bool(automated), 'attachments': bool(message.get('attachments')),
              'sender_domain_authenticated': isinstance(authentication, dict) and authentication.get('dmarc') == 'pass'}
     if previous_content_only:
@@ -322,7 +341,8 @@ def send_reply(operation, reply):
     headers = {'Auto-Submitted': 'auto-replied', 'X-Auto-Response-Suppress': 'All'}
     message_id = _message_reference(payload.get('message_id'))
     if message_id:
-        headers.update({'In-Reply-To': message_id, 'References': message_id})
+        headers.update({'In-Reply-To': message_id, 'References': ' '.join(dict.fromkeys(
+            [ref for ref in str(payload.get('references', ''))[-700:].split() if _message_reference(ref)] + [message_id]))})
     # Recipient, sender and headers come from verified/stored intake, never
     # from model output or the editable draft text.
     if payload.get('inbox_id') and payload.get('reply_in_thread') is True:

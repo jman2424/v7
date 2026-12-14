@@ -11,6 +11,7 @@ import os
 import secrets
 from threading import Event, Lock, Thread
 import time
+import re
 
 from connectors import business_email
 from service import business_channels as channels, business_operations as operations
@@ -101,30 +102,45 @@ def process_one(container, tenant, *, lane='all'):
     if job is None:
         return False
     identifier, lease, channel = job['id'], job['lease'], job['channel']
+    from service.channel_activity import record
     sending = job['state'] == 'sending'
+    started = time.time()
+    record(tenant, channel, identifier, 'sending' if sending else 'processing', started=job['updated'])
+    timings = {}
+
+    def finish(workspace, operation, token, state, **kwargs):
+        if operations.finish(workspace, operation, token, state, **kwargs):
+            stages = list(timings)
+            if kwargs.get('provider_id'):
+                stages.append('receipt_accepted' if kwargs.get('error_code') == 'email_receipt_sent' else 'accepted')
+            if state != 'completed' or not kwargs.get('provider_id'):
+                stages.append(state)
+            record(workspace, channel, operation, *stages, provider=kwargs.get('provider_id'),
+                   reason=kwargs.get('error_code'), started=started, timings=timings)
+
     try:
         if channel == 'workflow':
-            operations.finish(tenant, identifier, lease, 'needs_review', error_code='manual_business_action')
+            finish(tenant, identifier, lease, 'needs_review', error_code='manual_business_action')
             return True
         if not channels.active(container.storage, tenant, channel):
-            operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_disabled')
+            finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_disabled')
             return True
         current = channels.settings(container.storage, tenant)[channel]
         payload = job['payload']
         if channels.bindings(channel).get(payload['recipient']) != tenant:
-            operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
+            finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
             return True
         if channel == 'email' and payload.get('inbox_id') and channels.inbox_bindings().get(payload['inbox_id']) != payload['recipient']:
-            operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
+            finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
             return True
         if channel == 'email' and channels.email_senders().get(payload['recipient']) != payload.get('sending_address', payload['recipient']):
-            operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_sender_changed')
+            finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_sender_changed')
             return True
         if job['state'] == 'sending':
             # All sends use an immutable approved draft and one stable provider
             # idempotency key. Expired/ambiguous sends cannot be auto-retried.
             if channel != 'email' or time.time()-payload.get('approved_at', job['created']) > 23*3600:
-                operations.finish(tenant, identifier, lease, 'uncertain', reply=job['reply'], error_code='send_window_expired')
+                finish(tenant, identifier, lease, 'uncertain', reply=job['reply'], error_code='send_window_expired')
                 return True
             approval = payload.get('reply_approval')
             if approval != 'owner' and (approval == 'automatic' or payload.get('mode_at_intake') == 'automatic'):
@@ -132,27 +148,27 @@ def process_one(container, tenant, *, lane='all'):
                             if payload.get('inbox_id') else payload.get('sender_domain_authenticated'))
                 if (current['mode'] != 'automatic' or not eligible or payload.get('attachments')
                         or operations.email_thread_hold(job)):
-                    operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
+                    finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
                                       error_code='reply_review_required')
                     return True
             if approval == 'automatic_receipt':
                 # The receipt and the eventual human reply are distinct provider operations.
                 receipt = 'Thank you for your message. Your enquiry has been passed to the team for review.'
                 provider_id = business_email.send_reply({**job, 'id':'receipt-'+identifier}, receipt)
-                operations.finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
+                finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
                                   payload={**payload, 'receipt_sent':True}, provider_id=provider_id,
                                   error_code='email_receipt_sent')
                 return True
             provider_id = business_email.send_reply(job, job['reply'])
-            operations.finish(tenant, identifier, lease, 'completed', reply=job['reply'], provider_id=provider_id)
+            finish(tenant, identifier, lease, 'completed', reply=job['reply'], provider_id=provider_id)
             return True
         if channel == 'phone' and (current['mode'] == 'review' or payload.get('mode_at_intake') == 'review'):
-            operations.finish(tenant, identifier, lease, 'needs_review', error_code=(
+            finish(tenant, identifier, lease, 'needs_review', error_code=(
                 'call_handed_over' if payload.get('handover') is True else
                 'call_transcript_unclear' if payload.get('transcript_needs_review') is True else 'call_message_received'))
             return True
         if channel == 'phone' and time.time() - job['created'] >= operations.PHONE_REPLY_WINDOW:
-            operations.finish(tenant, identifier, lease, 'needs_review', error_code='call_reply_timed_out')
+            finish(tenant, identifier, lease, 'needs_review', error_code='call_reply_timed_out')
             return True
         if channel == 'email':
             if payload.get('restore_thread'):
@@ -176,12 +192,18 @@ def process_one(container, tenant, *, lane='all'):
                 return True
             job['payload'] = payload
             if clean['automated']:
-                operations.finish(tenant, identifier, lease, 'rejected', error_code='automated_email_skipped')
+                finish(tenant, identifier, lease, 'rejected', error_code='automated_email_skipped')
                 return True
             text = business_email.question_text(clean)
+            if re.search(r'\b(?:unsubscribe|opt[- ]?out|stop (?:emailing|contacting)|remove me from)\b',
+                         clean['subject']+' '+text, re.I):
+                finish(tenant, identifier, lease, 'needs_review', error_code='email_human_followup')
+                return True
         else:
             text = payload['text']
+        generation_started = time.time()
         answer, routine = _answer(container, job, text)
+        timings['drafted'] = (generation_started, time.time())
         # Recheck grants/mode/routing after inference. A concurrent owner/operator
         # change must take effect before a reply is sent or spoken.
         enabled = channels.active(container.storage, tenant, channel)
@@ -201,7 +223,7 @@ def process_one(container, tenant, *, lane='all'):
             automatic = can_send and (routine or receipt)
             reason = hold or ('email_human_followup' if not routine else 'reply_review_required')
             state = 'approved' if automatic else 'needs_review'
-            operations.finish(tenant, identifier, lease, state, reply=answer,
+            finish(tenant, identifier, lease, state, reply=answer,
                               error_code='' if automatic else reason,
                               payload={**payload, 'reply_approval': 'automatic_receipt' if receipt else 'automatic',
                                        'public_inbox_reply': bool(payload.get('inbox_id'))} if automatic else None)
@@ -209,11 +231,11 @@ def process_one(container, tenant, *, lane='all'):
             timed_out = time.time() - job['created'] >= operations.PHONE_REPLY_WINDOW
             state = 'completed' if automatic and not timed_out and len(answer) <= 1400 else 'needs_review'
             error = 'call_reply_timed_out' if timed_out else 'call_followup_required'
-            operations.finish(tenant, identifier, lease, state, reply=answer,
+            finish(tenant, identifier, lease, state, reply=answer,
                               error_code='' if state == 'completed' else error,
                               payload={**payload, 'phone_reply_verified': True} if state == 'completed' else None)
     except business_email.EmailTransportError as exc:
-        operations.finish(tenant, identifier, lease, 'uncertain' if exc.uncertain else 'needs_review',
+        finish(tenant, identifier, lease, 'uncertain' if exc.uncertain else 'needs_review',
                           reply=job['reply'], error_code=exc.code)
     except Exception as exc:
         # Never record provider exception bodies, caller text or credentials.
@@ -226,7 +248,7 @@ def process_one(container, tenant, *, lane='all'):
                       'channel_invalid_agent': 'channel_invalid_agent',
                       'channel_answer_too_long': 'channel_answer_too_long'}
         code = safe_codes.get(str(exc), 'channel_processing_failed') if type(exc) is ValueError else 'channel_processing_failed'
-        operations.finish(tenant, identifier, lease, 'uncertain' if sending else 'needs_review',
+        finish(tenant, identifier, lease, 'uncertain' if sending else 'needs_review',
                           reply=job['reply'], error_code=code)
     return True
 
@@ -259,6 +281,12 @@ def run_retention(container, *, tenants=None, provider_cleanup=True):
     from service.business_email_retention import run as cleanup_email
     count = 0
     for tenant in channels.configured_tenants() if tenants is None else tenants:
+        try:
+            from service.channel_activity import purge
+            purge(tenant)
+        except Exception as exc:
+            from service.chat_diagnostics import emit
+            emit('chat_optional_failure', phase='activity_retention', error_type=type(exc).__name__)
         try:
             if provider_cleanup:
                 cleanup_email(container, tenant)

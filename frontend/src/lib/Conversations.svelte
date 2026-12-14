@@ -5,6 +5,9 @@
   import { onMount, onDestroy } from 'svelte';
 
   export let tenant: string;
+  import ChannelActivity from './ChannelActivity.svelte';
+  export let activityAllowed = false;
+  export let phoneHref = '';
   export let apiPrefix = '';
   type View = 'messages' | 'leads' | 'questions';
   export let initialView:View='messages';
@@ -134,6 +137,9 @@
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if view==='messages'}<div class="inbox-filters"><label>Search messages<input type="search" bind:value={query} maxlength="150" placeholder="Name, message, contact or YYYY-MM-DD"/></label><label>Channel<select bind:value={channel}><option value="">All channels</option>{#each channels as value}<option value={value}>{value}</option>{/each}</select></label></div>{/if}
+    {#if activityAllowed && view==='messages'}
+      {#key tenant+':'+channel}<ChannelActivity {tenant} {apiPrefix} {channel} {phoneHref}/>{/key}
+    {/if}
     {#if busy}<p class="loading" role="status">{view === 'messages' && messages.length ? 'Loading older messages…' : view === 'messages' ? 'Loading messages…' : view === 'leads' ? 'Loading leads…' : 'Loading common questions…'}</p>{/if}
     {#if !busy || (view === 'messages' && messages.length)}
     {#if !error && view === 'messages'}

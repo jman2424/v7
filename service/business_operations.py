@@ -41,6 +41,14 @@ def connection(tenant, *, write=False):
         with session_store.connection() as db:
             db.row_factory = sqlite3.Row
             db.execute(_SCHEMA)
+            db.execute("""CREATE TABLE IF NOT EXISTS channel_activity (
+ tenant TEXT NOT NULL, trace TEXT NOT NULL, channel TEXT NOT NULL, account TEXT NOT NULL,
+ stage TEXT NOT NULL, reason TEXT NOT NULL, receipt TEXT NOT NULL,
+ stamp DOUBLE PRECISION NOT NULL, elapsed INTEGER,
+ PRIMARY KEY(tenant,trace,stage)
+)""")
+            db.execute("CREATE INDEX IF NOT EXISTS activity_stamp ON channel_activity(tenant,stamp)")
+            db.execute("CREATE INDEX IF NOT EXISTS activity_receipt ON channel_activity(tenant,receipt)")
             db.execute('CREATE INDEX IF NOT EXISTS business_operation_due ON business_operations(tenant,state,created)')
             db.execute('CREATE INDEX IF NOT EXISTS business_operation_conversation ON business_operations(tenant,conversation_id,created)')
             db.commit()
@@ -65,13 +73,19 @@ def get(tenant, operation_id):
                                   (tenant, operation_id)).fetchone())
 
 
-def enqueue(tenant, channel, event_key, conversation_id, source_address, payload, *, daily_limit=50):
+def enqueue(tenant, channel, event_key, conversation_id, source_address, payload, *, daily_limit=50, public_intro=False):
     if (channel not in {'email', 'phone', 'workflow'} or not isinstance(event_key, str)
             or not 1 <= len(event_key) <= 200 or not event_key.isascii()
             or not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 200
             or not isinstance(source_address, str) or len(source_address) > 254
             or not isinstance(payload, dict) or type(daily_limit) is not int or not 1 <= daily_limit <= 1000):
         raise ValueError('invalid_operation')
+    reply = ''
+    if public_intro:
+        if channel != 'phone' or payload.get('mode_at_intake') != 'automatic':
+            raise ValueError('invalid_operation')
+        reply = 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
+        payload = {**payload, 'phone_reply_verified': True}
     encoded = json.dumps(payload, allow_nan=False, separators=(',', ':'))
     if len(encoded.encode()) > 20000:
         raise ValueError('operation_too_large')
@@ -102,8 +116,8 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
         if channel == 'phone' and db.execute('SELECT COUNT(*) AS n FROM business_operations WHERE tenant=? AND conversation_id=?',
                                              (tenant, conversation_id)).fetchone()['n'] >= 12:
             raise ValueError('call_turn_limit')
-        db.execute('INSERT INTO business_operations(id,tenant,channel,event_key,conversation_id,source_address,payload,state,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)',
-                   (identifier, tenant, channel, event_key, conversation_id, source_address, encoded, 'queued', now, now))
+        db.execute('INSERT INTO business_operations(id,tenant,channel,event_key,conversation_id,source_address,payload,state,reply,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                   (identifier, tenant, channel, event_key, conversation_id, source_address, encoded, 'completed' if reply else 'queued', reply, now, now))
     return get(tenant, identifier), True
 
 
@@ -243,6 +257,8 @@ def decide(tenant, operation_id, version, decision, *, reply=None):
             payload['approved_at'] = time.time()
         db.execute('UPDATE business_operations SET state=?,reply=?,payload=?,updated=?,version=version+1 WHERE tenant=? AND id=? AND version=?',
                    (state, text.strip(), _encoded_payload(payload), time.time(), tenant, operation_id, version))
+    from service.channel_activity import record
+    record(tenant, row['channel'], operation_id, 'team_'+decision)
     return get(tenant, operation_id)
 
 
