@@ -70,3 +70,20 @@ def test_native_cleanup_receipts_and_body_retention_are_tenant_scoped(pg_runtime
     assert 'text' not in result['payload']
     assert operations.previously_trashed(tenant,inbox,thread)
     assert not operations.previously_trashed(other,inbox,thread)
+
+
+def test_activity_receipts_use_forced_tenant_scope(pg_runtime):
+    from service import channel_activity as activity
+    tenant, other = pg_runtime['tenant'], pg_runtime['other']
+    for workspace in (tenant, other):
+        activity.record(workspace, 'email', 'synthetic-request', 'accepted', provider='same-provider-id')
+    for _ in range(2):
+        activity.receipt(tenant, 'email', 'same-provider-id', 'delivered')
+    trace, = activity.listing(tenant, 'email', status='delivered')
+    assert [s['stage'] for s in trace['steps']] == ['accepted', 'delivered']
+    assert not activity.listing(other, 'email', status='delivered')
+    with session_store.postgres_connection(other) as db:
+        assert db.execute('SELECT trace FROM v7_private.channel_activity WHERE tenant=%s', (tenant,)).fetchone() is None
+    for role in ('anon','authenticated','service_role'):
+        assert not pg_runtime['admin'].execute(
+            "SELECT has_table_privilege(%s,'v7_private.channel_activity','SELECT')", (role,)).fetchone()[0]

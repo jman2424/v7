@@ -164,3 +164,13 @@ def test_retention_and_duplicate_stages(app):
     activity.purge('EXAMPLE')
     with operations.connection('EXAMPLE') as db:
         assert not db.execute('SELECT 1 FROM channel_activity WHERE tenant=?',('EXAMPLE',)).fetchone()
+
+
+def test_receipt_and_team_reply_are_separate(app):
+    for stage, provider in [('receipt_accepted','ack'),('accepted','team')]:
+        activity.record('EXAMPLE','email','same-job',stage,provider=provider)
+    activity.receipt('EXAMPLE','email','ack','delivered')
+    assert not activity.listing('EXAMPLE',status='delivered')
+    activity.receipt('EXAMPLE','email','team','bounced')
+    trace, = activity.listing('EXAMPLE')
+    assert stages(trace)==['receipt_accepted','accepted','receipt_delivered','bounced']

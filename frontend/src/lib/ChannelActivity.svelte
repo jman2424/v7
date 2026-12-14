@@ -14,16 +14,24 @@
     completed:'Answer ready',playback_requested:'Playback requested',needs_review:'Held for review',script_requested:'Widget script requested',
     response_returned:'Web response prepared',handoff:'Team help needed',duplicate:'Duplicate skipped',uncertain:'Send outcome unknown'};
   const label=(s:string)=>labels[s]||s.replaceAll('_',' ');
+  function summary(t:Trace){
+    const outcomes=t.steps.filter(s=>!['duplicate','sent'].includes(s.stage));
+    return label((outcomes.at(-1)||t.steps.at(-1))?.stage||'');
+  }
   function advice(t:Trace){
     const has=(stage:string)=>t.steps.some(s=>s.stage===stage);
     if(has('team_complete')||has('team_reject'))return 'Team decision recorded.';
     if(has('bounced')||has('failed'))return 'Check the failure in provider diagnostics or channel settings.';
+    if(has('team_connected')||has('backup_connected'))return 'The provider reports a connected transfer.';
     if(has('read')||has('delivered'))return 'Delivery confirmed by the provider.';
+    if(has('receipt_bounced')||has('receipt_failed'))return 'The acknowledgement failed. Review the enquiry.';
     if(has('needs_review')&&!has('team_approve'))return 'Open Approvals & follow-ups to review this request.';
+    if(has('empty_speech'))return 'No speech was recognized. Check the call logs.';
     if(has('blocked'))return 'Check the reason below against channel settings.';
     if(has('accepted')||has('uncertain'))return 'Delivery unknown. Check the provider before resending.';
     if(has('sample_test'))return 'Test only. A real message still needs verification.';
     if(has('handoff'))return 'Follow up with the customer.';
+    if(has('rejected'))return 'Skipped. Check the reason before following up.';
     if(has('attempt_failed'))return 'Check the provider and look for a retry.';
     if(t.channel==='phone')return has('playback_requested')?'Check call logs for playback errors.':'No playback request recorded here. Check Phone Activity.';
     if(t.channel==='web')return 'Check the installed widget on the approved site. Browser display is unconfirmed.';
@@ -67,7 +75,7 @@
     {:else}
       {#each traces as t}
         <details>
-          <summary>{t.channel} · {new Date(t.steps[0].stamp*1000).toLocaleString()} · {label(t.steps.at(-1)?.stage||'')}</summary>
+          <summary>{t.channel} · {new Date(t.steps[0].stamp*1000).toLocaleString()} · {summary(t)}</summary>
           <p>{advice(t)} {t.channel==='phone'?'Whether the caller heard the answer is unknown.':''}</p>
           <small>Trace {t.trace} · Account {t.account.slice(0,10)||'unknown'}</small>
           <ol>{#each t.steps as step}

@@ -1,9 +1,10 @@
 """Tenant-scoped delivery evidence. Never pass content to the stage or reason fields."""
 import hashlib
 import hmac
-from flask import current_app, has_app_context
 import logging
 import time
+
+from flask import current_app, has_app_context
 
 from service.business_operations import connection
 
@@ -22,8 +23,8 @@ def key(tenant, channel, value):
     return hashlib.sha256(f'{tenant}:{channel}:{value}'.encode()).hexdigest()[:24] if value else ''
 
 
-def record(tenant, channel, identifier, *stages, account='', provider='', reason='', started=None):
-    """Batch milestones in one transaction. Only the last milestone gets measured time."""
+def record(tenant, channel, identifier, *stages, timings=None, account='', provider='', reason='', started=None):
+    """Batch milestones in one transaction. Omit durations when unmeasured."""
     if channel not in ('phone', 'email', 'whatsapp', 'web') or not identifier or not stages:
         return
     stamp = time.time()
@@ -35,9 +36,13 @@ def record(tenant, channel, identifier, *stages, account='', provider='', reason
         for index, stage in enumerate(stages):
             last = index == len(stages)-1
             elapsed = max(0, round((stamp-started)*1000)) if last and started else None
+            at = stamp
+            if timings and stage in timings:
+                begin, at = timings[stage]
+                elapsed = max(0, round((at-begin)*1000)) if begin is not None else None
             rows.extend((tenant, trace, channel, key(tenant, channel, account), stage,
                          (reason if reason in REASONS else 'check_activity') if last and reason else '',
-                         key(tenant, channel, provider) if stage == 'accepted' else '', stamp+index/1000000, elapsed))
+                         key(tenant, channel, provider) if stage in ('accepted','receipt_accepted') else '', at+index/1000000, elapsed))
         with connection(tenant) as db:
             db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
             db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
@@ -56,8 +61,10 @@ def receipt(tenant, channel, provider, status):
         return
     with connection(tenant) as db:
         db.execute("""INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp)
-                   SELECT tenant,trace,channel,account,?,'','',? FROM channel_activity
-                   WHERE tenant=? AND channel=? AND receipt=? AND stage='accepted' AND stamp>=?
+                   SELECT tenant,trace,channel,account,
+                          CASE WHEN stage='receipt_accepted' THEN 'receipt_' ELSE '' END || ?,'','',?
+                   FROM channel_activity
+                   WHERE tenant=? AND channel=? AND receipt=? AND stage IN ('accepted','receipt_accepted') AND stamp>=?
                    ON CONFLICT DO NOTHING""",
                    (status, time.time(), tenant, channel, key(tenant, channel, provider), time.time()-WINDOW))
 

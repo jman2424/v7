@@ -343,7 +343,9 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
 
 @bp.post('/phone/turn')
 def phone_turn():
+    turn_started = time.time()
     container, call = _phone_context()
+    routed = time.time()
     proof = _proof(call)
     turn, text = proof.get('turn'), request.form.get('SpeechResult', '').strip()
     silence, handoff = proof.get('silence', 0), proof.get('handoff', False)
@@ -402,10 +404,12 @@ def phone_turn():
             return _hand_over(response, call, turn, config, call_mode)
     review = 'review' in (call_mode, config['mode']) or handoff or low_confidence
     from service import subscriptions
+    answer_started = time.time()
     brand = r'(?:v\s*(?:7|seven)|vertex seven)'
     public_intro = (not review and language.startswith('en')
                     and re.fullmatch(rf'(?:what is {brand}|what does {brand} do)[?.]?', text, re.I)
                     and subscriptions.internal_business(call.tenant))
+    answer_ready = time.time()
     try:
         job, created = operations.enqueue(call.tenant, 'phone', call.sid+':'+str(turn), 'phone:'+call.sid, call.source,
             {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': text,
@@ -424,7 +428,9 @@ def phone_turn():
         raise
     record(call.tenant, 'phone', job['id'],
            *(['received','verified','routed','public_answer' if public_intro else 'queued'] if created else ['duplicate']),
-           account=call.recipient)
+           account=call.recipient, started=turn_started,
+           timings={'verified': (None,routed), 'routed':(turn_started,routed),
+                    'public_answer': (answer_started,answer_ready), 'received':(None,turn_started)})
     if job['state'] in {'queued', 'processing'}:
         channel_worker.wake()
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
@@ -457,11 +463,11 @@ def _hand_over(response, call, turn, config, call_mode):
     channel_worker.wake()
     record(call.tenant,'phone',handover['id'],'verified','routed','handoff',account=call.recipient)
     _say(response, phone_copy(language, 'connecting', handover=True), language)
-    return _dial_team(response, call, turn, call_mode, config['handover_number'])
+    return _dial_team(response, call, turn, call_mode, config['handover_number'], operation=handover['id'])
 
 
-def _dial_team(response, call, turn, call_mode, number, *, backup=False):
-    proof = call.proof(turn=turn, call_mode=call_mode, handover=True, dialed=hashlib.sha256(number.encode()).hexdigest(), backup=backup)
+def _dial_team(response, call, turn, call_mode, number, *, backup=False, operation=None):
+    proof = call.proof(turn=turn, call_mode=call_mode, handover=True, operation=operation, dialed=hashlib.sha256(number.encode()).hexdigest(), backup=backup)
     # No caller ID is set: the team sees the caller's own number. The transfer
     # rings for 20 seconds and a connected call is capped at 15 minutes.
     dial = response.dial(action='/channels/phone/handover?token='+proof, method='POST',
@@ -482,6 +488,11 @@ def phone_handover():
     config = channels.settings(container.storage, call.tenant)['phone']
     language = config['language']
     response = VoiceResponse()
+    operation = proof.get('operation')
+    if operation:
+        status = request.form.get('DialCallStatus')
+        outcome = 'connected' if status == 'completed' else 'unanswered'
+        record(call.tenant, 'phone', operation, ('backup_' if proof.get('backup') else 'team_') + outcome)
     if request.form.get('DialCallStatus', '') == 'completed':
         response.hangup()
         return _xml(response)
@@ -490,7 +501,7 @@ def phone_handover():
             and proof.get('dialed') == hashlib.sha256(config['handover_number'].encode()).hexdigest() and backup
             and backup not in (call.source, call.recipient, config['handover_number'])
             and backup not in channels.bindings('phone')):
-        return _dial_team(response, call, turn, call_mode, backup, backup=True)
+        return _dial_team(response, call, turn, call_mode, backup, backup=True, operation=operation)
     _say(response, phone_copy(language, 'no_answer', handover=True), language)
     _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
     return _xml(response)

@@ -106,17 +106,17 @@ def process_one(container, tenant, *, lane='all'):
     sending = job['state'] == 'sending'
     started = time.time()
     record(tenant, channel, identifier, 'sending' if sending else 'processing', started=job['updated'])
-    drafted = False
+    timings = {}
 
     def finish(workspace, operation, token, state, **kwargs):
         if operations.finish(workspace, operation, token, state, **kwargs):
-            stages = ['drafted'] if drafted else []
+            stages = list(timings)
             if kwargs.get('provider_id'):
-                stages.append('accepted')
+                stages.append('receipt_accepted' if kwargs.get('error_code') == 'email_receipt_sent' else 'accepted')
             if state != 'completed' or not kwargs.get('provider_id'):
                 stages.append(state)
             record(workspace, channel, operation, *stages, provider=kwargs.get('provider_id'),
-                   reason=kwargs.get('error_code'), started=started)
+                   reason=kwargs.get('error_code'), started=started, timings=timings)
 
     try:
         if channel == 'workflow':
@@ -201,8 +201,9 @@ def process_one(container, tenant, *, lane='all'):
                 return True
         else:
             text = payload['text']
+        generation_started = time.time()
         answer, routine = _answer(container, job, text)
-        drafted = True
+        timings['drafted'] = (generation_started, time.time())
         # Recheck grants/mode/routing after inference. A concurrent owner/operator
         # change must take effect before a reply is sent or spoken.
         enabled = channels.active(container.storage, tenant, channel)
@@ -283,6 +284,10 @@ def run_retention(container, *, tenants=None, provider_cleanup=True):
         try:
             from service.channel_activity import purge
             purge(tenant)
+        except Exception as exc:
+            from service.chat_diagnostics import emit
+            emit('chat_optional_failure', phase='activity_retention', error_type=type(exc).__name__)
+        try:
             if provider_cleanup:
                 cleanup_email(container, tenant)
             else:
