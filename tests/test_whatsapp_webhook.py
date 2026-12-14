@@ -207,3 +207,33 @@ def test_whatsapp_offers_only_configured_team_link_on_handoff(client, app, monke
     assert cloud_post(client, _cloud_payload()).status_code == 200
     assert len(sent) == 1
     assert ('Contact the team: ' + url in sent[0]) is expected
+
+
+def test_cloud_delivery_logs_report_safe_stages_and_hide_customer_data(client, app, caplog):
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    payload = _cloud_payload()
+    value = payload["entry"][0]["changes"][0]["value"]
+    value["messages"][0]["text"]["body"] = "My private request is at customer@example.test"
+    assert cloud_post(client, payload).status_code == 200
+    messages = "\n".join(record.getMessage() for record in caplog.records)
+    assert "WA stage=authentication source=cloud outcome=accepted" in messages
+    assert "WA stage=parse source=cloud outcome=parsed message_events=1" in messages
+    assert "WA stage=routing source=cloud outcome=matched" in messages
+    for private in ("customer@example.test", "447700900123", "wamid.test-1", "configured-secret"):
+        assert private not in messages
+
+
+def test_cloud_delivery_logs_distinguish_unmapped_number_from_bad_signature(client, caplog):
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    assert cloud_post(client, _cloud_payload("private-unmapped-id")).status_code == 403
+    assert "WA stage=routing source=cloud outcome=recipient_unassigned" in caplog.text
+    assert "private-unmapped-id" not in caplog.text
+    caplog.clear()
+    rejected = client.post("/whatsapp/webhook", json=_cloud_payload(),
+                           headers={"X-Hub-Signature-256": "fake-private-signature"})
+    assert rejected.status_code == 403
+    assert "WA stage=authentication source=cloud outcome=signature_rejected" in caplog.text
+    assert "stage=routing" not in caplog.text
+    assert "fake-private-signature" not in caplog.text
