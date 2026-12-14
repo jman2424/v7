@@ -67,6 +67,39 @@ def test_whatsapp_status_explains_a_plan_without_whatsapp(client, configured, mo
     assert 'whatsapp_not_in_plan' in codes and 'whatsapp_subscription_inactive' not in codes
 
 
+@pytest.mark.parametrize(
+    'plan,paused,allowed',
+    [(None, False, False), ('starter', False, False), ('scale', True, False), ('scale', False, True)],
+)
+def test_internal_whatsapp_requires_an_unpaused_grant_but_no_stripe_contract(monkeypatch, plan, paused, allowed):
+    from service import subscriptions
+
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'VERTEX')
+    monkeypatch.setattr(subscriptions, 'plan_state', lambda _: {'active_plan': plan, 'whatsapp_paused': paused})
+
+    def no_billing_lookup(_tenant):
+        pytest.fail('An internal WhatsApp grant must not query a Stripe billing contract')
+
+    monkeypatch.setattr(subscriptions, 'connection', no_billing_lookup)
+    assert subscriptions.whatsapp_enabled('VERTEX') is allowed
+
+
+def test_external_whatsapp_still_requires_the_paid_contract(monkeypatch):
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from service import subscriptions
+
+    @contextmanager
+    def empty_billing(_tenant):
+        yield SimpleNamespace(execute=lambda *_: SimpleNamespace(fetchone=lambda: None))
+
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda _: False)
+    monkeypatch.setattr(subscriptions, 'plan_state', lambda _: {'active_plan': 'scale', 'whatsapp_paused': False})
+    monkeypatch.setattr(subscriptions, 'connection', empty_billing)
+    assert not subscriptions.whatsapp_enabled('CLIENT')
+
+
 def test_owner_can_disable_one_channel_when_worker_is_offline(client, configured, monkeypatch):
     owner(client)
     path = '/admin/api/business-channels?tenant=EXAMPLE'
