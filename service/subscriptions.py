@@ -772,6 +772,12 @@ def portal(tenant, base_url):
 
 def whatsapp_enabled(tenant):
     state = plan_state(tenant)
+    if internal_business(tenant):
+        # The platform's own complimentary workspace has no Stripe contract.
+        return bool(
+            state and state['active_plan'] and not state['whatsapp_paused']
+            and 'whatsapp' in get_plan(state['active_plan'])['channels']
+        )
     if state:
         with connection(tenant) as db:
             base = db.execute("SELECT status,next_due FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,)).fetchone()
