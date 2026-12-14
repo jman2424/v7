@@ -18,9 +18,9 @@ def email_reply(reply):
 
 _PHONE = {
     'en': {
-        'automatic': 'You’re speaking to an AI assistant with a generated voice. V7 saves your words and the assistant’s answers as text so the business can help you and follow up. V7 does not record call audio. For privacy details, ask the business. Please leave out passwords and payment details.',
-        'review': 'This is an AI message service with a generated voice. V7 saves what you say as a written message so the team can follow up. V7 does not record call audio. For privacy details, ask the business. Please leave out passwords and payment details.',
-        'question': 'How can we help? Press 0 to leave a message for the team instead.',
+        'automatic': 'V Seven AI assistant. We save text, not audio.',
+        'review': 'V Seven AI assistant. We save text, not audio.',
+        'question': 'How can I help? Press 0 to leave a team message.',
         'message': 'Please say your enquiry and how you would like the team to contact you.',
         'retry': 'I did not hear an enquiry. Please say your question, or press 0 to leave a message for the team.',
         'unclear': 'I could not understand that clearly. Please repeat your enquiry slowly, or press 0 to leave a message for the team.',
@@ -28,7 +28,7 @@ _PHONE = {
         'saved': 'Your message has been saved for the team to review. No booking or account change has been made. Thank you.',
         'waiting': 'One moment, please.',
         'limit': 'The automated service has reached its limit. Please contact the business using its website.',
-        'followup': 'Your enquiry has been saved for the team to review. No booking or account change has been made.',
+        'followup': 'Saved for team review. No changes made.',
         'anything_else': 'Anything else? Press 0 to leave a message or 9 to finish.',
         'goodbye': 'Thank you for calling. Goodbye.',
         'unavailable': 'I cannot retrieve a reply for this call. Please contact the business using its website.',
@@ -36,8 +36,8 @@ _PHONE = {
         'end': 'Please contact the team if you need further help.',
     },
     'fr': {
-        'automatic': 'Vous parlez à un assistant IA à voix de synthèse. V7 conserve vos paroles et les réponses de l’assistant sous forme de texte pour que l’entreprise puisse vous aider et assurer le suivi. V7 n’enregistre pas le son de l’appel. Pour toute question sur vos données, contactez l’entreprise. Ne communiquez ni mot de passe ni données de paiement.',
-        'review': 'Ce service de messagerie utilise une IA à voix de synthèse. V7 conserve votre message par écrit pour que l’équipe puisse vous recontacter. V7 n’enregistre pas le son de l’appel. Pour toute question sur vos données, contactez l’entreprise. Ne communiquez ni mot de passe ni données de paiement.',
+        'automatic': 'IA V Sept. Nous gardons le texte, pas l’audio.',
+        'review': 'IA V Sept. Nous gardons le texte, pas l’audio.',
         'question': 'Comment pouvons-nous vous aider ? Appuyez sur 0 pour laisser un message à l’équipe.',
         'message': 'Veuillez expliquer votre demande et indiquer comment l’équipe peut vous contacter.',
         'retry': 'Je n’ai pas entendu votre demande. Veuillez parler ou appuyer sur 0 pour laisser un message à l’équipe.',
@@ -54,8 +54,8 @@ _PHONE = {
         'end': 'Veuillez contacter l’équipe pour toute aide supplémentaire.',
     },
     'es': {
-        'automatic': 'Habla con un asistente de IA con voz sintética. V7 guarda sus palabras y las respuestas del asistente por escrito para que la empresa pueda atenderle y hacer seguimiento. V7 no graba el audio de la llamada. Para información sobre privacidad, consulte a la empresa. No comparta contraseñas ni datos de pago.',
-        'review': 'Este servicio de mensajes utiliza IA con voz sintética. V7 guarda su mensaje por escrito para que el equipo pueda responderle. V7 no graba el audio de la llamada. Para información sobre privacidad, consulte a la empresa. No comparta contraseñas ni datos de pago.',
+        'automatic': 'IA de V Siete. Guardamos texto, no audio.',
+        'review': 'IA de V Siete. Guardamos texto, no audio.',
         'question': '¿Cómo podemos ayudarle? Pulse 0 para dejar un mensaje al equipo.',
         'message': 'Explique su consulta e indique cómo quiere que el equipo se ponga en contacto con usted.',
         'retry': 'No he oído su consulta. Hable o pulse 0 para dejar un mensaje al equipo.',
@@ -72,8 +72,8 @@ _PHONE = {
         'end': 'Contacte con el equipo si necesita más ayuda.',
     },
     'de': {
-        'automatic': 'Sie sprechen mit einem KI-Assistenten mit künstlicher Stimme. V7 speichert Ihre Worte und die Antworten als Text, damit das Unternehmen Ihr Anliegen bearbeiten und Sie bei Bedarf kontaktieren kann. V7 zeichnet den Ton des Anrufs nicht auf. Bei Datenschutzfragen wenden Sie sich an das Unternehmen. Nennen Sie keine Passwörter oder Zahlungsdaten.',
-        'review': 'Dieser Nachrichtendienst nutzt KI und eine künstliche Stimme. V7 speichert Ihre Nachricht als Text, damit das Team sich bei Ihnen melden kann. V7 zeichnet den Ton des Anrufs nicht auf. Bei Datenschutzfragen wenden Sie sich an das Unternehmen. Nennen Sie keine Passwörter oder Zahlungsdaten.',
+        'automatic': 'V Sieben KI. Wir speichern Text, keinen Ton.',
+        'review': 'V Sieben KI. Wir speichern Text, keinen Ton.',
         'question': 'Wie können wir helfen? Drücken Sie 0, um dem Team eine Nachricht zu hinterlassen.',
         'message': 'Bitte nennen Sie Ihr Anliegen und wie das Team Sie kontaktieren soll.',
         'retry': 'Ich habe kein Anliegen gehört. Bitte sprechen Sie oder drücken Sie 0 für eine Nachricht an das Team.',

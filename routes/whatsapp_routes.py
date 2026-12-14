@@ -156,6 +156,8 @@ def _reply(c, event, source):
     from service.channel_intelligence import append_message_links, needs_team
     from service.conversion_actions import team_support_url
     if needs_team(result):
+        from service.channel_activity import record
+        record(tenant, 'whatsapp', mid, 'handoff')
         url = team_support_url(c.storage, tenant)
         if url:
             targets = [{'id': 'team', 'label': 'Contact the team', 'url': url}]
@@ -199,14 +201,25 @@ def _unavailable(c, event, source):
 
 
 def _process(c, event, source):
+    import time
+    from functools import partial
+    from service.channel_activity import record
+    started = time.time()
+    raw = event.get('raw', {})
+    identifier = raw.get('id') if source == 'cloud' else raw.get('MessageSid')
+    note = partial(record, c.settings.BUSINESS_KEY, 'whatsapp', identifier,
+                   account=event.get('metadata', {}).get('phone_number_id') or source)
+    note('received','verified','routed')
     from service.subscriptions import whatsapp_enabled
     from service.tenant_access import activation
     from service.service_controls import blocked
     if not activation(c.settings.BUSINESS_KEY)['active'] or blocked(c.settings.BUSINESS_KEY, 'whatsapp'):
         _TRACE.info("WA stage=access source=%s outcome=workspace_unavailable", source)
+        note('blocked', reason='workspace_unavailable')
         return _unavailable(c, event, source)
     if not whatsapp_enabled(c.settings.BUSINESS_KEY):
         _TRACE.info("WA stage=access source=%s outcome=channel_not_entitled", source)
+        note('blocked', reason='channel_not_entitled')
         return ''
     raw = event.get("raw", {})
     message_id = raw.get("id") if source == "cloud" else raw.get("MessageSid")
@@ -216,9 +229,11 @@ def _process(c, event, source):
     state, cached_reply = webhook_inbox.claim(*key)
     if state == "done":
         _TRACE.info("WA stage=deduplication source=%s outcome=already_processed", source)
+        note('duplicate')
         return message_reply(cached_reply)
     if state == "busy":
         _TRACE.info("WA stage=deduplication source=%s outcome=still_processing", source)
+        note('duplicate')
         abort(503, description="message_processing")
     _, sender = _validate_event(event, source)
     phone_id = event.get("metadata", {}).get("phone_number_id")
@@ -230,13 +245,15 @@ def _process(c, event, source):
             saved = json.loads(pending)
             if saved["binding"] != binding:
                 raise ValueError("whatsapp_delivery_mismatch")
-            send_reply(event, saved["reply"], settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
+            provider = send_reply(event, saved["reply"], settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
+            note('accepted', provider=provider, started=started)
             webhook_inbox.finish(*key, saved["reply"])
             return saved["reply"]
         from service import customer_message_limits as message_limits
         if not message_limits.allow(c.settings.BUSINESS_KEY, 'whatsapp',
                                     [(message_limits.subject('whatsapp', sender), 1)]):
             _TRACE.info("WA stage=allowance source=%s outcome=customer_daily_limit", source)
+            note('blocked', reason='customer_daily_limit')
             # Over the business's daily limit: no AI and no plan allowance used.
             # The customer is told once a day; later messages get no reply.
             from service.tenant_access import notice_due
@@ -247,16 +264,21 @@ def _process(c, event, source):
             from service.plan_usage import use_resource
             if not use_resource(c.settings.BUSINESS_KEY, "whatsapp_messages", source + ":" + message_id):
                 _TRACE.info("WA stage=allowance source=%s outcome=workspace_message_limit", source)
+                note('blocked', reason='workspace_message_limit')
                 webhook_inbox.finish(*key, "")
                 return ""
             reply = _reply(c, event, source)
+            note('drafted', started=started)
+            started = time.time()
             _TRACE.info("WA stage=reply source=%s outcome=generated", source)
         if source == "cloud" and reply:
             pending = json.dumps({"binding": binding, "reply": reply})
-            send_reply(event, reply, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
+            provider = send_reply(event, reply, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
+            note('accepted', provider=provider, started=started)
         webhook_inbox.finish(*key, reply)
         return reply
     except Exception as error:
+        note('attempt_failed', reason='provider_send' if pending else 'generation_failed', started=started)
         _TRACE.warning("WA stage=processing source=%s outcome=failed", source)
         webhook_inbox.finish(*key, pending, failed=True)
         log_error(tenant=c.settings.BUSINESS_KEY, channel="whatsapp", session_id="provider",
@@ -308,6 +330,31 @@ def webhook_receive():
         _TRACE.warning("WA stage=parse source=cloud outcome=invalid_payload")
         abort(400, description="invalid_webhook_payload")
     _TRACE.info("WA stage=parse source=cloud outcome=parsed message_events=%d", len(events))
+    from service.channel_activity import receipt, record
+    for entry in payload.get('entry', []):
+        for change in entry.get('changes', []):
+            value = change.get('value') or {}
+            if not isinstance(value, dict) or not isinstance(value.get('metadata'), dict):
+                continue
+            phone_id = value['metadata'].get('phone_number_id')
+            statuses = value.get('statuses')
+            if isinstance(phone_id, str) and isinstance(statuses, list) and statuses:
+                tenant = recipient_tenant(root.settings, phone_id, 'meta')
+                for item in statuses[:100]:
+                    if tenant and isinstance(item, dict):
+                        receipt(tenant, 'whatsapp', item.get('id'), item.get('status'))
+    inbound = []
+    for event in events:
+        phone_id = event.get('metadata', {}).get('phone_number_id')
+        if (event.get('from') == '16315551234' and
+                (phone_id == '123456123' or event.get('raw', {}).get('id') == 'wamid.ID')):
+            _TRACE.info('WA stage=parse source=cloud outcome=sample_test')
+            tenant = recipient_tenant(root.settings, phone_id, 'meta')
+            if tenant:
+                record(tenant, 'whatsapp', 'sample:'+str(phone_id), 'verified','sample_test',account=phone_id)
+            continue
+        inbound.append(event)
+    events = inbound
     if events and not root.settings.WHATSAPP_TOKEN:
         _TRACE.warning("WA stage=access source=cloud outcome=send_not_configured")
         abort(503, description="whatsapp_not_configured")

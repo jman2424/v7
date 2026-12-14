@@ -901,6 +901,8 @@ def widget_embed():
         return response
     c = _tenant_container(tenant)
     tenant = c.settings.BUSINESS_KEY
+    from service.channel_activity import record
+    record(tenant, 'web', 'embed:'+str(int(time.time()//3600)), 'script_requested',account=tenant)
     response = Response(_embed_javascript(tenant, _branding(c)), mimetype="application/javascript")
     response.headers["Cache-Control"] = "no-cache, max-age=0"
     return response
@@ -970,7 +972,23 @@ def chat_api():
     c = _tenant_container(tenant)
     tenant = c.settings.BUSINESS_KEY
     g.chat_tenant = tenant
+    from service.channel_activity import record
+    from flask import after_this_request
+    started = time.time()
+    stop = 'origin_rejected'
+    message_id = ''
+    completed = False
+
+    @after_this_request
+    def trace_widget(response):
+        if not completed:
+            # Bound unauthenticated failures to one event per reason per minute.
+            record(tenant, 'web', message_id or stop+str(int(started//60)), 'received','blocked',
+                   account=tenant, reason=stop, started=started)
+        return response
+
     _check_origin(c)
+    stop = 'invalid_session'
     text = data.get("message", data.get("text", ""))
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
         return _cors(jsonify(error="message_must_be_1_to_4000_characters")), 400
@@ -999,6 +1017,7 @@ def chat_api():
     emit("chat_phase", phase="authentication", outcome="completed",
          elapsed_ms=round((time.monotonic()-authentication_started)*1000, 2))
 
+    stop = 'allowance_paused'
     with phase('request_limits'):
         from service import customer_message_limits as message_limits
         visitor = [(message_limits.subject('session', session_id), 1),
@@ -1134,6 +1153,11 @@ def chat_api():
     actions = _public_action_payload(result, tenant=tenant, session_id=session_id, message_id=out_message_id)
     if not is_error:
         actions = _web_team_actions(c.storage, tenant, result, actions)
+    from service.channel_intelligence import needs_team
+    stages = ['failed'] if is_error else ['drafted', 'handoff' if needs_team(result) else 'response_returned']
+    record(tenant, 'web', message_id, 'received','origin_checked','routed',*stages,account=tenant,
+           reason='generation_failed' if is_error else '', started=started)
+    completed = True
     payload = dict(reply=reply, conversation_token=token, session_id=session_id,
                    ai_disclosure={'label': AI_LABEL, 'notice': WEB_NOTICE},
                    error=error_code or None, agent=_public_agent_payload(result),
