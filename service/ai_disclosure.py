@@ -28,7 +28,7 @@ _PHONE = {
         'saved': 'Your message has been saved for the team to review. No booking or account change has been made. Thank you.',
         'waiting': 'One moment, please.',
         'limit': 'The automated service has reached its limit. Please contact the business using its website.',
-        'followup': 'Saved for team review. No changes made.',
+        'followup': 'Request saved for the team to review. No changes made.',
         'anything_else': 'Anything else? Press 0 to leave a message or 9 to finish.',
         'goodbye': 'Thank you for calling. Goodbye.',
         'unavailable': 'I cannot retrieve a reply for this call. Please contact the business using its website.',
