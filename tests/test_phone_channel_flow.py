@@ -80,7 +80,7 @@ def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured, repl
     assert result.status_code == 200
     assert reply in result.text
     if reply.endswith('?'):
-        assert ElementTree.fromstring(result.data).find('Gather/Say').text == reply
+        assert ElementTree.fromstring(result.data).find('Gather/Say/prosody').text == reply
         assert phone_copy('en-GB', 'anything_else') not in result.text
 
 
@@ -231,7 +231,8 @@ def test_phone_gather_uses_neural_voice_and_telephony_speech_model(client, app, 
     assert gather is not None
     assert gather.attrib.get('speechModel') == 'phone_call'
     assert gather.attrib.get('enhanced') == 'true'
-    assert gather.attrib.get('bargeIn') == 'true'
+    assert 'bargeIn' not in gather.attrib
+    assert 'monthly pricing' in gather.attrib['hints']
 
 
 def test_spoken_goodbye_ends_call_immediately_without_queueing(client, app, configured):

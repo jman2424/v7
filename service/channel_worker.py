@@ -53,7 +53,15 @@ def _answer(container, job, text, *, phone_preview=False):
     prompt = phone_copy(language, 'website_pages') if channel == 'phone' else None
     answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt, language=language)
     if channel == 'phone':
-        return answer, routine and not result.get('_phone_needs_human') and len(answer) <= 1400 and not needs_team(result)
+        # A verified generic FAQ is not authority to discuss an individual account.
+        sensitive = re.search(
+            r"\b(?:refunds?|chargebacks?|invoices?|bespoke|quotes?|payment details|card details|"
+            r"(?:my|our) (?:monthly )?(?:plan|price|pricing|charges?|bill|billing|subscription|payments?|account)|"
+            r"cancel|upgrade|downgrade|(?:book|reserve|change|update|switch|pay) (?:me|it|my|our|the|a|an)|"
+            r"(?:am i|are we) (?:paying|charged)|(?:do i|do we) (?:pay|owe))\b",
+            text, re.I)
+        return answer, (routine and not sensitive and not result.get('_phone_needs_human')
+                        and len(answer) <= 1400 and not needs_team(result))
     if job.get('payload', {}).get('inbox_id'):
         from service.faq_integrity import question_key
         greeting = question_key(job['payload'].get('text') or '').rstrip('!.')

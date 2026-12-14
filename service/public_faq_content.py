@@ -32,3 +32,36 @@ def public_faq():
         ],
         "caution": "These answers describe the public platform. Your workspace and checkout show the configuration and prices available to your business. Examples are not customer reviews or promised results.",
     }
+
+
+def public_phone_answer(tenant, text):
+    """Only whole, public V7 questions qualify. Never infer a customer's actual bill."""
+    import re
+    from service import plan_catalog, subscriptions
+
+    question = ' '.join(text.casefold().replace('’', "'").split()).rstrip('?.!')
+    brand = r'(?:v\s*(?:7|seven)|vertex seven)'
+    intro = re.fullmatch(rf'(?:what is {brand}|what does {brand} do)', question)
+    monthly = re.fullmatch(
+        rf"(?:(?:what(?:'s|s| is| are) |tell me |can you tell me )?"
+        rf"(?:(?:the|your|{brand}) )?month(?:ly| lee) (?:pricing|prizing|prices?|costs?|rates?|price (?:in|ing))"
+        rf"|how much(?: (?:is (?:it|that|{brand})|do you charge))? (?:per|a|each) month)"
+        r"(?:,? please)?", question)
+    if not (intro or monthly) or not subscriptions.internal_business(tenant):
+        return ''
+    if intro:
+        return 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
+    prices = []
+    for plan in plan_catalog.public_plans():
+        if not plan['purchasable']:
+            continue
+        pounds, pence = divmod(plan_catalog.price_pence(plan, 'month'), 100)
+        amount = f"{pounds} pound" + ('' if pounds == 1 else 's')
+        if pence:
+            amount += f" and {pence} " + ('penny' if pence == 1 else 'pence')
+        prices.append(f"{plan['name']} is {amount}")
+    if not prices:
+        return ''
+    summary = prices[0] if len(prices) == 1 else ', '.join(prices[:-1]) + ' and ' + prices[-1]
+    tax = ' before VAT' if plan_catalog.vat_percent() or plan_catalog.stripe_automatic_tax_enabled() else ''
+    return f'Per month, {summary}{tax}. AI credit is separate.'
