@@ -17,3 +17,13 @@ Run the existing migration pipeline for 20261214090000_channel_activity.sql befo
 Rollback the application first, retaining the table. After all new workers have drained and the retention period has passed, a database administrator can drop only v7_private.channel_activity. Existing operations and inbox records are independent. Do not replay accepted sends.
 
 Before promotion, use an authorized test account to measure Polly.Amy-Neural disclosure duration and speech-end to first audio on routine and follow-up calls. Check review and keypad paths. Verify actual Meta inbound and reply delivery, Resend threading and receipts, and an installed widget from an approved origin. Synthetic tests exercise Flask and local storage only.
+
+## Voice regression checks
+
+Run the signed synthetic tests in tests/test_voice_turns.py. The latency probe times recognized HTTP input through returned TwiML. The old-path comparison immediately runs the worker with a stubbed unverified draft and follows the redirect without waiting for the provider. It does not time speech recognition, the model, polling pauses or first audio.
+
+The privacy disclosure precedes input collection. Ordinary answers and follow-up questions are inside the next [Twilio Gather](https://www.twilio.com/docs/voice/twiml/gather). Speech and DTMF are collected during that prompt. English answers request 110% [Polly speaking rate](https://www.twilio.com/docs/voice/twiml/say/text-speech). The final turn ends the call. No input is collected during webhook processing or polling pauses.
+
+On an authorized test line, check the disclosure and price intelligibility, interrupt a sentence by speaking and by pressing zero, and try a noisy line. Check for a single clarification, stale audio and incorrect handoffs. Measure from speech end to the first audible word separately from server preparation. Do not store recordings.
+
+There is no streaming path in this release. If native prompt interruption is insufficient, gate a separately approved [ConversationRelay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) trial behind a new V7_PHONE_RELAY_ENABLED switch, off by default. Require signed WebSocket setup bound to the active tenant and call, one cancellable generation per turn, stale-token rejection, DTMF fallback and privacy review before opting in. Keep the existing Gather path on failure.

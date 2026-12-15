@@ -73,7 +73,7 @@ def get(tenant, operation_id):
                                   (tenant, operation_id)).fetchone())
 
 
-def enqueue(tenant, channel, event_key, conversation_id, source_address, payload, *, daily_limit=50, public_intro=False):
+def enqueue(tenant, channel, event_key, conversation_id, source_address, payload, *, daily_limit=50, allow_public_answer=False):
     if (channel not in {'email', 'phone', 'workflow'} or not isinstance(event_key, str)
             or not 1 <= len(event_key) <= 200 or not event_key.isascii()
             or not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 200
@@ -81,11 +81,12 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
             or not isinstance(payload, dict) or type(daily_limit) is not int or not 1 <= daily_limit <= 1000):
         raise ValueError('invalid_operation')
     reply = ''
-    if public_intro:
-        if channel != 'phone' or payload.get('mode_at_intake') != 'automatic':
-            raise ValueError('invalid_operation')
-        reply = 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
-        payload = {**payload, 'phone_reply_verified': True}
+    if (allow_public_answer and channel == 'phone' and payload.get('mode_at_intake') == 'automatic'
+            and not payload.get('transcript_needs_review') and payload.get('language','').startswith('en')):
+        from service.public_faq_content import public_phone_answer
+        reply = public_phone_answer(tenant, payload['text'])
+        if reply:
+            payload = {**payload, 'phone_reply_verified': True}
     encoded = json.dumps(payload, allow_nan=False, separators=(',', ':'))
     if len(encoded.encode()) > 20000:
         raise ValueError('operation_too_large')
@@ -119,6 +120,20 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
         db.execute('INSERT INTO business_operations(id,tenant,channel,event_key,conversation_id,source_address,payload,state,reply,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                    (identifier, tenant, channel, event_key, conversation_id, source_address, encoded, 'completed' if reply else 'queued', reply, now, now))
     return get(tenant, identifier), True
+
+
+def phone_turn_superseded(tenant, job):
+    """A retried poll must not replay an answer after another turn or transfer."""
+    # Continuations are sequential. A later turn requires the immediate successor.
+    call = job['payload']['call']
+    turn = job['payload']['turn']
+    successor = hashlib.sha256(f'phone\0{call}:{turn+1}'.encode()).hexdigest()
+    handover = hashlib.sha256(f'phone\0{call}:handover'.encode()).hexdigest()
+    with connection(tenant) as db:
+        rows = db.execute('''SELECT event_key,payload FROM business_operations
+                          WHERE tenant=? AND channel='phone' AND conversation_id=? AND event_key IN (?,?)''',
+                          (tenant,job['conversation_id'],successor,handover)).fetchall()
+    return any(row['event_key'] == successor or json.loads(row['payload']).get('turn') == turn for row in rows)
 
 
 def channel_counts(tenant, minutes):

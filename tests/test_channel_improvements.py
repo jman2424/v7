@@ -35,8 +35,22 @@ def test_unclear_speech_retries_once_then_saves_for_review_without_ai(client, ap
     assert not operations.listing('OTHER')
 
 
-@pytest.mark.parametrize('confidence', ['', '0.5', '0.95', '1'])
-def test_missing_or_usable_score_preserves_normal_answer_path(client, app, configured, confidence):
+@pytest.mark.parametrize('confidence', ['0.5', '0.649'])
+def test_uncertain_british_english_reprompts_before_storage(client, app, configured, confidence):
+    path = gather_path(phone(client, app))
+    result = phone(client, app, path, SpeechResult='When do you open?', Confidence=confidence)
+    assert phone_copy('en-GB', 'unclear') in result.text
+    assert gather_path(result) != path
+    assert not operations.listing('EXAMPLE')
+
+
+@pytest.mark.parametrize(('language', 'confidence'), [
+    ('en-GB', ''), ('en-GB', '0.65'), ('en-GB', '0.95'), ('en-GB', '1'), ('en-US', '0.5'),
+])
+def test_missing_or_usable_score_preserves_normal_answer_path(client, app, configured, language, confidence):
+    config = channels.settings(configured.storage, 'EXAMPLE')
+    config['phone']['language'] = language
+    configured.storage.write_json('EXAMPLE', channels.FILENAME, channels.validate(config))
     path = gather_path(phone(client, app))
     result = phone(client, app, path, SpeechResult='When do you open?', Confidence=confidence)
     assert ElementTree.fromstring(result.data).find('Redirect') is not None

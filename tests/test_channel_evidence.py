@@ -35,7 +35,7 @@ def test_public_intro(client, app, configured, monkeypatch):
         samples.append(round(1000 * (time.perf_counter()-start), 1))
     print('turn ms', statistics.median(samples), max(samples), 'opening words', len(opening.findtext('Say').split()))
     assert all(j['state'] == 'completed' for j in operations.listing('EXAMPLE'))
-    assert 'Vertex Seven' in result.findtext('Say')
+    assert 'Vertex Seven' in result.findtext('Gather/Say/prosody')
     assert result.find('Gather') is not None
     assert len(opening.findtext('Say').split()) <= 9
     assert all('playback_requested' in stages(t) for t in activity.listing('EXAMPLE'))

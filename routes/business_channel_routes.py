@@ -62,10 +62,13 @@ def _voice_for(language):
     return _NEURAL_VOICES.get(low) or _NEURAL_VOICES.get(low.split('-', 1)[0], 'Polly.Amy-Neural')
 
 
-def _say(target, text, language):
+def _say(target, text, language, *, conversational=False):
     if language.startswith('en'):
         text = re.sub(r'\bV7\b', 'V Seven', text)
-    target.say(text, language=language, voice=_voice_for(language))
+    if conversational and language.startswith('en'):
+        target.say(language=language, voice=_voice_for(language)).prosody(text, rate='110%')
+    else:
+        target.say(text, language=language, voice=_voice_for(language))
 
 
 @dataclass(frozen=True)
@@ -230,11 +233,16 @@ def _xml(response):
 
 def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0):
     proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear)
+    hints = None
+    if language == 'en-GB' and call_mode == 'automatic' and not handoff:
+        hints = 'monthly pricing,per month,opening hours,customer service'
+        if call.tenant == getattr(get_container().settings, 'PLATFORM_MARKETING_TENANT', ''):
+            hints += ',Vertex Seven,V Seven'
     gather = response.gather(input='speech dtmf', action='/channels/phone/turn?token='+proof,
                              method='POST', language=language, speech_model='phone_call',
-                             enhanced=True, barge_in=True, speech_timeout='auto', timeout=6,
+                             enhanced=True, hints=hints, speech_timeout='auto', timeout=6,
                              num_digits=1, action_on_empty_result=True)
-    _say(gather, prompt, language)
+    _say(gather, prompt, language, conversational=turn > 1 and not (silence or unclear or handoff))
     _say(response, phone_copy(language, 'silent' if turn == 1 else 'end'), language)
     response.hangup()
 
@@ -289,9 +297,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
         record(call.tenant, 'phone', job['id'], 'needs_review',
                reason=reason if mode_changed or timed_out else job['error_code'])
         if automatic_intake and mode == 'automatic' and turn < _MAX_CALL_TURNS:
-            _say(response, phone_copy(language, 'followup'), language)
             _gather(response, call, turn+1, language,
-                    phone_copy(language, 'anything_else', handover=bool(config['handover_number'])),
+                    phone_copy(language, 'followup')+' '+phone_copy(language, 'anything_else'),
                     call_mode='automatic')
             return _xml(response)
         return _end_call(response, language, 'followup')
@@ -312,15 +319,14 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
         record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'])
-        if turn < _MAX_CALL_TURNS and job['reply'].rstrip().endswith(('?', '؟', '？')):
-            _gather(response, call, turn+1, language, job['reply'], call_mode='automatic')
-            return _xml(response)
-        _say(response, job['reply'], language)
         if turn < _MAX_CALL_TURNS:
-            _gather(response, call, turn+1, language,
-                    phone_copy(language, 'anything_else', handover=bool(config['handover_number'])),
-                    call_mode='automatic')
+            # Start listening before the first word, including on declarative answers.
+            prompt = job['reply'].rstrip()
+            if not prompt.endswith(('?', '؟', '？')):
+                prompt += ' ' + phone_copy(language, 'anything_else')
+            _gather(response, call, turn+1, language, prompt, call_mode='automatic')
             return _xml(response)
+        _say(response, job['reply'], language, conversational=True)
         return _end_call(response, language, 'end')
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
@@ -391,7 +397,7 @@ def phone_turn():
                     call_mode=call_mode, silence=1, handoff=handoff, unclear=unclear)
             return _xml(response)
         return _end_call(response, language, 'silent' if turn == 1 else 'end')
-    low_confidence = score is not None and score < 0.5
+    low_confidence = score is not None and score < (0.65 if language == 'en-GB' else 0.5)
     if low_confidence and unclear == 0:
         _gather(response, call, turn, language, phone_copy(language, 'unclear', handover=offer),
                 call_mode=call_mode, handoff=handoff, unclear=1)
@@ -403,19 +409,12 @@ def phone_turn():
         if offer and (score is None or score >= 0.8) and _SPOKEN_HANDOVER.fullmatch(text):
             return _hand_over(response, call, turn, config, call_mode)
     review = 'review' in (call_mode, config['mode']) or handoff or low_confidence
-    from service import subscriptions
-    answer_started = time.time()
-    brand = r'(?:v\s*(?:7|seven)|vertex seven)'
-    public_intro = (not review and language.startswith('en')
-                    and re.fullmatch(rf'(?:what is {brand}|what does {brand} do)[?.]?', text, re.I)
-                    and subscriptions.internal_business(call.tenant))
-    answer_ready = time.time()
     try:
         job, created = operations.enqueue(call.tenant, 'phone', call.sid+':'+str(turn), 'phone:'+call.sid, call.source,
             {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': text,
              'language': language,
              'mode_at_intake': 'review' if review else 'automatic',
-             'transcript_needs_review': low_confidence}, public_intro=bool(public_intro),
+             'transcript_needs_review': low_confidence}, allow_public_answer=True,
             daily_limit=config['daily_limit'])
     except ValueError as exc:
         code = str(exc)
@@ -426,11 +425,15 @@ def phone_turn():
         if code == 'operation_too_large':
             return _end_call(response, language, 'unavailable')
         raise
+    if not created and (operations.phone_turn_superseded(call.tenant, job) or (
+            job['payload'].get('mode_at_intake') == 'automatic' and job['payload'].get('text') != text)):
+        return Response(status=204)
+    public_answer = created and job['state'] == 'completed'
     record(call.tenant, 'phone', job['id'],
-           *(['received','verified','routed','public_answer' if public_intro else 'queued'] if created else ['duplicate']),
+           *(['received','verified','routed','public_answer' if public_answer else 'queued'] if created else ['duplicate']),
            account=call.recipient, started=turn_started,
            timings={'verified': (None,routed), 'routed':(turn_started,routed),
-                    'public_answer': (answer_started,answer_ready), 'received':(None,turn_started)})
+                    'received':(None,turn_started)})
     if job['state'] in {'queued', 'processing'}:
         channel_worker.wake()
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
@@ -529,4 +532,6 @@ def phone_poll():
             or payload.get('call') != call.sid or payload.get('turn') != turn):
         abort(403)
     config = channels.settings(container.storage, call.tenant)['phone']
+    if operations.phone_turn_superseded(call.tenant, job):
+        return Response(status=204)
     return _reply_to_phone_job(VoiceResponse(), call, job, turn, config, polls=polls)
