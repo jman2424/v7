@@ -953,7 +953,7 @@ def widget_embed():
         from service.channel_activity import record
         record(tenant, 'web', 'embed:' + str(hour_bucket), 'script_requested', account=tenant)
     script, etag = _cached_embed_javascript(tenant, _branding(c))
-    if request.headers.get("If-None-Match") == etag:
+    if request.if_none_match.contains_weak(etag.strip('"')):
         response = Response(status=304)
         response.headers["ETag"] = etag
         response.headers["Cache-Control"] = "no-cache, max-age=0"

@@ -75,6 +75,12 @@ def test_widget_embed_returns_etag_304_deduplicates_hourly_writes_and_respects_d
     assert second.data == b""
     assert len(calls) == 1
 
+    # Cloudflare on-the-fly compression weakens ETag to W/"..."; weak revalidation must also return 304.
+    weak = client.get("/widget.js?tenant=EXAMPLE", headers={"If-None-Match": f"W/{etag}"})
+    assert weak.status_code == 304
+    assert weak.data == b""
+    assert len(calls) == 1
+
     # Immediate deactivation bypasses ETag/cache and never serves the widget.
     monkeypatch.setattr(tenant_access, "activation", lambda tenant: {"active": False, "status": "billing_suspended"})
     paused = client.get("/widget.js?tenant=EXAMPLE", headers={"If-None-Match": etag})
