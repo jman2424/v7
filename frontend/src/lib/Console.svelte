@@ -9,18 +9,15 @@
   import SectionSearch from './SectionSearch.svelte';
   import PlatformLogo from './PlatformLogo.svelte';
   import {subscriptionCreditAlerts} from './subscription-format';
-  import Conversations from './Conversations.svelte';
   import type { Widget, PreviewTheme } from './widgetAppearance';
   import LanguagePicker from './LanguagePicker.svelte';
   import CookiePreferences from './CookiePreferences.svelte';
   import NavigationIcon from './NavigationIcon.svelte';
   import WorkspaceNav from './WorkspaceNav.svelte';
-  import WorkspaceHome from './WorkspaceHome.svelte';
   import OfferingPicker from './OfferingPicker.svelte';
   import DraftGuard from './DraftGuard.svelte';
   import {hasUnsavedDrafts} from './draftNavigation';
   import ConfirmDialog from './ConfirmDialog.svelte';
-  import BillingOverview from './BillingOverview.svelte';
   import ApplicationsAlert from './ApplicationsAlert.svelte';
   import {workspaces,platformWorkspace,workspaceDefinitions,legacyLocation,resolveWorkspace,workspaceAllowed,workspaceHref,sectionHref,type Workspace} from './workspaceArchitecture';
   import { initialiseLanguage, t } from './i18n';
@@ -1912,8 +1909,8 @@
       {#if !canEditCurrent}<p class="notice" role="status">You have view-only access. Ask your business owner for permission to edit this information.</p>{/if}
       {#if dirtyResources.includes(currentDraftKey)}<div class="draft-strip" role="status"><span>{$t('Unsaved changes · Your draft stays here while you move between business views.')}</span><button on:click={discardDraft}>Discard changes</button></div>{/if}
       {#if oidcNotice}<p class="notice" role="status">{$t(oidcNotice)}</p>{/if}
-      {#if section === 'home'}{#key tenant}<WorkspaceHome {tenant} name={businessName} {activation} configured={tenants.find(item=>item.key===tenant)?.widget_configured??null} permissions={user.permissions||[]} {insights} refreshActivity={()=>loadInsights(tenant)} activityReady={insightsAvailable} activityLoading={insightsBusy} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
-      {#if section === 'billing-overview'}{#key tenant}<BillingOverview {tenant} {canViewCosts} {canViewSubscriptions} apiPrefix={import.meta.env.DEV?'/api':''}/>{/key}{/if}
+      {#if section === 'home'}{#key tenant}{#await import('./WorkspaceHome.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedHome}<svelte:component this={loadedHome.default} {tenant} name={businessName} {activation} configured={tenants.find(item=>item.key===tenant)?.widget_configured??null} permissions={user.permissions||[]} {insights} refreshActivity={()=>loadInsights(tenant)} activityReady={insightsAvailable} activityLoading={insightsBusy} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
+      {#if section === 'billing-overview'}{#key tenant}{#await import('./BillingOverview.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBillingOverview}<svelte:component this={loadedBillingOverview.default} {tenant} {canViewCosts} {canViewSubscriptions} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'spending' && canViewCosts}{#key tenant}{#await import('./AIBudget.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAIBudget}<svelte:component this={loadedAIBudget.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} {canViewCosts} canManageBilling={isPlatform||isOwner} presentation="history" apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'cookies'}<section class="surface"><div class="surface-body"><h2>Make this workspace yours</h2><p>Essential cookies keep sign-in and security working. You choose whether to save language preferences and allow optional analytics.</p><button class="primary" on:click={(event)=>cookiePreferences?.showPreferences(event.currentTarget)}>Manage cookie preferences</button><p><a href="/cookies">Read the cookie policy</a></p></div></section>{/if}
       {#if section === 'phone' || section === 'email'}{#key tenant+section}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} channel={section} ownerSetup={isOwner||isPlatform} showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
@@ -1939,7 +1936,7 @@
 
       {#if section === 'conversations'}
         {#if mayOpenScreen('operations')}<div class="message-views" role="group" aria-label="Messages and follow-ups"><button class:active={messagePanel==='history'} aria-pressed={messagePanel==='history'} on:click={()=>messagePanel='history'}>Conversation inbox</button><button class:active={messagePanel==='approvals'} aria-pressed={messagePanel==='approvals'} on:click={()=>{messagePanel='approvals';approvalsOpened=true;}}>Approvals & follow-ups</button></div>{/if}
-        <div hidden={messagePanel!=='history'}><Conversations activityAllowed={mayOpenScreen('phone')} phoneHref={mayOpenScreen('phone')?sectionHref(base,'phone',tenant):''} showViewSwitcher={false} {tenant} apiPrefix={import.meta.env.DEV?'/api':''}/></div>
+        <div hidden={messagePanel!=='history'}>{#await import('./Conversations.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConversations}<svelte:component this={loadedConversations.default} activityAllowed={mayOpenScreen('phone')} phoneHref={mayOpenScreen('phone')?sectionHref(base,'phone',tenant):''} showViewSwitcher={false} {tenant} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
         {#if approvalsOpened&&mayOpenScreen('operations')}<div hidden={messagePanel!=='approvals'}>{#key tenant}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} presentation="activity" showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</div>{/if}
       {/if}
       {#if section === 'usage'}
@@ -1981,7 +1978,7 @@
       {/if}
 
       {#if section === 'statistics'}
-        {#key tenant}{#await import('./Statistics.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedStatistics}<svelte:component this={loadedStatistics.default} initialView={workspacePanel} {tenant} {businessName} {csrf} canRecordSales={isPlatform || user.roles.includes('business_owner')} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}        <details class="customer-question-report" bind:open={commonQuestionsOpen}><summary>Frequently asked customer questions</summary>{#if commonQuestionsOpen}<Conversations {tenant} initialView="questions" showViewSwitcher={false} apiPrefix={import.meta.env.DEV?'/api':''}/>{/if}</details>
+        {#key tenant}{#await import('./Statistics.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedStatistics}<svelte:component this={loadedStatistics.default} initialView={workspacePanel} {tenant} {businessName} {csrf} canRecordSales={isPlatform || user.roles.includes('business_owner')} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}        <details class="customer-question-report" bind:open={commonQuestionsOpen}><summary>Frequently asked customer questions</summary>{#if commonQuestionsOpen}{#await import('./Conversations.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedQuestions}<svelte:component this={loadedQuestions.default} {tenant} initialView="questions" showViewSwitcher={false} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/if}</details>
 
       {/if}
       {#if section === 'whatsapp-qr'}

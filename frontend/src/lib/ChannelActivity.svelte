@@ -54,46 +54,37 @@
   onMount(()=>{if(open)void load();return ()=>controller?.abort();});
 </script>
 
-<section>
-  <button aria-expanded={open} on:click={()=>{open=!open;if(open)void load();}}>Channel activity {open?'−':'+'}</button>
+<section class="my-4 rounded-panel border border-v7-line bg-v7-surface p-4 text-v7-ink [overflow-wrap:anywhere]">
+  <button class="inline-flex min-h-11 items-center gap-2 rounded-control border border-v7-control-line bg-v7-soft px-3.5 py-2 text-sm font-semibold text-v7-ink" aria-expanded={open} on:click={()=>{open=!open;if(open)void load();}}>Channel activity {open?'−':'+'}</button>
   {#if open}
-    <p>{tenant} · {channel||'All channels'} · Latest 100 matches within 14 days. Use the Channel filter above.</p>
-    {#if channel in configured}<p>{channel==='whatsapp'?'Meta':channel} · {configured[channel]?'Configured':'Setup incomplete'} · Local settings only</p>{/if}
-    <p>A test or incoming event does not prove reply delivery.</p>
-    <form on:submit|preventDefault={load}>
-      <label>Status reached<select bind:value={status}><option value="">Any</option>
+    <p class="mt-3 text-sm leading-relaxed text-v7-muted">{tenant} · {channel||'All channels'} · Latest 100 matches within 14 days. Use the Channel filter above.</p>
+    {#if channel in configured}<p class="text-sm font-medium text-v7-ink-soft">{channel==='whatsapp'?'Meta':channel} · {configured[channel]?'Configured':'Setup incomplete'} · Local settings only</p>{/if}
+    <p class="text-xs text-v7-muted">A test or incoming event does not prove reply delivery.</p>
+    <form class="my-3 flex flex-wrap items-end gap-2.5" on:submit|preventDefault={load}>
+      <label class="grid max-w-full gap-1 text-xs font-semibold text-v7-muted">Status reached<select class="min-h-11 rounded-control border border-v7-control-line bg-v7-surface px-3 py-2 text-sm text-v7-ink" bind:value={status}><option value="">Any</option>
         {#each ['received','sample_test','blocked','duplicate','queued','drafted','needs_review','handoff','approved','playback_requested','accepted','delivered','bounced','uncertain','attempt_failed','failed'] as value}
           <option {value}>{label(value)}</option>
         {/each}
       </select></label>
-      <label>Day (UTC)<input type="date" bind:value={day}/></label>
-      <button>Refresh</button>
+      <label class="grid max-w-full gap-1 text-xs font-semibold text-v7-muted">Day (UTC)<input class="min-h-11 rounded-control border border-v7-control-line bg-v7-surface px-3 py-2 text-sm text-v7-ink" type="date" bind:value={day}/></label>
+      <button class="min-h-11 rounded-control border border-v7-accent bg-v7-accent px-4 py-2 text-sm font-semibold text-white">Refresh</button>
     </form>
-    {#if channel==='phone' && phoneHref}<a href={phoneHref}>Open Phone Activity</a>{/if}
-    {#if busy}<p role="status">Loading activity…</p>
-    {:else if error}<p role="alert">Activity unavailable. Refresh to retry.</p>
+    {#if channel==='phone' && phoneHref}<a class="text-sm font-semibold text-v7-link underline" href={phoneHref}>Open Phone Activity</a>{/if}
+    {#if busy}<p class="text-sm text-v7-muted" role="status">Loading activity…</p>
+    {:else if error}<p class="rounded-control border border-v7-danger bg-v7-danger-soft p-3 text-sm text-v7-danger" role="alert">Activity unavailable. Refresh to retry.</p>
     {:else}
       {#each traces as t}
-        <details>
-          <summary>{t.channel} · {new Date(t.steps[0].stamp*1000).toLocaleString()} · {summary(t)}</summary>
-          <p>{advice(t)} {t.channel==='phone'?'Whether the caller heard the answer is unknown.':''}</p>
-          <small>Trace {t.trace} · Account {t.account.slice(0,10)||'unknown'}</small>
-          <ol>{#each t.steps as step}
+        <details class="border-b border-v7-line py-3">
+          <summary class="cursor-pointer font-semibold text-v7-ink">{t.channel} · {new Date(t.steps[0].stamp*1000).toLocaleString()} · {summary(t)}</summary>
+          <p class="mt-2 text-sm leading-relaxed text-v7-ink-soft">{advice(t)} {t.channel==='phone'?'Whether the caller heard the answer is unknown.':''}</p>
+          <small class="block text-xs text-v7-muted">Trace {t.trace} · Account {t.account.slice(0,10)||'unknown'}</small>
+          <ol class="mt-2 list-decimal pl-5 text-sm leading-relaxed text-v7-ink-soft">{#each t.steps as step}
             <li>{new Date(step.stamp*1000).toISOString().slice(11,23)} UTC · {label(step.stage)}
               {step.elapsed===null?'':' · '+step.elapsed+' ms'} {step.reason}</li>
           {/each}</ol>
-          {#if provider[t.channel]}<a href={provider[t.channel]} target="_blank" rel="noreferrer">Provider diagnostics ↗</a>{/if}
+          {#if provider[t.channel]}<a class="mt-2 inline-block text-sm font-semibold text-v7-link underline" href={provider[t.channel]} target="_blank" rel="noreferrer">Provider diagnostics ↗</a>{/if}
         </details>
-      {:else}<p>No matching events recorded by V7. If you expected a message, check provider logs. The cause is unknown.</p>{/each}
+      {:else}<p class="text-sm text-v7-muted">No matching events recorded by V7. If you expected a message, check provider logs. The cause is unknown.</p>{/each}
     {/if}
   {/if}
 </section>
-<style>
-  section{margin:1rem 0;overflow-wrap:anywhere}
-  form{display:flex;flex-wrap:wrap;align-items:end;gap:.6rem;margin-bottom:.8rem}
-  label{display:grid;gap:.25rem;max-width:100%}
-  details{padding:.85rem 0;border-bottom:1px solid #71887955}
-  summary{cursor:pointer;font-weight:600}
-  p,li{font-size:.9rem;line-height:1.55}
-  ol{padding-left:1.4rem}
-</style>

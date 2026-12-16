@@ -1,5 +1,29 @@
 /* Colour, type, spacing and shape come from the shared token file (see DESIGN.md). */
 @import '../../dashboard/static/css/tokens.css';
+/* Tailwind v4 theme + utilities only (no Preflight) so existing console journeys keep exact styling. */
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@theme {
+  --color-v7-canvas: var(--v7-canvas);
+  --color-v7-surface: var(--v7-surface);
+  --color-v7-soft: var(--v7-soft);
+  --color-v7-tint: var(--v7-tint);
+  --color-v7-tint-line: var(--v7-tint-line);
+  --color-v7-line: var(--v7-line);
+  --color-v7-control-line: var(--v7-control-line);
+  --color-v7-ink: var(--v7-ink);
+  --color-v7-ink-soft: var(--v7-ink-soft);
+  --color-v7-muted: var(--v7-muted);
+  --color-v7-brand: var(--v7-brand);
+  --color-v7-accent: var(--v7-accent);
+  --color-v7-accent-hover: var(--v7-accent-hover);
+  --color-v7-link: var(--v7-link);
+  --color-v7-danger: var(--v7-danger);
+  --color-v7-danger-soft: var(--v7-danger-soft);
+  --radius-panel: var(--v7-radius-panel);
+  --radius-control: var(--v7-radius-control);
+}
 
 :root {
   font-family: var(--v7-font-body);
