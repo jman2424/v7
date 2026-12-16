@@ -719,3 +719,28 @@ def test_after_hours_repair_quote_explains_capture_and_inbox(client, monkeypatch
         assert 'Sales & Customers' in res['reply']
         assert 'nothing is booked or charged automatically' in res['reply']
         assert res['actions'][0]['url'] == 'https://vertex-seven.com/#enquiry-example'
+
+
+@pytest.mark.parametrize('question', [
+    'Where can I get the subscription?',
+    'a place to sign up',
+    "we're can I get the subscription",
+    'Can I subscribe to Starter?',
+])
+def test_whatsapp_signup_has_a_verified_application_link(client, monkeypatch, question):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        result = handler.handle(question, SimpleNamespace(tenant='VERTEX', channel='whatsapp'), {})
+        result = handler.finalize_navigation(result, 'whatsapp')
+        assert result['reply'].count('https://vertex-seven.com/console/?apply=1') == 1
+        assert 'approv' in result['reply'].lower()
+
+
+def test_whatsapp_does_not_render_unverified_action_urls(client, monkeypatch):
+    with client.application.app_context():
+        handler = _make_vertex_handler(client, monkeypatch)
+        result = handler.finalize_navigation({
+            'reply': 'Hello.',
+            'actions': [{'type': 'navigate', 'label': 'Continue', 'url': 'https://unknown.example/'}],
+        }, 'whatsapp')
+        assert result['reply'] == 'Hello.'
