@@ -77,6 +77,9 @@ def _ensure_columns(con: sqlite3.Connection, table: str, wanted: Dict[str, str])
                 pass
 
 
+_WAL_INITIALIZED: set[tuple[str, int, int]] = set()
+
+
 # ---------------------------------------------------------------------
 # Service
 # ---------------------------------------------------------------------
@@ -94,11 +97,24 @@ class AnalyticsService:
     def _conn(self) -> sqlite3.Connection:
         if analytics_db._using_postgres():
             raise RuntimeError("Analytics database caller requires PostgreSQL port")
-        os.makedirs(os.path.dirname(self.db_path) or ".", exist_ok=True)
+        try:
+            st = os.stat(self.db_path)
+            wal_key: Optional[tuple[str, int, int]] = (self.db_path, st.st_ino, st.st_dev) if st.st_size > 0 else None
+        except OSError:
+            wal_key = None
+        if wal_key is None or wal_key not in _WAL_INITIALIZED:
+            os.makedirs(os.path.dirname(self.db_path) or ".", exist_ok=True)
         con = sqlite3.connect(self.db_path, timeout=30, check_same_thread=False)
         con.row_factory = sqlite3.Row
         try:
-            con.execute("PRAGMA journal_mode=WAL;")
+            if wal_key is None or wal_key not in _WAL_INITIALIZED:
+                con.execute("PRAGMA journal_mode=WAL;")
+                try:
+                    st = os.stat(self.db_path)
+                    if st.st_size > 0:
+                        _WAL_INITIALIZED.add((self.db_path, st.st_ino, st.st_dev))
+                except OSError:
+                    pass
             con.execute("PRAGMA synchronous=NORMAL;")
             con.execute("PRAGMA foreign_keys=ON;")
             con.execute("PRAGMA busy_timeout=30000;")

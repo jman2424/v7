@@ -102,3 +102,43 @@ def test_activation_memoizes_within_customer_request_only(app, monkeypatch):
         tenant_access.activation("EXAMPLE")
         tenant_access.activation("EXAMPLE")
     assert count["n"] == 3
+
+
+def test_safe_formatter_immediately_tracks_secret_env_rotation(monkeypatch):
+    """Cached secret regex invalidates immediately when env secrets are added or rotated."""
+    import logging
+
+    from app.logging_setup import SafeFormatter
+
+    fmt = SafeFormatter("%(message)s")
+    monkeypatch.setenv("V7_ROTATED_TEST_TOKEN", "first+secret/value 111")
+    rec1 = logging.LogRecord("t", logging.INFO, __file__, 1, "raw=first+secret/value 111 enc=first%2Bsecret%2Fvalue%20111", (), None)
+    out1 = fmt.format(rec1)
+    assert "first+secret" not in out1
+    assert "first%2Bsecret" not in out1
+
+    # Rotating the env value must invalidate the snapshot cache on the very next call.
+    monkeypatch.setenv("V7_ROTATED_TEST_TOKEN", "second+secret/value 222")
+    rec2 = logging.LogRecord("t", logging.INFO, __file__, 1, "raw=second+secret/value 222 enc=second%2Bsecret%2Fvalue+222", (), None)
+    out2 = fmt.format(rec2)
+    assert "second+secret" not in out2
+    assert "second%2Bsecret" not in out2
+
+
+def test_analytics_service_caches_wal_setup_per_sqlite_file(tmp_path, monkeypatch):
+    """AnalyticsService runs PRAGMA journal_mode=WAL once per DB inode instead of per connection."""
+    from types import SimpleNamespace
+
+    from service import analytics_service
+
+    db_path = tmp_path / "analytics.db"
+    monkeypatch.setenv("V7_STORAGE_BACKEND", "sqlite")
+    monkeypatch.setenv("ANALYTICS_DB_PATH", str(db_path))
+    analytics_service._WAL_INITIALIZED.clear()
+
+    svc = analytics_service.AnalyticsService(settings=SimpleNamespace())
+    assert len(analytics_service._WAL_INITIALIZED) == 1
+    with svc._conn() as con:
+        mode = con.execute("PRAGMA journal_mode;").fetchone()[0]
+        assert str(mode).lower() == "wal"
+    assert len(analytics_service._WAL_INITIALIZED) == 1

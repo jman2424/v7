@@ -6,13 +6,75 @@ import os
 import re
 import traceback
 from copy import copy
+from functools import lru_cache
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from threading import Lock
 from urllib.parse import quote, quote_plus
 
 from flask import g, has_request_context
 
 from app.config import Settings
+
+_SECRET_KEY_RE = re.compile(
+    r"(?:SECRET|TOKEN|PASSWORD|API_KEY|SERVICE_JSON|DSN|DATABASE_URL)",
+    re.IGNORECASE,
+)
+_QUERY_SECRET_RE = re.compile(
+    r"(?i)([?&](?:token|access_token|refresh_token|api_key|hub(?:\.|%2e)verify_token|code|password|client_secret)=)[^&\s]+"
+)
+_ENV_CACHE_LOCK = Lock()
+_ENV_CACHE: tuple[dict[object, object], re.Pattern[str] | None] | None = None
+
+
+@lru_cache(maxsize=16)
+def _compiled_secret_pattern(secret_values: tuple[str, ...]) -> re.Pattern[str] | None:
+    spellings: set[str] = set()
+    for value in secret_values:
+        spellings.add(value)
+        spellings.add(quote(value, safe=""))
+        spellings.add(quote_plus(value))
+    if not spellings:
+        return None
+    # Match longest spellings first so URL-encoded/compound values redact completely.
+    ordered = sorted(spellings, key=len, reverse=True)
+    return re.compile("|".join(re.escape(item) for item in ordered))
+
+
+def _scan_secret_pattern() -> re.Pattern[str] | None:
+    values: list[str] = []
+    for key, value in os.environ.items():
+        if value and len(value) >= 8 and _SECRET_KEY_RE.search(key):
+            values.append(value)
+    if not values:
+        return None
+    return _compiled_secret_pattern(tuple(sorted(set(values))))
+
+
+def _current_secret_pattern() -> re.Pattern[str] | None:
+    global _ENV_CACHE
+    raw = getattr(os.environ, "_data", None)
+    if not isinstance(raw, dict):
+        return _scan_secret_pattern()
+    cached = _ENV_CACHE
+    if cached is not None:
+        snapshot, pattern = cached
+        try:
+            if raw == snapshot:
+                return pattern
+        except RuntimeError:
+            pass
+    with _ENV_CACHE_LOCK:
+        cached = _ENV_CACHE
+        try:
+            if cached is not None and raw == cached[0]:
+                return cached[1]
+            copied = raw.copy()
+        except RuntimeError:
+            return _scan_secret_pattern()
+        compiled = _scan_secret_pattern()
+        _ENV_CACHE = (copied, compiled)
+        return compiled
 
 
 class SafeFormatter(logging.Formatter):
@@ -31,11 +93,10 @@ class SafeFormatter(logging.Formatter):
         elif isinstance(record.args, dict):
             record.args = {key: type(value).__name__ if isinstance(value, BaseException) else value for key, value in record.args.items()}
         output = super().format(record)
-        for key, value in os.environ.items():
-            if value and len(value) >= 8 and any(marker in key.upper() for marker in ("SECRET", "TOKEN", "PASSWORD", "API_KEY", "SERVICE_JSON", "DSN", "DATABASE_URL")):
-                for spelling in {value, quote(value, safe=""), quote_plus(value)}:
-                    output = output.replace(spelling, "[REDACTED]")
-        return re.sub(r"(?i)([?&](?:token|access_token|refresh_token|api_key|hub(?:\.|%2e)verify_token|code|password|client_secret)=)[^&\s]+", r"\1[REDACTED]", output)
+        secret_pattern = _current_secret_pattern()
+        if secret_pattern is not None:
+            output = secret_pattern.sub("[REDACTED]", output)
+        return _QUERY_SECRET_RE.sub(r"\1[REDACTED]", output)
 
 
 class RequestIdFilter(logging.Filter):
