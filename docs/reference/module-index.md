@@ -25,6 +25,8 @@ HTTP endpoints. One Flask blueprint per file.
 | Module | Purpose |
 |---|---|
 | `routes/admin_api_routes.py` | Management JSON API under /admin/api used by the owner console (tenant data, leads, statistics, settings). |
+| `routes/admin_channels_api.py` | Admin API routes for business channels, email setup, channel routing, and queued operations. |
+| `routes/admin_platform_api.py` | Admin API routes for platform overview, message limits, service kill switches, and retention. |
 | `routes/admin_routes.py` | Compatibility redirects for retired Flask dashboard URLs. |
 | `routes/ai_budget_routes.py` | AI Budget: authenticated tenant owners; provider finances: platform only. |
 | `routes/analytics_routes.py` | Authenticated, tenant-scoped analytics KPIs, rollups and CSV export. |
@@ -66,6 +68,7 @@ The three response strategies and the V7 planner and renderer.
 | `handlers/handler_v6.py` | V6 strategy: deterministic answer followed by an optional model rewrite. |
 | `handlers/handler_v7.py` | V7 strategy (default): grounded conversation, tools over tenant stores, planning and rendering. |
 | `handlers/renderer_v7.py` | V7 rendering: turns validated facts and a plan into the customer-facing reply. |
+| `handlers/v7_catalog_helpers.py` | Pure catalog projection, filtering, query-building, and alternative-ranking helpers for V7. |
 
 ## `service/`
 
