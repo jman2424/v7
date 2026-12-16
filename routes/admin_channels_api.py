@@ -24,9 +24,14 @@ def register_channel_routes(
     storage_fn,
     require_channel_owner_fn,
     audited_json_write_fn,
-    audit_operation_fn,
+    audit_operation_fn=None,
 ) -> None:
     """Attach business-channel and operations endpoints onto the shared authenticated admin_api blueprint."""
+
+    def _call_audit_operation(tenant, operation_id, action, result):
+        from routes import admin_api_routes as _api
+        fn = getattr(_api, '_audit_operation', audit_operation_fn)
+        return fn(tenant, operation_id, action, result)
 
     @bp.get('/business-channels')
     def api_business_channels_get():
@@ -233,7 +238,7 @@ def register_channel_routes(
                 return jsonify(error='channel_disabled'), 409
             # Audit the authorised instruction before mutating the queue. An audit
             # storage failure must not leave a reply approved for background sending.
-            audit_operation_fn(tenant, operation_id, 'business.operation.decision', data['decision'])
+            _call_audit_operation(tenant, operation_id, 'business.operation.decision', data['decision'])
             outcome = operations.decide(tenant, operation_id, data.get('version'), data.get('decision'), reply=data.get('reply'))
         except LookupError:
             abort(404)
@@ -264,7 +269,7 @@ def register_channel_routes(
         # Stable key and frozen payload protect against double clicks, timeouts and
         # forged customer-supplied action IDs. This endpoint never sends a reply.
         try:
-            audit_operation_fn(tenant, operation_id, 'business.operation.action', 'approved')
+            _call_audit_operation(tenant, operation_id, 'business.operation.action', 'approved')
             job = operations.begin_action(tenant, operation_id, data['version'], data['action'])
         except LookupError:
             abort(404)
@@ -285,5 +290,5 @@ def register_channel_routes(
         except Exception:
             operations.finish(tenant, job['id'], job['lease'], 'uncertain', reply=job['reply'], error_code='action_outcome_unknown')
             return jsonify(error='action_outcome_unknown'), 503
-        audit_operation_fn(tenant, operation_id, 'business.operation.action', outcome['status'])
+        _call_audit_operation(tenant, operation_id, 'business.operation.action', outcome['status'])
         return jsonify(ok=True, outcome=outcome, operation=operations.get(tenant, job['id']))
