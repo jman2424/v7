@@ -26,6 +26,34 @@ _threads = {}
 _retention_thread = None
 _pid = None
 _tenant_offsets = {'all': 0, 'phone': 0, 'background': 0}
+_job_waiters: dict[str, Event] = {}
+_MAX_JOB_WAITERS = 256
+
+
+def register_job_waiter(job_id: str) -> Event:
+    """Register an in-process completion signal before waking the worker."""
+    with _lock:
+        if len(_job_waiters) >= _MAX_JOB_WAITERS:
+            _job_waiters.clear()
+        signal = _job_waiters.get(job_id)
+        if signal is None:
+            signal = Event()
+            _job_waiters[job_id] = signal
+        return signal
+
+
+def notify_job_done(job_id: str) -> None:
+    """Wake any in-request waiter for ``job_id``."""
+    with _lock:
+        signal = _job_waiters.pop(job_id, None)
+    if signal is not None:
+        signal.set()
+
+
+def release_job_waiter(job_id: str) -> None:
+    """Remove an unused waiter after timeout or completion."""
+    with _lock:
+        _job_waiters.pop(job_id, None)
 
 
 def wake():
@@ -134,6 +162,7 @@ def process_one(container, tenant, *, lane='all'):
             trace_event(channel if channel in {'phone', 'email'} else 'worker', stage_name, state,
                         request_id=origin_rid, trace_id=activity_trace_key(workspace, channel, operation),
                         reason=kwargs.get('error_code') or '', elapsed_ms=(time.time() - started) * 1000)
+            notify_job_done(operation)
 
     try:
         if channel == 'workflow':

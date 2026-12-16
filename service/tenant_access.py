@@ -73,7 +73,26 @@ def owned_tenants(user):
         return keys
 
 
+_CUSTOMER_CACHE_PREFIXES = ('/chat_api', '/chat_ui', '/widget.js', '/whatsapp/', '/channels/')
+
+
 def activation(tenant):
+    from flask import g, has_request_context, request
+    cache = None
+    if has_request_context() and request.path.startswith(_CUSTOMER_CACHE_PREFIXES):
+        cache = g.get('_v7_activation_cache')
+        if cache is None:
+            cache = {}
+            g._v7_activation_cache = cache
+        elif tenant in cache:
+            return dict(cache[tenant])
+    result = _compute_activation(tenant)
+    if cache is not None:
+        cache[tenant] = dict(result)
+    return result
+
+
+def _compute_activation(tenant):
     from service.business_applications import ApplicationError, require_eligible
     try:
         require_eligible(tenant, activation=True)

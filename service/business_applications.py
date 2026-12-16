@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import os
 import re
 import secrets
 import time
@@ -209,9 +210,26 @@ def _json(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
 
 
+_SQLITE_SCHEMA_PATHS: set[tuple[str, int, int]] = set()
+
+
 def schema(db):
     if session_store._using_postgres():
         return
+    try:
+        row = db.execute('PRAGMA database_list').fetchone()
+        db_file = row[2] if row and len(row) >= 3 else ''
+    except Exception:
+        db_file = ''
+    sig = None
+    if db_file:
+        try:
+            st = os.stat(db_file)
+            sig = (db_file, st.st_ino, st.st_dev)
+            if sig in _SQLITE_SCHEMA_PATHS:
+                return
+        except OSError:
+            sig = None
     db.execute('''CREATE TABLE IF NOT EXISTS business_applications (
         tenant TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN
         ('PENDING_REVIEW','NEEDS_INFORMATION','APPROVED','REJECTED','EXPIRED','CANCELLED')),
@@ -236,6 +254,10 @@ def schema(db):
         available REAL NOT NULL, created REAL NOT NULL)''')
     db.execute('CREATE INDEX IF NOT EXISTS business_application_mail_queue ON business_application_notifications(state,available)')
     db.execute('CREATE INDEX IF NOT EXISTS business_application_mail_created ON business_application_notifications(created)')
+    if sig is not None:
+        if len(_SQLITE_SCHEMA_PATHS) > 128:
+            _SQLITE_SCHEMA_PATHS.clear()
+        _SQLITE_SCHEMA_PATHS.add(sig)
 
 
 @contextmanager

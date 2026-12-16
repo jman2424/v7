@@ -1,12 +1,16 @@
 """Public website chat: the /chat_ui iframe page, /widget.js embed script, /chat_api and voice transcription."""
 from __future__ import annotations
 
+from collections import OrderedDict
+from functools import lru_cache
+import hashlib
 import inspect
 import json
 import logging
 import os
 import re
 import secrets
+from threading import Lock
 import time
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
@@ -804,19 +808,56 @@ def _extract_message_id(ev: dict) -> str:
 # - If analytics_db doesn't support message_id yet, we auto-drop the kwarg.
 # - If it fails, we LOG the failure so you can actually fix it.
 # ---------------------------------------------------------------------
-def _call_compat(fn, kwargs: dict) -> None:
-    sig = None
+_EMBED_SCRIPT_CACHE: OrderedDict[tuple[str, str], tuple[str, str]] = OrderedDict()
+_EMBED_ACTIVITY_SEEN: OrderedDict[tuple[str, str, int], bool] = OrderedDict()
+_EMBED_CACHE_LOCK = Lock()
+_MAX_EMBED_CACHE = 64
+_MAX_EMBED_SEEN = 512
+
+
+def _cached_embed_javascript(tenant: str, branding: Dict[str, Any]) -> tuple[str, str]:
+    """Memoize rendered widget bootstrap JS and strong ETag by tenant + branding digest."""
+    digest = hashlib.sha256(json.dumps(branding, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()[:24]
+    key = (tenant, digest)
+    with _EMBED_CACHE_LOCK:
+        hit = _EMBED_SCRIPT_CACHE.get(key)
+        if hit is not None:
+            _EMBED_SCRIPT_CACHE.move_to_end(key)
+            return hit
+    script = _embed_javascript(tenant, branding)
+    etag = '"' + hashlib.sha256(script.encode("utf-8")).hexdigest()[:24] + '"'
+    with _EMBED_CACHE_LOCK:
+        _EMBED_SCRIPT_CACHE[key] = (script, etag)
+        _EMBED_SCRIPT_CACHE.move_to_end(key)
+        while len(_EMBED_SCRIPT_CACHE) > _MAX_EMBED_CACHE:
+            _EMBED_SCRIPT_CACHE.popitem(last=False)
+    return script, etag
+
+
+def _should_record_embed_hit(storage_root: str, tenant: str, hour_bucket: int) -> bool:
+    """Write the hourly script_requested DB milestone once per tenant/hour per process."""
+    key = (storage_root, tenant, hour_bucket)
+    with _EMBED_CACHE_LOCK:
+        if key in _EMBED_ACTIVITY_SEEN:
+            _EMBED_ACTIVITY_SEEN.move_to_end(key)
+            return False
+        _EMBED_ACTIVITY_SEEN[key] = True
+        while len(_EMBED_ACTIVITY_SEEN) > _MAX_EMBED_SEEN:
+            _EMBED_ACTIVITY_SEEN.popitem(last=False)
+        return True
+
+
+@lru_cache(maxsize=32)
+def _callable_params(fn) -> frozenset[str] | None:
     try:
-        sig = inspect.signature(fn)
+        return frozenset(inspect.signature(fn).parameters.keys())
     except Exception:
-        sig = None
+        return None
 
-    if sig is not None:
-        allowed = set(sig.parameters.keys())
-        cleaned = {k: v for k, v in kwargs.items() if k in allowed}
-    else:
-        cleaned = kwargs
 
+def _call_compat(fn, kwargs: dict) -> None:
+    allowed = _callable_params(fn)
+    cleaned = {k: v for k, v in kwargs.items() if k in allowed} if allowed is not None else kwargs
     fn(**cleaned)
 
 
@@ -893,17 +934,32 @@ def chat_ui():
 @bp.get("/widget.js")
 def widget_embed():
     tenant = request.args.get("tenant") or get_container().settings.BUSINESS_KEY
-    if _unavailable_notice(tenant):
+    try:
+        c = get_container().for_tenant(tenant)
+    except (ValueError, FileNotFoundError):
+        response = jsonify(error="unknown_tenant")
+        response.status_code = 404
+        abort(response)
+    if _unavailable_notice(tenant, c):
         # An unpaid or unapproved business shows no widget and no script error
         # on its own website.
         response = Response("/* V7 assistant unavailable */\n", mimetype="application/javascript")
         response.headers["Cache-Control"] = "no-cache, max-age=0"
         return response
-    c = _tenant_container(tenant)
     tenant = c.settings.BUSINESS_KEY
-    from service.channel_activity import record
-    record(tenant, 'web', 'embed:'+str(int(time.time()//3600)), 'script_requested',account=tenant)
-    response = Response(_embed_javascript(tenant, _branding(c)), mimetype="application/javascript")
+    hour_bucket = int(time.time() // 3600)
+    storage_root = str(getattr(c.storage, "business_root", ""))
+    if _should_record_embed_hit(storage_root, tenant, hour_bucket):
+        from service.channel_activity import record
+        record(tenant, 'web', 'embed:' + str(hour_bucket), 'script_requested', account=tenant)
+    script, etag = _cached_embed_javascript(tenant, _branding(c))
+    if request.headers.get("If-None-Match") == etag:
+        response = Response(status=304)
+        response.headers["ETag"] = etag
+        response.headers["Cache-Control"] = "no-cache, max-age=0"
+        return response
+    response = Response(script, mimetype="application/javascript")
+    response.headers["ETag"] = etag
     response.headers["Cache-Control"] = "no-cache, max-age=0"
     return response
 

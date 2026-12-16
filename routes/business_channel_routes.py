@@ -26,6 +26,25 @@ bp = Blueprint('business_channels', __name__, url_prefix='/channels')
 _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
 _MAX_CALL_TURNS = 12
 _MAX_CALL_POLLS = 20
+_MAX_INLINE_WAIT_MS = 2500
+
+
+def _phone_inline_wait_seconds() -> float:
+    """Bounded in-request wait before Twilio <Pause><Redirect> polling.
+
+    Defaults to 1800ms in production to skip the 1-second poll penalty on fast
+    turns, and 0ms during unit tests unless V7_PHONE_INLINE_WAIT_MS is set.
+    """
+    raw = os.getenv('V7_PHONE_INLINE_WAIT_MS')
+    if raw is None:
+        default_ms = 0 if current_app.testing else 1800
+    else:
+        try:
+            default_ms = int(raw.strip())
+        except ValueError:
+            default_ms = 0
+    clamped = max(0, min(_MAX_INLINE_WAIT_MS, default_ms))
+    return clamped / 1000.0
 
 # Twilio Amazon Polly Neural voices for natural telephony speech per language.
 _NEURAL_VOICES = {
@@ -460,7 +479,17 @@ def phone_turn():
                 source='twilio', trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
                 elapsed_ms=(time.time() - turn_started) * 1000)
     if job['state'] in {'queued', 'processing'}:
+        inline_wait = _phone_inline_wait_seconds() if (not review and config['mode'] == 'automatic') else 0.0
+        waiter = channel_worker.register_job_waiter(job['id']) if inline_wait > 0 else None
         channel_worker.wake()
+        if waiter is not None:
+            try:
+                if waiter.wait(timeout=inline_wait):
+                    refreshed = operations.get(call.tenant, job['id'])
+                    if refreshed:
+                        job = refreshed
+            finally:
+                channel_worker.release_job_waiter(job['id'])
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
         return _hand_over(response, call, turn, config, call_mode)
     return _reply_to_phone_job(response, call, job, turn, config)
