@@ -16,7 +16,8 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import VoiceResponse
 
 from connectors import business_email
-from service.channel_activity import record, receipt
+from service.channel_activity import key as activity_trace_key, record, receipt
+from service.request_trace import current_request_id, trace_event
 from routes import get_container
 from service import business_channels as channels, business_operations as operations, channel_worker
 from service.ai_disclosure import phone_copy
@@ -89,7 +90,8 @@ def _phone_signer():
 
 
 def _ignored_email(reason):
-    current_app.logger.info('email_intake outcome=ignored reason=%s', reason)
+    current_app.logger.info('email_intake outcome=ignored reason=%s request_id=%s', reason, current_request_id())
+    trace_event('email', 'skipped', 'ignored', reason=reason)
     return jsonify(ok=True, ignored=True)
 
 
@@ -100,6 +102,7 @@ def email_webhook():
         abort(503)
     raw = request.get_data()
     if not business_email.verify(raw, request.headers, secret):
+        trace_event('email', 'verified', 'rejected', source='resend', reason='signature_rejected', level=30)
         abort(403)
     try:
         event = json.loads(raw)
@@ -117,6 +120,7 @@ def email_webhook():
         owners = {routes[a] for a, value in channels.email_senders().items() if value == sender and a in routes}
         if len(owners) == 1:
             receipt(owners.pop(), 'email', data.get('email_id'), event['type'].split('.')[1])
+            trace_event('email', 'delivered', 'receipt_recorded', source='resend', status=event['type'].split('.')[1])
         return jsonify(ok=True)
     if event.get('type') not in {'email.received', 'inbox.email.received'}:
         return _ignored_email('unsupported_event_type')
@@ -177,15 +181,20 @@ def email_webhook():
         job, created = operations.enqueue(tenant, 'email', data['email_id'],
             'email:'+hashlib.sha256((tenant+'\0'+conversation_key).encode()).hexdigest(), sender,
             {'email_id': data['email_id'], 'recipient': recipient, 'sending_address': sending_address,
-             'mode_at_intake': config['mode'], **extras},
+             'mode_at_intake': config['mode'], 'origin_request_id': current_request_id(), **extras},
             daily_limit=config['daily_limit'])
     except ValueError as exc:
         if str(exc) in {'channel_daily_limit', 'channel_sender_limit'}:
+            trace_event('email', 'skipped', 'blocked', source='resend', reason=str(exc))
             return jsonify(ok=True, limited=True)
         abort(400)
     record(tenant, 'email', job['id'], *(['received','verified','routed','queued'] if created else ['duplicate']),
            account=recipient)
-    current_app.logger.info('email_intake outcome=%s', 'queued' if created else 'duplicate_event')
+    trace_id = activity_trace_key(tenant, 'email', job['id'])
+    trace_event('email', 'routed' if created else 'skipped', 'queued' if created else 'duplicate',
+                source='resend', trace_id=trace_id, reason='' if created else 'duplicate_event')
+    current_app.logger.info('email_intake outcome=%s request_id=%s trace_id=%s',
+                            'queued' if created else 'duplicate_event', current_request_id(), trace_id)
     channel_worker.wake()
     return jsonify(ok=True, queued=created, reference=job['id'])
 
@@ -202,14 +211,18 @@ def _phone_context():
         abort(400)
     url = container.settings.BASE_URL.rstrip('/') + request.full_path.rstrip('?')
     if not RequestValidator(token).validate(url, request.form, request.headers.get('X-Twilio-Signature', '')):
+        trace_event('phone', 'verified', 'rejected', source='twilio', reason='signature_rejected', level=30)
         abort(403)
     if not hmac.compare_digest(account, request.form.get('AccountSid', '')):
+        trace_event('phone', 'verified', 'rejected', source='twilio', reason='account_sid_mismatch', level=30)
         abort(403)
     if request.form.get('Direction') != 'inbound':
+        trace_event('phone', 'verified', 'rejected', source='twilio', reason='non_inbound_direction', level=30)
         abort(403)
     called, call = request.form.get('To', ''), request.form.get('CallSid', '')
     tenant = bindings.get(called)
     if not tenant or not _SID.fullmatch(call) or not container.storage.tenant_exists(tenant):
+        trace_event('phone', 'routed', 'rejected', source='twilio', reason='recipient_unassigned', level=30)
         abort(403)
     source = request.form.get('From', '')
     if not channels.PHONE.fullmatch(source):
@@ -217,12 +230,14 @@ def _phone_context():
     from service.tenant_access import activation, unavailable_notice
     from service.service_controls import blocked
     if not activation(tenant)['active'] or blocked(tenant, 'phone'):
+        trace_event('phone', 'skipped', 'blocked', source='twilio', reason='workspace_unavailable')
         # A verified call to an unpaid or paused business hears how to reach it; no AI runs.
         response = VoiceResponse()
         _say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
         response.hangup()
         abort(_xml(response))
     if not channels.active(container.storage, tenant, 'phone'):
+        trace_event('phone', 'skipped', 'blocked', source='twilio', reason='channel_disabled')
         abort(503)
     return container, _PhoneCall(tenant, called, call, source)
 
@@ -251,6 +266,8 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
 def phone_incoming():
     container, call = _phone_context()
     config = channels.settings(container.storage, call.tenant)['phone']
+    trace_event('phone', 'received', 'opening_prompt', source='twilio',
+                trace_id=activity_trace_key(call.tenant, 'phone', call.sid))
     response = VoiceResponse()
     language = config['language']
     # Identification plays before Gather so barge-in cannot skip the notice.
@@ -319,6 +336,9 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
         record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'])
+        trace_event('phone', 'sent', 'playback_requested', source='twilio',
+                    trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
+                    elapsed_ms=(time.time() - job['created']) * 1000)
         if turn < _MAX_CALL_TURNS:
             # Start listening before the first word, including on declarative answers.
             prompt = job['reply'].rstrip()
@@ -414,7 +434,8 @@ def phone_turn():
             {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': text,
              'language': language,
              'mode_at_intake': 'review' if review else 'automatic',
-             'transcript_needs_review': low_confidence}, allow_public_answer=True,
+             'transcript_needs_review': low_confidence,
+             'origin_request_id': current_request_id()}, allow_public_answer=True,
             daily_limit=config['daily_limit'])
     except ValueError as exc:
         code = str(exc)
@@ -434,6 +455,10 @@ def phone_turn():
            account=call.recipient, started=turn_started,
            timings={'verified': (None,routed), 'routed':(turn_started,routed),
                     'received':(None,turn_started)})
+    trace_event('phone', 'routed' if created else 'skipped',
+                'public_answer' if public_answer else ('queued' if created else 'duplicate'),
+                source='twilio', trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
+                elapsed_ms=(time.time() - turn_started) * 1000)
     if job['state'] in {'queued', 'processing'}:
         channel_worker.wake()
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):

@@ -16,7 +16,7 @@ keepalive = int(os.getenv("WEB_KEEPALIVE", "5"))
 loglevel = os.getenv("LOG_LEVEL", "info")
 accesslog = "-"   # stdout
 # Never log the query string: provider verification/OAuth callbacks contain secrets.
-access_log_format = '%(t)s %(m)s %(U)s %(s)s %(b)s %(L)s'
+access_log_format = '%(t)s %(m)s %(U)s %(s)s %(b)s %(L)s rid=%({X-Request-ID}o)s'
 errorlog = "-"    # stderr
 capture_output = True
 

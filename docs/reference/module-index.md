@@ -165,6 +165,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/registration.py` | Verified owner onboarding and owner-approved, least-privilege join requests. |
 | `service/registration_mail.py` | Verification mail over authenticated TLS; never log codes or credentials. |
 | `service/reply_formatting.py` | Readable plain-text replies without dropping or inventing business facts. |
+| `service/request_trace.py` | Content-free channel trace logging correlating request_id and channel trace_id. |
 | `service/rewriter.py` | Optional model rewrite of a drafted reply; never adds facts and falls back to the draft. |
 | `service/router.py` | Deterministic intent and entity detection (postcode, product, delivery, branch) before any model call. |
 | `service/runtime_paths.py` | Single source of truth for where file-backed runtime state lives. |

@@ -16,7 +16,9 @@ import re
 from connectors import business_email
 from service import business_channels as channels, business_operations as operations
 from service.ai_disclosure import phone_copy
+from service.channel_activity import key as activity_trace_key
 from service.channel_intelligence import navigation_targets, needs_team, render_queued_reply
+from service.request_trace import trace_event
 
 _lock, _stop = Lock(), Event()
 _wake_events = {lane: Event() for lane in ('phone', 'background')}
@@ -39,8 +41,10 @@ def _shutdown():
 def _answer(container, job, text, *, phone_preview=False):
     tenant, channel = job['tenant'], job['channel']
     runtime = container.for_tenant(tenant)
+    origin_rid = (job.get('payload') or {}).get('origin_request_id')
+    rid = origin_rid if isinstance(origin_rid, str) and len(origin_rid) == 24 else secrets.token_hex(12)
     result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel='test' if phone_preview else channel,
-                                    metadata={'request_id': secrets.token_hex(12), 'source': 'console_test' if phone_preview else 'business_channel',
+                                    metadata={'request_id': rid, 'source': 'console_test' if phone_preview else 'business_channel',
                                               'preview_channel': 'phone' if phone_preview else None})
 
     def targets():
@@ -125,6 +129,11 @@ def process_one(container, tenant, *, lane='all'):
                 stages.append(state)
             record(workspace, channel, operation, *stages, provider=kwargs.get('provider_id'),
                    reason=kwargs.get('error_code'), started=started, timings=timings)
+            origin_rid = (job.get('payload') or {}).get('origin_request_id') or ''
+            stage_name = 'sent' if kwargs.get('provider_id') else ('failed' if state in {'failed', 'uncertain'} else 'processed')
+            trace_event(channel if channel in {'phone', 'email'} else 'worker', stage_name, state,
+                        request_id=origin_rid, trace_id=activity_trace_key(workspace, channel, operation),
+                        reason=kwargs.get('error_code') or '', elapsed_ms=(time.time() - started) * 1000)
 
     try:
         if channel == 'workflow':
