@@ -1451,8 +1451,16 @@ class MessageHandlerV7:
             from service.channel_intelligence import append_message_links
             agent = response.get('agent')
             selected = agent.get('navigation_ids') if isinstance(agent, dict) else []
+            selected = list(selected) if isinstance(selected, list) else []
+            action_urls = {action['url'] for action in (response.get('actions') or [])
+                           if isinstance(action, dict) and action.get('type') == 'navigate'
+                           and isinstance(action.get('url'), str) and action['url'].strip()}
+            if not selected and not action_urls:
+                return response
+            targets = navigation_targets(self, self.tenant_key)
+            selected.extend(row['id'] for row in targets if row['url'] in action_urls)
             if selected:
-                response['reply'] = append_message_links(response['reply'], navigation_targets(self, self.tenant_key), selected)
+                response['reply'] = append_message_links(response['reply'], targets, selected)
             return response
         if 'http' not in response['reply'] and not response.get('actions'):
             return response

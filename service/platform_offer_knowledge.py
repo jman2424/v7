@@ -908,6 +908,24 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         )
         return _finalize_buyer_reply(reply, 'platform_apply', question)
 
+    # Short, customer-facing signup requests are not channel setup or pricing questions.
+    signup_question = re.search(
+        r'\b(?:a\s+place\s+to\s+sign[ -]?up|sign[ -]?up\s+link|'
+        r'(?:(?:how|where|we[’\x27]re)\s+(?:(?:do|can|could)\s+)?(?:i|we)\s+|'
+        r'i\s+(?:want|would\s+like)\s+to\s+)'
+        r'(?:sign[ -]?up|apply|subscribe(?!\s+to\b)|get\s+(?:a|the)\s+subscription|'
+        r'(?:buy|purchase)\s+(?:a|the)\s+subscription))\b',
+        question, re.I,
+    )
+    if signup_question and not re.search(
+        r'\b(?:pricing|price|cost|how\s+much|set\s*up|whatsapp|meta|'
+        r'install|connect|cancel|renew|log\s*in|already\s+approved)\b', question, re.I,
+    ):
+        return _finalize_buyer_reply(
+            'Apply for V7 first. Applying is free. After approval, sign in to choose a plan and pay in Subscription.',
+            'platform_apply', question,
+        )
+
     # 11) What works without AI credit / when credit runs out.
     no_paid_ai = bool(re.search(
         r'\b(?:no|without)\s+(?:(?:optional|paid|prepaid)\s+)*(?:(?:ai\s+)?credits?|ai\s+replies|paid\s+replies)\b',
