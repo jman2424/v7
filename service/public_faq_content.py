@@ -40,17 +40,38 @@ def public_phone_answer(tenant, text):
     from service import plan_catalog, subscriptions
 
     question = ' '.join(text.casefold().replace('’', "'").split()).rstrip('?.!')
-    brand = r'(?:v\s*(?:7|seven)|vertex seven)'
-    intro = re.fullmatch(rf'(?:what is {brand}|what does {brand} do)', question)
+    # Keep every match anchored. A second request must go through the normal review gates.
+    question = re.sub(r'^(?:hi|hey|hello|okay|ok|yes|yeah)[,.!]? +', '', question)
+    question = re.sub(r',? please$', '', question)
+    brand = r'(?:v\s*(?:7|seven)|vertex (?:seven|7))(?: agents?)?'
+    product = rf'(?:it|that|this|{brand}|(?:the|your) (?:subscription|service|platform))'
+    intro = re.fullmatch(rf"(?:what(?:'s| is) {brand}|what (?:does {brand}|do you(?: guys)?) do)", question)
     monthly = re.fullmatch(
         rf"(?:(?:what(?:'s|s| is| are) |tell me |can you tell me )?"
         rf"(?:(?:the|your|{brand}) )?month(?:ly| lee) (?:pricing|prizing|prices?|costs?|rates?|price (?:in|ing))"
-        rf"|how much(?: (?:is (?:it|that|{brand})|do you charge))? (?:per|a|each) month)"
-        r"(?:,? please)?", question)
-    if not (intro or monthly) or not subscriptions.internal_business(tenant):
+        rf"|how much(?: (?:is {product}|do you charge))? (?:per|a|each) month"
+        rf"|how much (?:does {product} cost|is (?:the|your) subscription)(?: (?:monthly|(?:per|a|each) month))?"
+        r"|(?:(?:what are|show me|tell me about) )?(?:(?:the|your) )?(?:monthly )?(?:subscriptions|memberships|plans)"
+        r"|(?:no,? )?monthly(?: subscriptions)?"
+        rf"|what (?:are your prices|does {product} cost)|(?:your )?pricing)", question)
+    credit = re.fullmatch(
+        r"(?:(?:does (?:that|it|the subscription) include|do you include) (?:any )?ai (?:credits?|tokens?)"
+        r"|(?:is ai credit|are ai (?:credits|tokens)) included(?: in the (?:price|subscription))?)", question)
+    signup = re.fullmatch(
+        rf"(?:how (?:do|can) (?:i|we) (?:sign up|subscribe|apply|get started|(?:buy|purchase) {product})"
+        r"|where (?:do|can) i (?:buy it|apply|subscribe|sign up)"
+        r"|can i (?:sign up|apply|subscribe)(?: now)?)", question)
+    if not (intro or monthly or credit or signup) or not subscriptions.internal_business(tenant):
         return ''
     if intro:
         return 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
+    if credit:
+        return 'AI credit is separate. You can top up as needed.'
+    if signup:
+        from service import business_applications
+        if not business_applications.settings(public=True)['intake_enabled']:
+            return 'Applications are currently closed. Please contact the team about availability.'
+        return 'Apply on the Vertex Seven website. After approval, sign in and choose a plan under Subscription.'
     prices = []
     for plan in plan_catalog.public_plans():
         if not plan['purchasable']:

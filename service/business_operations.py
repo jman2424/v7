@@ -152,6 +152,18 @@ def channel_counts(tenant, minutes):
         return counts
 
 
+def recent_buyer_questions(job):
+    """Use only completed inbound turns in this sender's bound inbox thread."""
+    if not job.get('payload', {}).get('inbox_id'):
+        return []
+    with connection(job['tenant']) as db:
+        rows = db.execute("""SELECT payload FROM business_operations
+                             WHERE tenant=? AND channel='email' AND conversation_id=? AND source_address=?
+                             AND state='completed' AND created<? ORDER BY created DESC LIMIT 3""",
+                          (job['tenant'], job['conversation_id'], job['source_address'], job['created'])).fetchall()
+    return [json.loads(row['payload']).get('text', '') for row in reversed(rows)]
+
+
 def email_thread_hold(job):
     """Keep a conversation with its reviewer and bound unattended reply loops."""
     with connection(job['tenant']) as db:

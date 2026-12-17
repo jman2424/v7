@@ -6,8 +6,19 @@ MESSAGE_LABEL = 'AI assistant · AI-assisted reply'
 EMAIL_NOTICE = 'AI-assisted reply. Please check important details with the business team.'
 
 
-def message_reply(reply):
-    prefix = MESSAGE_LABEL + '\n\n'
+def valid_assistant_name(name):
+    return (isinstance(name, str) and len(name) <= 80 and name.isprintable()
+            and not any(mark in name for mark in ('://', '@', '·', '<', '>', 'www.')))
+
+
+def message_reply(reply, name=None):
+    label = MESSAGE_LABEL
+    if valid_assistant_name(name) and name.strip() and name.strip() != 'Sales Assistant':
+        custom = name.strip() + ' · AI-assisted reply'
+        # The link formatter budgets for the standard label. Keep facts and links intact.
+        if len(custom) + 2 + len(reply or '') <= 1600:
+            label = custom
+    prefix = label + '\n\n'
     return reply if not reply or reply.startswith(prefix) else prefix + reply
 
 
@@ -20,15 +31,14 @@ _PHONE = {
     'en': {
         'automatic': 'V Seven AI assistant. We save text, not audio.',
         'review': 'V Seven AI assistant. We save text, not audio.',
-        'question': 'How can I help? Press 0 to leave a team message.',
-        'message': 'Please say your enquiry and how you would like the team to contact you.',
+        'question': 'How can I help? Press 0 to leave a message.',
+        'message': 'Please say your message and how to reach you.',
         'retry': 'I did not hear you. Could you repeat that?',
         'unclear': 'I missed that. Could you say it again?',
         'silent': 'No enquiry was received or saved. Please contact the business using its website. Goodbye.',
-        'saved': 'Your message has been saved for the team to review. No booking or account change has been made. Thank you.',
-        'waiting': 'One moment, please.',
+        'saved': 'Message saved for the team to review. Thank you.',
         'limit': 'The automated service has reached its limit. Please contact the business using its website.',
-        'followup': 'Request saved for the team to review. No changes made.',
+        'followup': 'Request saved for the team to review.',
         'anything_else': 'Anything else?',
         'goodbye': 'Thank you for calling. Goodbye.',
         'unavailable': 'I cannot retrieve a reply for this call. Please contact the business using its website.',
@@ -44,7 +54,6 @@ _PHONE = {
         'unclear': 'Je n’ai pas bien compris. Répétez votre demande lentement ou appuyez sur 0 pour laisser un message à l’équipe.',
         'silent': 'Aucune demande n’a été reçue ni enregistrée. Veuillez contacter l’entreprise sur son site. Au revoir.',
         'saved': 'Votre message a été enregistré pour examen par l’équipe. Aucune réservation ni modification de compte n’a été effectuée. Merci.',
-        'waiting': 'Un instant, l’assistant IA consulte les informations de l’entreprise.',
         'limit': 'Le service automatisé a atteint sa limite. Veuillez contacter l’entreprise sur son site.',
         'followup': 'Votre demande a été enregistrée pour examen par l’équipe. Aucune réservation ni modification de compte n’a été effectuée.',
         'anything_else': 'Autre chose ?',
@@ -62,7 +71,6 @@ _PHONE = {
         'unclear': 'No he entendido bien. Repita su consulta despacio o pulse 0 para dejar un mensaje al equipo.',
         'silent': 'No se ha recibido ni guardado ninguna consulta. Contacte con la empresa a través de su web. Adiós.',
         'saved': 'Su mensaje se ha guardado para que el equipo lo revise. No se ha realizado ninguna reserva ni cambio de cuenta. Gracias.',
-        'waiting': 'Un momento, el asistente de IA consulta la información de la empresa.',
         'limit': 'El servicio automatizado ha alcanzado su límite. Contacte con la empresa a través de su web.',
         'followup': 'Su consulta se ha guardado para que el equipo la revise. No se ha realizado ninguna reserva ni cambio de cuenta.',
         'anything_else': '¿Algo más?',
@@ -80,7 +88,6 @@ _PHONE = {
         'unclear': 'Ich habe Sie nicht deutlich verstanden. Bitte wiederholen Sie Ihr Anliegen langsam oder drücken Sie 0 für eine Nachricht an das Team.',
         'silent': 'Es wurde kein Anliegen empfangen oder gespeichert. Bitte kontaktieren Sie das Unternehmen über seine Website. Auf Wiederhören.',
         'saved': 'Ihre Nachricht wurde zur Prüfung durch das Team gespeichert. Es wurde keine Buchung oder Kontoänderung vorgenommen. Vielen Dank.',
-        'waiting': 'Einen Moment, der KI-Assistent prüft die Unternehmensinformationen.',
         'limit': 'Der automatisierte Dienst hat sein Limit erreicht. Bitte kontaktieren Sie das Unternehmen über seine Website.',
         'followup': 'Ihr Anliegen wurde zur Prüfung durch das Team gespeichert. Es wurde keine Buchung oder Kontoänderung vorgenommen.',
         'anything_else': 'Noch etwas?',

@@ -430,19 +430,46 @@ class MessageHandlerV7:
                     'platform_plan_business': origin + '/console/subscription?plan=business',
                     'platform_plan_scale': origin + '/console/subscription?plan=scale',
                     'platform_apply': origin + '/console/?apply=1',
+                    'platform_subscription': origin + '/console/subscription',
                     'platform_contact': origin + '/contact',
                     'platform_quote_example': origin + '/#enquiry-example',
                     'platform_credit_terms': origin + '/ai-usage-pricing',
                     'platform_demo': origin + '/#demo',
                 }
-                target_url = destination_urls.get(target_dest_id, origin + '/#pricing')
+                target_url = destination_urls.get(target_dest_id)
                 targets = public_destinations(self.tenant_key, self.website_destinations)
-                targets += [row for row in self.website_destinations
-                            if row.get('enabled') and (row.get('id') == target_dest_id or row.get('url') == target_url)]
+                targets += [row for row in self.website_destinations if row.get('enabled')]
                 actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
                            for row in targets if row.get('id') == target_dest_id or row.get('url') == target_url][:1]
+                if target_dest_id == 'platform_apply':
+                    from service.business_applications import settings
+                    if not settings(public=True)['intake_enabled']:
+                        plan_answer = 'Applications are closed right now. Please contact the team about availability.'
+                        actions = []
+                    elif not actions:
+                        plan_answer += ' Ask the team for the application page.'
+                if channel == 'whatsapp' and target_dest_id == 'platform_plans' and not re.search(
+                        r'\b(?:link|page|url|site|website)\b', user_text, re.I):
+                    actions = []
+                if not target_dest_id and channel in {'web', 'test'} and 'per month' in plan_answer:
+                    actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
+                               for row in targets if row['id'] == 'platform_plans'][:1]
                 return self._wrap_reply(request_id=request_id, t0=t0, reply=plan_answer,
-                    intent='faq', plan=None, facts={'source':'current_platform_plans'}, entities={}, items=[], actions=actions)
+                    intent='faq', plan=None, facts={'source':'current_platform_plans', 'destination':target_dest_id},
+                    entities={}, items=[], actions=actions)
+
+            if channel == 'whatsapp':
+                from service.buyer_scope import requested_page, tenant_membership_reply
+                page = requested_page(user_text, self.website_destinations)
+                if not page and not platform_terms:
+                    page = tenant_membership_reply(user_text, platform_history, self._optional_faq_rows,
+                                                   self.website_destinations)
+                if page:
+                    lead, target = page
+                    actions = ([{'type': 'navigate', 'label': target['label'], 'url': target['url']}]
+                               if target else [])
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=lead, intent='faq',
+                        plan=None, facts={'source':'approved_navigation' if target else 'tenant_public_reply'}, entities={}, items=[], actions=actions)
 
             # A numbered choice is already grounded in the last displayed list.
             # Resolve it before retrieval/model routing can change its meaning.
@@ -1418,12 +1445,27 @@ class MessageHandlerV7:
             action_urls = {action['url'] for action in (response.get('actions') or [])
                            if isinstance(action, dict) and action.get('type') == 'navigate'
                            and isinstance(action.get('url'), str) and action['url'].strip()}
-            if not selected and not action_urls:
+            if not selected and not action_urls and not re.search(r'https?://', response['reply'], re.I):
                 return response
             targets = navigation_targets(self, self.tenant_key)
-            selected.extend(row['id'] for row in targets if row['url'] in action_urls)
-            if selected:
-                response['reply'] = append_message_links(response['reply'], targets, selected)
+            body, inline = buttonize_reply(response['reply'], targets)
+            # Resolve both model IDs and deterministic controls against this workspace.
+            # Never repeat a raw, unverified URL from a knowledge document.
+            if re.search(r'https?://', body, re.I):
+                body = 'Please ask the team to confirm the correct page.'
+            urls = [row['url'] for row in inline if row.get('type') == 'navigate']
+            urls.extend(sorted(action_urls))
+            by_url = {row['url']: row['id'] for row in targets}
+            selected = [by_url[url] for url in urls if url in by_url] + selected
+            approved = {row['id'] for row in targets if row.get('enabled', True)}
+            chosen = next((key for key in selected if isinstance(key, str) and key in approved), None)
+            if chosen:
+                body = re.sub(r'(?i)\b(?:click|tap|use) (?:the )?button(?: below)?\b', 'Use the link', body)
+                linked = append_message_links(body, targets, [chosen])
+                if linked == body:
+                    linked = append_message_links('Ask the team for details here.', targets, [chosen])
+                body = linked
+            response['reply'] = body
             return response
         if 'http' not in response['reply'] and not response.get('actions'):
             return response

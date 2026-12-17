@@ -80,4 +80,4 @@ def test_caller_hears_the_contact_message_and_the_call_ends(client, app, configu
     assert response.status_code == 200
     root = ElementTree.fromstring(response.data)
     assert [node.tag for node in root] == ['Say', 'Hangup']
-    assert root[0].text.startswith('This assistant is currently unavailable.')
+    assert root.findtext('Say/prosody').startswith('This assistant is currently unavailable.')

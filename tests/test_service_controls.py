@@ -134,4 +134,4 @@ def test_caller_to_a_paused_phone_line_hears_how_to_reach_the_business(client, a
     response = phone(client, app)
     root = ElementTree.fromstring(response.data)
     assert [node.tag for node in root] == ['Say', 'Hangup']
-    assert root[0].text.startswith(NOTICE)
+    assert root.findtext('Say/prosody').startswith(NOTICE)

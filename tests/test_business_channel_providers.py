@@ -175,7 +175,7 @@ def test_phone_signature_call_binding_and_memory(client, app, configured, monkey
     incoming=phone(client,app)
     assert incoming.status_code==200
     gather=ElementTree.fromstring(incoming.data).find('Gather')
-    assert 'AI assistant' in ElementTree.fromstring(incoming.data).find('Say').text
+    assert 'AI assistant' in ElementTree.fromstring(incoming.data).findtext('Say/prosody')
     assert list(ElementTree.fromstring(incoming.data))[0].tag == 'Say'
     path=gather.attrib['action']
     assert phone(client,app,path,CallSid='CA'+'3'*32,SpeechResult='Opening hours?').status_code==403
@@ -268,6 +268,8 @@ def test_review_phone_saves_message_without_ai_or_send(client, app, configured, 
 def test_worker_moves_on_after_one_tenant_failure(configured, monkeypatch):
     monkeypatch.setenv('V7_EMAIL_ROUTES_JSON','{"broken@example.com":"BROKEN","business@example.com":"EXAMPLE"}')
     monkeypatch.delenv('V7_PHONE_ROUTES_JSON',raising=False)
+    from service import channel_routes
+    channel_routes.invalidate()
     monkeypatch.setattr(type(configured.storage),'tenant_keys',lambda _:pytest.fail('Background work used admin-session listing'))
     real_settings=channels.settings
     def settings(storage,tenant):

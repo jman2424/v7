@@ -204,6 +204,8 @@ def public_destinations(tenant, configured):
          'purpose':'Compare current platform subscription plans and assistance fees.'},
         {'id':'platform_apply','label':'Apply for V7','url':origin+'/console/?apply=1',
          'purpose':'Submit your business details for approval; no payment is taken when applying.'},
+        {'id':'platform_subscription','label':'Manage subscription','url':origin+'/console/subscription',
+         'purpose':'Sign in to manage a subscription. Opening the page does not change a plan.'},
         {'id':'platform_contact','label':'Contact Vertex Seven','url':origin+'/contact',
          'purpose':'Send an enquiry to the Vertex Seven team or reach us by email.'},
         {'id':'platform_quote_example','label':'See quote walkthrough','url':origin+'/#enquiry-example',
@@ -249,7 +251,7 @@ def public_plan_context(tenant):
         'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off £10, £25 or £50 packs or set up a monthly scheduled AI credit payment (£10, £25 or £50/month) in AI Budget. There is no fixed message allowance. Usage depends on the selected model and tokens.',
         'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
         'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp plus more locations and staff. Scale adds experimental phone calling and higher limits.',
-        'application_vs_payment': 'All three plans are open. Applying submits your business details for approval with no payment taken; after approval you choose a plan and pay in Subscription.',
+        'application_vs_payment': 'Only plans marked purchasable are available. Applying submits your business details for approval with no payment taken; after approval you choose a plan and pay in Subscription.',
         'handoff_capability': 'V7 does not offer live chat takeover where staff join the same chat window. It shares team contact details or captures a quote or callback request in your workspace for your team to follow up.',
         'quote_capture': 'Once quote requests are enabled in your workspace, website chat checks saved services and coverage areas, collects the customer name, contact details and job details in the built-in quote form, and saves the request to Sales & Customers for team follow-up. Nothing is booked or charged automatically.',
         'keeping_number': 'Businesses keep and bring their own business phone number (or rent one from a provider) for WhatsApp via Meta or Twilio, and for experimental phone calling on Scale via call forwarding or Twilio/Meta; number rental and provider charges are separate.',
@@ -644,6 +646,10 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     from service.ai_budget import customer_pack_options
     plans = public_plans()
+    from service.buyer_scope import short_buyer_answer
+    scoped = short_buyer_answer(question, plans, _recent_buyer_questions(history), _money)
+    if scoped:
+        return scoped
     packs = customer_pack_options()
 
     def named_plan(name: str):
@@ -900,8 +906,15 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                      r'apply(?:ing)?\s+vs\.?\s+buy(?:ing)?|how\s+does\s+applying\s+work)\b', question, re.I)
     )
     if apply_or_scale_open_q:
+        live = [plan for plan in plans if plan['purchasable']]
+        if not live or (re.search(r'\bscale\b', question, re.I)
+                        and not any(p['id'] == 'scale' for p in live)):
+            return 'That plan is not open for new subscriptions.', 'platform_contact'
+        prices = [f"{p['name']} ({_money(p['monthly_pence'])}/month)" for p in live]
+        listing = ', '.join(prices[:-1]) + ' and ' + prices[-1] if len(prices) > 1 else prices[0]
+        prefix = 'All three plans — ' if len(live) == len(plans) == 3 else 'Available plans — '
         reply = (
-            'All three plans — Starter (£99/month), Business (£199/month) and Scale (£349/month) — are open, and '
+            f'{prefix}{listing} — are open, and '
             'applying takes no payment.\n\n'
             'Submitting an application sends your business details for approval first; once approved, you sign in, '
             'choose your plan, and complete checkout in Subscription.'
@@ -919,7 +932,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if signup_question and not re.search(
         r'\b(?:pricing|price|cost|how\s+much|set\s*up|whatsapp|meta|'
-        r'install|connect|cancel|renew|log\s*in|already\s+approved)\b', question, re.I,
+        r'install|connect|cancel|refund|invoice|renew|log\s*in|already\s+approved)\b', question, re.I,
     ):
         return _finalize_buyer_reply(
             'Apply for V7 first. Applying is free. After approval, sign in to choose a plan and pay in Subscription.',
@@ -1408,6 +1421,19 @@ def enforce_platform_reply(
 
     from service.ai_budget import customer_pack_options
     plans = public_plans()
+    from service.buyer_scope import short_buyer_answer
+    scoped = short_buyer_answer(question, plans, _recent_buyer_questions(history), _money)
+    if scoped:
+        answer, target = scoped
+        matched = [dict(type='navigate', label=row['label'], url=row['url']) for row in destinations
+                   if row.get('enabled', True) and row.get('id') == target][:1]
+        if target == 'platform_apply':
+            from service.business_applications import settings
+            if not settings(public=True)['intake_enabled']:
+                return 'Applications are closed right now. Please contact the team about availability.', []
+            if not matched:
+                answer += ' Ask the team for the application page.'
+        return answer, matched
     packs = customer_pack_options()
     profile = _extract_buyer_profile(question, history)
     out_reply = reply
