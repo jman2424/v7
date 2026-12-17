@@ -325,6 +325,22 @@ def content(message, *, expected_sender, expected_recipient, routed_recipients: 
     return clean
 
 
+def _email_parts(reply):
+    """Render the same approved text twice. Never interpolate raw email or model HTML."""
+    from html import escape
+    text = email_reply(reply)
+    chunks = []
+    end = 0
+    for match in re.finditer(r'https://[^\s<>"\x27]+', text):
+        url = match.group().rstrip('.,;!?)')
+        chunks.append(escape(text[end:match.start()]))
+        safe = escape(url)
+        chunks.append(f'<a href="{safe}">{safe}</a>')
+        end = match.start() + len(url)
+    chunks.append(escape(text[end:]))
+    return {'text': text, 'html': '<div>' + ''.join(chunks).replace('\n', '<br>') + '</div>'}
+
+
 def send_reply(operation, reply):
     payload = operation['payload']
     sender = address(payload.get('sending_address', payload['recipient']))
@@ -350,12 +366,12 @@ def send_reply(operation, reply):
         if not UUID.fullmatch(payload['email_id']):
             raise EmailTransportError('invalid_email_id')
         result = _request('POST', path+'/emails/'+payload['email_id']+'/reply',
-                          data={'text': email_reply(reply), 'headers': {'Auto-Submitted': 'auto-replied',
+                          data={**_email_parts(reply), 'headers': {'Auto-Submitted': 'auto-replied',
                                 'X-Auto-Response-Suppress': 'All'}},
                           idempotency_key='v7-reply-'+operation['id'])
     else:
         result = _request('POST', '/emails', data={'from': sender, 'to': [recipient], 'subject': subject,
-            'text': email_reply(reply), 'headers': headers}, idempotency_key='v7-reply-'+operation['id'])
+            **_email_parts(reply), 'headers': headers}, idempotency_key='v7-reply-'+operation['id'])
     identifier = result.get('id')
     if not isinstance(identifier, str) or not 1 <= len(identifier) <= 200:
         raise EmailTransportError('email_provider_response_invalid', uncertain=True)

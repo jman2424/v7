@@ -66,9 +66,59 @@ def _shutdown():
     wake()
 
 
+def _public_buyer_email(runtime, job, text):
+    """Compose only published facts. Mixed or private requests keep the usual review path."""
+    from service import business_applications, subscriptions
+    from service.buyer_scope import short_buyer_answer
+    from service.platform_offer_knowledge import _money, public_plans
+
+    if not subscriptions.internal_business(job['tenant']):
+        return None
+    payload = job.get('payload', {})
+    body = payload.get('text') or text
+    subject = payload.get('subject', '')
+    if re.search(r'\b(?:account|refund\w*|invoice\w*|chargeback|cancel\w*|password|card|my|our|payment|'
+                 r'order|dispute|change|switch|remove|stop|book|quote|approve|upgrade|downgrade)\b',
+                 subject + ' ' + body, re.I):
+        return None
+    if subject and not re.match(r'^\s*re:', subject, re.I) and not re.fullmatch(
+            r'[\w\s?.,’\x27-]{1,120}', subject):
+        return None
+    # Do not let the old thread subject replace a correction in the latest body.
+    parts = [s.strip() for s in re.split(r'[?\n]+|\band\s+(?=where\b|how\b|what\b)', body, flags=re.I) if s.strip()]
+    if not 1 <= len(parts) <= 4:
+        return None
+    prior = operations.recent_buyer_questions(job)
+    plans = public_plans()
+    sections, links = [], []
+    for part in parts:
+        match = short_buyer_answer(part, plans, prior, _money)
+        if not match:
+            return None
+        answer, target = match
+        if target:
+            if target != 'platform_apply':
+                return None
+            if not business_applications.settings(public=True)['intake_enabled']:
+                answer = 'Applications are closed right now. Please contact the team about availability.'
+            else:
+                targets = navigation_targets(runtime.handler.h_v7.request_copy(), job['tenant'])
+                url = next((row['url'] for row in targets if row['id'] == target and row.get('enabled', True)), None)
+                if not url:
+                    return None
+                links.append(url)
+        sections.append(answer)
+        prior.append(part)
+    return '\n\n'.join(dict.fromkeys(sections + links))
+
+
 def _answer(container, job, text, *, phone_preview=False):
     tenant, channel = job['tenant'], job['channel']
     runtime = container.for_tenant(tenant)
+    if channel == 'email':
+        published = _public_buyer_email(runtime, job, text)
+        if published:
+            return published, True
     origin_rid = (job.get('payload') or {}).get('origin_request_id')
     rid = origin_rid if isinstance(origin_rid, str) and len(origin_rid) == 24 else secrets.token_hex(12)
     result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel='test' if phone_preview else channel,
