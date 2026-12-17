@@ -82,11 +82,10 @@ def _voice_for(language):
     return _NEURAL_VOICES.get(low) or _NEURAL_VOICES.get(low.split('-', 1)[0], 'Polly.Amy-Neural')
 
 
-def _say(target, text, language, *, conversational=False):
+def _say(target, text, language, *, disclosure=False):
     if language.startswith('en'):
         text = re.sub(r'\bV7\b', 'V Seven', text)
-    if conversational and language.startswith('en'):
-        target.say(language=language, voice=_voice_for(language)).prosody(text, rate='110%')
+        target.say(language=language, voice=_voice_for(language)).prosody(text, rate='110%' if disclosure else '120%')
     else:
         target.say(text, language=language, voice=_voice_for(language))
 
@@ -276,7 +275,7 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
                              method='POST', language=language, speech_model='phone_call',
                              enhanced=True, hints=hints, speech_timeout='auto', timeout=6,
                              num_digits=1, action_on_empty_result=True)
-    _say(gather, prompt, language, conversational=turn > 1 and not (silence or unclear or handoff))
+    _say(gather, prompt, language)
     _say(response, phone_copy(language, 'silent' if turn == 1 else 'end'), language)
     response.hangup()
 
@@ -290,7 +289,7 @@ def phone_incoming():
     response = VoiceResponse()
     language = config['language']
     # Identification plays before Gather so barge-in cannot skip the notice.
-    _say(response, phone_copy(language, config['mode']), language)
+    _say(response, phone_copy(language, config['mode']), language, disclosure=True)
     prompt = phone_copy(language, 'message' if config['mode'] == 'review' else 'question',
                         handover=bool(config['handover_number']))
     _gather(response, call, 1, language, prompt, call_mode=config['mode'])
@@ -365,7 +364,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
                 prompt += ' ' + phone_copy(language, 'anything_else')
             _gather(response, call, turn+1, language, prompt, call_mode='automatic')
             return _xml(response)
-        _say(response, job['reply'], language, conversational=True)
+        _say(response, job['reply'], language)
         return _end_call(response, language, 'end')
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
@@ -484,12 +483,14 @@ def phone_turn():
         channel_worker.wake()
         if waiter is not None:
             try:
-                if waiter.wait(timeout=inline_wait):
-                    refreshed = operations.get(call.tenant, job['id'])
-                    if refreshed:
-                        job = refreshed
+                waiter.wait(timeout=inline_wait)
+                # A worker in another process cannot signal our local event.
+                # Check the durable result before asking Twilio to pause again.
+                refreshed = operations.get(call.tenant, job['id'])
+                if refreshed:
+                    job = refreshed
             finally:
-                channel_worker.release_job_waiter(job['id'])
+                channel_worker.release_job_waiter(job['id'], waiter)
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
         return _hand_over(response, call, turn, config, call_mode)
     return _reply_to_phone_job(response, call, job, turn, config)

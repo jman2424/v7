@@ -33,11 +33,11 @@ def test_public_intro(client, app, configured, monkeypatch):
             channel_worker.process_one(configured, 'EXAMPLE')
             result = ET.fromstring(phone(client, app, result.findtext('Redirect'), **call).data)
         samples.append(round(1000 * (time.perf_counter()-start), 1))
-    print('turn ms', statistics.median(samples), max(samples), 'opening words', len(opening.findtext('Say').split()))
+    print('turn ms', statistics.median(samples), max(samples), 'opening words', len(opening.findtext('Say/prosody').split()))
     assert all(j['state'] == 'completed' for j in operations.listing('EXAMPLE'))
     assert 'Vertex Seven' in result.findtext('Gather/Say/prosody')
     assert result.find('Gather') is not None
-    assert len(opening.findtext('Say').split()) <= 9
+    assert len(opening.findtext('Say/prosody').split()) <= 9
     assert all('playback_requested' in stages(t) for t in activity.listing('EXAMPLE'))
     again = phone(client, app, opening.find('Gather').get('action'), **call, SpeechResult='What does Vertex Seven do?')
     assert 'Vertex Seven' in again.text

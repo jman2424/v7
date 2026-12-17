@@ -6,7 +6,7 @@ interrupted generation/send goes to review instead of silently repeating spend.
 from __future__ import annotations
 
 import atexit
-from functools import partial
+from functools import lru_cache, partial
 import os
 import secrets
 from threading import Event, Lock, Thread
@@ -26,34 +26,36 @@ _threads = {}
 _retention_thread = None
 _pid = None
 _tenant_offsets = {'all': 0, 'phone': 0, 'background': 0}
-_job_waiters: dict[str, Event] = {}
+_job_waiters: dict[str, set[Event]] = {}
 _MAX_JOB_WAITERS = 256
 
 
-def register_job_waiter(job_id: str) -> Event:
-    """Register an in-process completion signal before waking the worker."""
+def register_job_waiter(job_id: str) -> Event | None:
+    """Give each callback its own signal, including concurrent provider retries."""
     with _lock:
-        if len(_job_waiters) >= _MAX_JOB_WAITERS:
-            _job_waiters.clear()
-        signal = _job_waiters.get(job_id)
-        if signal is None:
-            signal = Event()
-            _job_waiters[job_id] = signal
+        if sum(map(len, _job_waiters.values())) >= _MAX_JOB_WAITERS:
+            return None  # Only this request falls back to polling.
+        signal = Event()
+        _job_waiters.setdefault(job_id, set()).add(signal)
         return signal
 
 
 def notify_job_done(job_id: str) -> None:
-    """Wake any in-request waiter for ``job_id``."""
+    """Wake all callbacks for this job after its result is committed."""
     with _lock:
-        signal = _job_waiters.pop(job_id, None)
-    if signal is not None:
+        signals = _job_waiters.pop(job_id, ())
+    for signal in signals:
         signal.set()
 
 
-def release_job_waiter(job_id: str) -> None:
-    """Remove an unused waiter after timeout or completion."""
+def release_job_waiter(job_id: str, signal: Event) -> None:
+    """A timed-out retry must not detach another caller from the worker."""
     with _lock:
-        _job_waiters.pop(job_id, None)
+        signals = _job_waiters.get(job_id)
+        if signals:
+            signals.discard(signal)
+            if not signals:
+                del _job_waiters[job_id]
 
 
 def wake():
@@ -112,6 +114,21 @@ def _public_buyer_email(runtime, job, text):
     return '\n\n'.join(dict.fromkeys(sections + links))
 
 
+def _matches_public_phone_faq(result, text, public_runtime):
+    """Accept a legacy FAQ only when the current public question and answer both match."""
+    if (not isinstance(result, dict) or result.get('intent') != 'faq' or result.get('agent')
+            or result.get('_phone_needs_human') or result.get('_validated_channel_answer')):
+        return False
+    from service.faq_integrity import question_key, safe_public_faqs
+    faq_rows = getattr(public_runtime(), '_optional_faq_rows', None)
+    if not callable(faq_rows):
+        return False
+    key = question_key(text)
+    return any(question_key(row.get('q') or row.get('question')) == key
+               and (row.get('a') or row.get('answer')) == result.get('reply')
+               for row in safe_public_faqs(faq_rows()))
+
+
 def _answer(container, job, text, *, phone_preview=False):
     tenant, channel = job['tenant'], job['channel']
     runtime = container.for_tenant(tenant)
@@ -125,11 +142,18 @@ def _answer(container, job, text, *, phone_preview=False):
                                     metadata={'request_id': rid, 'source': 'console_test' if phone_preview else 'business_channel',
                                               'preview_channel': 'phone' if phone_preview else None})
 
-    def targets():
-        original = runtime.handler.h_v7
+    @lru_cache(maxsize=1)
+    def public_runtime():
+        # Per-turn snapshot shared by FAQ validation and navigation only.
+        original = getattr(runtime.handler, 'h_v7', None)
         refresh = getattr(original, 'request_copy', None)
-        v7 = refresh() if callable(refresh) else original
-        return navigation_targets(v7, tenant)
+        return refresh() if callable(refresh) else original
+
+    def targets():
+        return navigation_targets(public_runtime(), tenant)
+
+    if channel == 'phone' and _matches_public_phone_faq(result, text, public_runtime):
+        result = {**result, '_validated_channel_answer': True}
 
     language = job.get('payload', {}).get('language')
     prompt = phone_copy(language, 'website_pages') if channel == 'phone' else None

@@ -23,7 +23,10 @@ def test_phone_identification_precedes_input_collection(client, app, configured,
     configured.storage.write_json('EXAMPLE', channels.FILENAME, saved)
     document = ElementTree.fromstring(phone(client, app).data)
     assert document[0].tag == 'Say'
-    assert document[0].text == phone_copy(language, mode)
+    assert ''.join(document[0].itertext()) == phone_copy(language, mode)
+    if language.startswith('en'):
+        assert document.find('Say/prosody').get('rate') == '110%'
+        assert document.find('Gather/Say/prosody').get('rate') == '120%'
     assert document[0].attrib['language'] == language
     assert document.find('Gather').attrib['actionOnEmptyResult'] == 'true'
     assert document.find('Gather').attrib['input'] == 'speech dtmf'
@@ -36,7 +39,7 @@ def test_silent_call_gets_one_retry_without_a_false_saved_message(client, app, c
     assert retry.status_code == 200
     gather = ElementTree.fromstring(retry.data).find('Gather')
     assert gather is not None
-    assert 'did not hear' in gather.find('Say').text
+    assert 'did not hear' in gather.findtext('Say/prosody')
     ended = phone(client, app, gather.attrib['action'])
     assert ended.status_code == 200
     assert ElementTree.fromstring(ended.data).find('Gather') is None

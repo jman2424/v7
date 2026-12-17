@@ -148,3 +148,29 @@ def test_analytics_service_caches_wal_setup_per_sqlite_file(tmp_path, monkeypatc
         mode = con.execute("PRAGMA journal_mode;").fetchone()[0]
         assert str(mode).lower() == "wal"
     assert len(analytics_service._WAL_INITIALIZED) == 1
+
+
+def test_phone_worker_completion_without_local_signal_skips_extra_poll(client, app, configured, monkeypatch):
+    monkeypatch.setenv('V7_PHONE_INLINE_WAIT_MS', '5')
+    fake_answer(monkeypatch, configured)
+    monkeypatch.setattr(channel_worker, 'notify_job_done', lambda identifier: None)
+    action = ET.fromstring(phone(client, app).data).find('Gather').get('action')
+    monkeypatch.setattr(channel_worker, 'wake', lambda: channel_worker.process_one(configured, 'EXAMPLE'))
+    response = phone(client, app, action, SpeechResult='When do you open?', Confidence='0.95')
+    assert 'starting price' in response.text
+    assert ET.fromstring(response.data).find('Redirect') is None
+    assert not channel_worker._job_waiters
+
+
+def test_waiter_capacity_and_duplicate_timeout_preserve_active_callbacks(monkeypatch):
+    monkeypatch.setattr(channel_worker, '_job_waiters', {})
+    monkeypatch.setattr(channel_worker, '_MAX_JOB_WAITERS', 2)
+    first = channel_worker.register_job_waiter('job')
+    retry = channel_worker.register_job_waiter('job')
+    assert channel_worker.register_job_waiter('overflow') is None
+    channel_worker.release_job_waiter('job', retry)
+    other = channel_worker.register_job_waiter('other')
+    channel_worker.notify_job_done('job')
+    assert first.is_set() and not retry.is_set() and not other.is_set()
+    channel_worker.release_job_waiter('other', other)
+    assert not channel_worker._job_waiters

@@ -32,7 +32,7 @@ def _start_question(client, app):
 def test_review_disclosure_cannot_turn_into_automatic_processing_mid_call(client, app, configured, monkeypatch):
     _change_mode(configured, 'review')
     incoming = phone(client, app)
-    assert ElementTree.fromstring(incoming.data)[0].text == phone_copy('en-GB', 'review')
+    assert ElementTree.fromstring(incoming.data).findtext('Say/prosody') == phone_copy('en-GB', 'review')
     _change_mode(configured, 'automatic')
     answer = phone(client, app, _next_path(incoming, 'Gather'), SpeechResult='When do you open?')
     assert phone_copy('en-GB', 'saved') in answer.text
@@ -142,7 +142,16 @@ def test_wait_uses_the_original_job_deadline_on_provider_retry(client, app, conf
     result = phone(client, app, poll)
     assert phone_copy('en-GB', 'followup') in result.text
     assert ElementTree.fromstring(result.data).find('Redirect') is None
-    assert phone(client, app, poll).data == result.data
+    # The second signed continuation can be issued in a different second.
+    # Verify both signatures, the bound turn and all remaining playback XML.
+    from urllib.parse import parse_qs, urlsplit
+    def playback(response):
+        root = ElementTree.fromstring(response.data)
+        url = urlsplit(root.find('Gather').attrib.pop('action'))
+        with app.app_context():
+            proof = _phone_signer().loads(parse_qs(url.query)['token'][0], max_age=60)
+        return url.path, proof, ElementTree.tostring(root)
+    assert playback(phone(client, app, poll)) == playback(result)
     assert operations.get('EXAMPLE', job['id'])['error_code'] == 'call_reply_timed_out'
     assert not channel_worker.process_one(configured, 'EXAMPLE')
 

@@ -22,7 +22,7 @@ Before promotion, use an authorized test account to measure Polly.Amy-Neural dis
 
 Run the signed synthetic tests in tests/test_voice_turns.py. The latency probe times recognized HTTP input through returned TwiML. The old-path comparison immediately runs the worker with a stubbed unverified draft and follows the redirect without waiting for the provider. It does not time speech recognition, the model, polling pauses or first audio.
 
-The privacy disclosure precedes input collection. Ordinary answers and follow-up questions are inside the next [Twilio Gather](https://www.twilio.com/docs/voice/twiml/gather). Speech and DTMF are collected during that prompt. English answers request 110% [Polly speaking rate](https://www.twilio.com/docs/voice/twiml/say/text-speech). The final turn ends the call. No input is collected during webhook processing or polling pauses.
+The privacy disclosure precedes input collection. Ordinary answers and follow-up questions are inside the next [Twilio Gather](https://www.twilio.com/docs/voice/twiml/gather). Speech and DTMF are collected during that prompt. The English disclosure requests 110% speed. English prompts and answers request 120% [Polly speaking rate](https://www.twilio.com/docs/voice/twiml/say/text-speech). The final turn ends the call. No input is collected during webhook processing or polling pauses.
 
 On an authorized test line, check the disclosure and price intelligibility, interrupt a sentence by speaking and by pressing zero, and try a noisy line. Check for a single clarification, stale audio and incorrect handoffs. Measure from speech end to the first audible word separately from server preparation. Do not store recordings.
 
