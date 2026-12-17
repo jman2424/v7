@@ -91,7 +91,13 @@ class SafeFormatter(logging.Formatter):
         if isinstance(record.args, tuple):
             record.args = tuple(type(value).__name__ if isinstance(value, BaseException) else value for value in record.args)
         elif isinstance(record.args, dict):
-            record.args = {key: type(value).__name__ if isinstance(value, BaseException) else value for key, value in record.args.items()}
+            # Gunicorn SafeAtoms handles mixed-case and missing header lookups.
+            # Keep that mapping intact and copy only when replacing exception values.
+            replacements = {key: type(value).__name__ for key, value in record.args.items()
+                            if isinstance(value, BaseException)}
+            if replacements:
+                record.args = copy(record.args)
+                record.args.update(replacements)
         output = super().format(record)
         secret_pattern = _current_secret_pattern()
         if secret_pattern is not None:
