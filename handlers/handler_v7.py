@@ -459,14 +459,17 @@ class MessageHandlerV7:
                     entities={}, items=[], actions=actions)
 
             if channel == 'whatsapp':
-                from service.buyer_scope import requested_page
+                from service.buyer_scope import requested_page, tenant_membership_reply
                 page = requested_page(user_text, self.website_destinations)
+                if not page and not platform_terms:
+                    page = tenant_membership_reply(user_text, platform_history, self._optional_faq_rows,
+                                                   self.website_destinations)
                 if page:
                     lead, target = page
                     actions = ([{'type': 'navigate', 'label': target['label'], 'url': target['url']}]
                                if target else [])
                     return self._wrap_reply(request_id=request_id, t0=t0, reply=lead, intent='faq',
-                        plan=None, facts={'source':'approved_navigation'}, entities={}, items=[], actions=actions)
+                        plan=None, facts={'source':'approved_navigation' if target else 'tenant_public_reply'}, entities={}, items=[], actions=actions)
 
             # A numbered choice is already grounded in the last displayed list.
             # Resolve it before retrieval/model routing can change its meaning.

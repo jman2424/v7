@@ -42,9 +42,16 @@ def short_buyer_answer(question, plans, prior, money):
     """Only handle simple, single-topic requests. Preserve the detailed quote and fit paths."""
     words = _words(question)
     last = _words(prior[-1]) if prior else set()
-    previous = _topic(last)
-    if prior and last & {'included','includes','include','get','each','differences','features'} and not previous:
-        previous = _topic(_words(prior[-2])) if len(prior)>1 else ''
+    previous = ''
+    followup = {'included', 'includes', 'include', 'get', 'each', 'differences', 'features',
+                'where', 'buy', 'purchase', 'link', 'url', 'send', 'in', 'with', 'again'}
+    for turn in reversed(prior[-3:]):
+        tokens = _words(turn)
+        previous = _topic(tokens)
+        if not previous and 'business' in tokens and tokens & {'price','cost','included','include','features'}:
+            previous = 'plans'
+        if previous or not tokens & followup or tokens - (_FILLER | followup):
+            break
     names = {p['name'].casefold() for p in plans}
     topic = _topic(words)
     details = bool(words & {'include','included','includes','features','differences','difference','covers','cover'}
@@ -66,23 +73,28 @@ def short_buyer_answer(question, plans, prior, money):
                          f"{n} location{'s' if n != 1 else ''}, {plan['staff_accounts']} staff accounts "
                          f"and {plan['analytics'].lower()} analytics.")
         return ('\n\n'.join(lines) if lines else 'That plan is not open for new subscriptions.', '')
-    if words & {'manage', 'change', 'update', 'switch'} and words & {'subscription', 'plan'} and (
-            words & {'where', 'how', 'link', 'page'} and not words & {'refund', 'cancel', 'card', 'payment'}):
+    management = {'manage', 'change', 'update', 'switch'}
+    if (words & management and words & {'subscription', 'plan'} and words & {'where', 'how', 'link', 'page'}
+            and not words - (_FILLER | management | {'my','our','subscription','plan','where','link','page'})):
         return 'Sign in and open Subscription to review your options. Nothing has changed.', 'platform_subscription'
     if words & {'link', 'url', 'apply', 'buy', 'purchase', 'get', 'subscribe', 'join'}:
-        if words & {'buy','purchase','get','link','url'} and not topic and not previous and 'it' in words:
+        if 'no' in words and not words & (_PLAN_WORDS | _PERIOD):
+            return None
+        if words & {'buy','purchase','get','link','url'} and not topic and not previous and 'it' in words and not words & names:
             return 'Which page do you need, plans, setup or AI credit?', ''
         if words & {'subscribe', 'join', 'apply'} and not topic:
             topic = 'plans'
         action_words = {'where', 'send', 'link', 'url', 'apply', 'buy', 'purchase', 'get', 'subscribe',
-                        'now', 'join', 'start', 'one', 'there', 'please'}
-        if not words - (_FILLER | action_words | _PLAN_WORDS | _PERIOD) and (
+                        'now', 'join', 'start', 'one', 'there', 'please', 'again'}
+        if not words - (_FILLER | action_words | _PLAN_WORDS | _PERIOD | names) and (
                 words & {'link', 'url', 'buy', 'purchase', 'subscribe', 'apply', 'join'} or words & {'where', 'how'}):
             if not topic and previous == 'credit':
                 return 'Review AI credit options and usage prices.', 'platform_credit_terms'
             if not topic and previous == 'setup':
                 return 'Ask the team about optional setup assistance.', 'platform_contact'
-            if topic == 'plans' or (not topic and previous == 'plans'):
+            if words & names and not any(p['purchasable'] and p['name'].casefold() in words for p in plans):
+                return 'That plan is not open for new subscriptions.', ''
+            if topic == 'plans' or words & names or (not topic and previous == 'plans'):
                 if not topic and last & names and not any(p['purchasable'] and p['name'].casefold() in last for p in plans):
                     return 'That plan is not open for new subscriptions.', ''
                 if words & {'link','url'} and words & {'pricing','prices'}:
@@ -183,4 +195,45 @@ def requested_page(question, configured):
             return 'Which page do you mean, ' + ' or '.join(row['label'] for row in matches[:2]) + '?', None
         if kind != 'support':
             return 'I don’t have a verified page for that. Please ask the team for the direct link.', None
+    return None
+
+
+def tenant_membership_reply(question, history, faq_rows, destinations):
+    """Use a unique, public membership FAQ. Never infer prices from other tenants or web imports."""
+    membership = {'membership', 'memberships', 'subscription', 'subscriptions'}
+    details = {'include', 'included', 'includes', 'features', 'in', 'with', 'get'}
+    allowed = _FILLER | membership | _PERIOD | details | {'pricing', 'rates', 'prices'}
+    words = _words(question)
+    recent = [_words(turn['content']) for turn in (history or [])[-6:]
+              if isinstance(turn, dict) and turn.get('role') == 'user' and isinstance(turn.get('content'), str)]
+    context = False
+    for turn_words in reversed(recent):
+        if (turn_words & {'buy','get','where','link'} and
+                not turn_words - (_FILLER | {'where','buy','get','link','send','again'})):
+            continue
+        if turn_words - allowed:
+            break
+        if turn_words & membership:
+            context = True
+            break
+        if not turn_words & details:
+            break
+    if context and 'link' in words and not words - (_FILLER | {'link','send','again'}):
+        return requested_page('subscription link', destinations)
+    if context and words & {'where','how'} and words & {'buy','get','join','subscribe','apply'} and not (
+            words - (_FILLER | {'buy','get','where','join','subscribe','apply'})):
+        return requested_page('subscription link', destinations)
+    if not words or words - allowed or not (words & membership or context and words & (details | _PERIOD)):
+        return None
+    if 'get' in words and 'what' not in words:
+        return None
+    answers = set()
+    for row in faq_rows():
+        key = _words(row.get('q') or row.get('question') or '')
+        answer = row.get('a') or row.get('answer') or ''
+        if (key & membership and not key - allowed and bool(key & details) == bool(words & details)
+                and answer and not re.search(r'https?://|www\.', answer, re.I)):
+            answers.add(answer)
+    if len(answers) == 1:
+        return answers.pop(), None
     return None

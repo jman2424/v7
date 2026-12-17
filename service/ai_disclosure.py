@@ -14,7 +14,10 @@ def valid_assistant_name(name):
 def message_reply(reply, name=None):
     label = MESSAGE_LABEL
     if valid_assistant_name(name) and name.strip() and name.strip() != 'Sales Assistant':
-        label = name.strip() + ' · AI-assisted reply'
+        custom = name.strip() + ' · AI-assisted reply'
+        # The link formatter budgets for the standard label. Keep facts and links intact.
+        if len(custom) + 2 + len(reply or '') <= 1600:
+            label = custom
     prefix = label + '\n\n'
     return reply if not reply or reply.startswith(prefix) else prefix + reply
 

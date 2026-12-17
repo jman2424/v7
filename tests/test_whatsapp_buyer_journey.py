@@ -68,6 +68,7 @@ def test_recurring_correction_and_next_step(buyer):
         assert 'Starter' in answer and 'Business' in answer
         assert 'setup' not in answer.lower() and 'https://' not in answer and len(answer)<240
     assert third.count(APPLY)==1 and 'approv' in third.lower()
+    assert buyer('send me the link again').count(APPLY) == 1
 
 
 def test_apply_journey(buyer):
@@ -113,7 +114,9 @@ def test_approved_pages_are_tenant_scoped(buyer, app):
     root.storage.write_json('STUDIO', 'website_destinations.json', [
         {'id':key,'label':label,'url':'https://studio.example/'+key,'purpose':label,'enabled':True}
         for key,label in pages])
-    root.storage.write_json('STUDIO','faq.json',[{'q':'How much is a membership?', 'a':'Studio membership is £31 per month.'}])
+    root.storage.write_json('STUDIO','faq.json',[
+        {'q':'How much is a membership?', 'a':'Studio membership is £31 per month.'},
+        {'q':'What is included in each membership?', 'a':'Studio membership includes four classes per month.'} ])
     root.settings = replace(root.settings, WHATSAPP_META_TENANT_MAP={
         'phone-id':'EXAMPLE','studio-inbox':'STUDIO'})
     with subscriptions.connection('STUDIO') as db:
@@ -127,12 +130,16 @@ def test_approved_pages_are_tenant_scoped(buyer, app):
     assert '£99' in buyer('How much is a membership?')
     assert APPLY in buyer('where can I get the subscription?')
     for text, expected in [('How much is a membership?', '£31'), ('Where can I get the subscription?', 'signup'),
+                            ('what are the meberhips','£31'), ('monthly subscriptions','£31'),
+                            ('what’s included in each?', 'four classes'), ('where do I buy it?', 'signup'),
+                            ('send the link again', 'signup'),
                             ('Where can I book?', 'book'), ('Send me a quote link', 'quote'),
                             ('Where is your privacy policy?', 'policy'), ('How do I reach support?', 'help')]:
         reply = buyer(text,recipient='studio-inbox')
         assert reply.startswith('Luna · AI-assisted reply')
         assert ORIGIN not in reply and '£99' not in reply
-        if expected == '£31':
+        if expected in ('£31','four classes'):
+            assert 'https://' not in reply
             assert expected in reply
         else:
             assert reply.count('https://')==1 and 'https://studio.example/'+expected in reply
@@ -204,7 +211,9 @@ def test_widget_and_model_share_current_scope(client, app, buyer, monkeypatch):
 
 def test_assistant_identity_save_and_reload(buyer, client, app):
     from tests.test_widget_branding_palette import _operator
-    from service.ai_disclosure import MESSAGE_LABEL
+    from service.ai_disclosure import MESSAGE_LABEL, message_reply
+    long_body = 'x' * (1600 - len(MESSAGE_LABEL) - 2)
+    assert message_reply(long_body, 'A'*80) == MESSAGE_LABEL + '\n\n' + long_body
     storage = app.container.storage
     assert buyer('monthly subscriptions').startswith(MESSAGE_LABEL)
     _operator(client)
