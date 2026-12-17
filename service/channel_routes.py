@@ -93,7 +93,7 @@ def _all_documents() -> list[tuple[str, dict[str, Any]]]:
         else:
             from retrieval.storage import Storage
             storage = Storage()
-        for tenant in storage.tenant_keys():
+        for tenant in storage.local_tenant_keys(containing=FILENAME):
             try:
                 rows.append((tenant, storage.read_json(tenant, FILENAME)))
             except FileNotFoundError:

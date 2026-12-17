@@ -25,14 +25,13 @@ import os
 import re
 import shutil
 import sqlite3
-import sys
 import tempfile
 from dataclasses import dataclass
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 try:
     # jsonschema is pinned in requirements.txt
@@ -227,6 +226,14 @@ class Storage:
                     keys.extend(self.validate_tenant_key(row[0]) for row in rows)
                     if len(rows) < 500:
                         return keys
+        return self.local_tenant_keys()
+
+    def local_tenant_keys(self, *, containing: Optional[str] = None) -> List[str]:
+        """Discover local data only. PostgreSQL tenant discovery remains role-specific."""
+        if self._using_postgres():
+            raise RuntimeError("Local tenant discovery is unavailable in PostgreSQL mode")
+        if containing is not None:
+            self._validate_filename(containing)
         root = self.business_root
         if not root.exists():
             return []
@@ -234,6 +241,8 @@ class Storage:
         for directory in root.iterdir():
             if directory.is_dir() and not directory.is_symlink():
                 try:
+                    if containing and not (directory / containing).is_file():
+                        continue
                     if self.tenant_dir(directory.name).is_dir():
                         keys.append(self.validate_tenant_key(directory.name))
                 except ValueError:
@@ -253,12 +262,16 @@ class Storage:
             raise ValueError("ambiguous_tenant")
         return target
 
-    def file_path(self, tenant: Optional[str], filename: str) -> Path:
-        if self._using_postgres():
-            raise RuntimeError("Tenant data has no filesystem path in PostgreSQL mode")
+    @staticmethod
+    def _validate_filename(filename: str) -> None:
         if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,100}", filename)
                 or filename.split(".", 1)[0].lower() in _WINDOWS_DEVICES or filename.endswith(".")):
             raise ValueError("invalid_filename")
+
+    def file_path(self, tenant: Optional[str], filename: str) -> Path:
+        if self._using_postgres():
+            raise RuntimeError("Tenant data has no filesystem path in PostgreSQL mode")
+        self._validate_filename(filename)
         root = self.tenant_dir(tenant)
         candidate = root / filename
         target = candidate.resolve()
