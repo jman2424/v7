@@ -171,7 +171,12 @@ def _reply(c, event, source):
             reply = append_message_links(reply, targets, ['team'])
             if url not in reply:
                 reply = append_message_links('This request needs the business team.', targets, ['team'])
-    reply = message_reply(reply)
+    try:
+        branding = c.storage.read_json(tenant, 'branding.json')
+        name = branding.get('widget', {}).get('assistant_name')
+    except (AttributeError, OSError, ValueError, KeyError):
+        name = None
+    reply = message_reply(reply, name)
     drafted_at = time.monotonic()
     log_message(tenant=tenant, channel="whatsapp", direction="outbound", session_id=sid,
                 text=reply, intent=str(result.get("intent", "unknown")), lead_id=sid,
@@ -251,6 +256,9 @@ def _process(c, event, source):
         _TRACE.info("WA stage=deduplication source=%s outcome=already_processed request_id=%s trace_id=%s", source, current_request_id(), trace_id)
         trace_event("whatsapp", "skipped", "duplicate", source=source, trace_id=trace_id, reason="already_processed")
         note('duplicate')
+        # A completed turn already contains the disclosure and the name used at send time.
+        if (cached_reply or '').partition('\n\n')[0].endswith(' · AI-assisted reply'):
+            return cached_reply
         return message_reply(cached_reply)
     if state == "busy":
         _TRACE.info("WA stage=deduplication source=%s outcome=still_processing request_id=%s trace_id=%s", source, current_request_id(), trace_id)

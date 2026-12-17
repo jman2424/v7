@@ -27,3 +27,16 @@ The privacy disclosure precedes input collection. Ordinary answers and follow-up
 On an authorized test line, check the disclosure and price intelligibility, interrupt a sentence by speaking and by pressing zero, and try a noisy line. Check for a single clarification, stale audio and incorrect handoffs. Measure from speech end to the first audible word separately from server preparation. Do not store recordings.
 
 There is no streaming path in this release. If native prompt interruption is insufficient, gate a separately approved [ConversationRelay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) trial behind a new V7_PHONE_RELAY_ENABLED switch, off by default. Require signed WebSocket setup bound to the active tenant and call, one cancellable generation per turn, stale-token rejection, DTMF fallback and privacy review before opting in. Keep the existing Gather path on failure.
+
+### Assistant identity
+
+In Channels → Website → Appearance, save **Assistant name**. Reload to check the
+widget title and WhatsApp reply preview. The AI disclosure stays visible. A
+missing name or the default Sales Assistant keeps the standard AI assistant
+reply label. Replays retain the original label.
+
+This changes V7 text only. For direct Meta senders, open the correct business
+portfolio in WhatsApp Manager, select Phone numbers and the sender's profile,
+then submit its business display name for review. For a Twilio-managed sender
+follow [Twilio's business profile instructions](https://help.twilio.com/articles/360058712573-How-can-I-update-my-WhatsApp-business-logo-and-profile-information).
+Provider approval is separate. A customer's saved contact name is theirs to edit.

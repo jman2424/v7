@@ -263,6 +263,8 @@
               <label>
                 Assistant name
                 <input bind:value={widget.assistant_name} maxlength="80" placeholder="e.g. Alex" required />
+                <small>WhatsApp reply preview — {widget.assistant_name?.trim() && widget.assistant_name.trim() !== 'Sales Assistant' ? widget.assistant_name.trim() : 'AI assistant'} · AI-assisted reply</small>
+                <small>WhatsApp manages your business profile. Customers may see their saved contact name.</small>
               </label>
               <label>
                 Chat title

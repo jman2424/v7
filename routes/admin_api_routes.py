@@ -929,7 +929,8 @@ def _clean_assistant_name(value: Any) -> str:
     if not isinstance(value, str):
         abort(400, description="invalid_assistant_name")
     name = value.strip()
-    if len(name) > 80 or any(ord(character) < 32 for character in name):
+    from service.ai_disclosure import valid_assistant_name
+    if not valid_assistant_name(value):
         abort(400, description="invalid_assistant_name")
     return name or "Sales Assistant"
 

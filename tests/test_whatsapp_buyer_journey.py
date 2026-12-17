@@ -120,6 +120,9 @@ def test_approved_pages_are_tenant_scoped(buyer, app):
         db.execute("INSERT INTO billing_plan_state(tenant,selected_plan,active_plan) VALUES ('STUDIO','business','business')")
         db.execute("INSERT INTO billing_contracts(tenant,kind,ref,status,next_due) VALUES ('STUDIO','platform','fixture','active',?)",
                    (int(time.time()+3600),))
+    branding = root.storage.read_json('STUDIO','branding.json')
+    branding.setdefault('widget', {})['assistant_name'] = 'Luna'
+    root.storage.write_json('STUDIO','branding.json', branding)
     root.invalidate_tenant('STUDIO')
     assert '£99' in buyer('How much is a membership?')
     assert APPLY in buyer('where can I get the subscription?')
@@ -127,6 +130,7 @@ def test_approved_pages_are_tenant_scoped(buyer, app):
                             ('Where can I book?', 'book'), ('Send me a quote link', 'quote'),
                             ('Where is your privacy policy?', 'policy'), ('How do I reach support?', 'help')]:
         reply = buyer(text,recipient='studio-inbox')
+        assert reply.startswith('Luna · AI-assisted reply')
         assert ORIGIN not in reply and '£99' not in reply
         if expected == '£31':
             assert expected in reply
@@ -196,3 +200,22 @@ def test_widget_and_model_share_current_scope(client, app, buyer, monkeypatch):
         assert result['reply'].count('https://') == 1 and APPLY in result['reply']
         rejected = handler.finalize_navigation({'reply':'Pay https://wrong.example/', 'actions':[]},'whatsapp')
     assert 'button' not in result['reply'] and 'wrong.example' not in rejected['reply']
+
+
+def test_assistant_identity_save_and_reload(buyer, client, app):
+    from tests.test_widget_branding_palette import _operator
+    from service.ai_disclosure import MESSAGE_LABEL
+    storage = app.container.storage
+    assert buyer('monthly subscriptions').startswith(MESSAGE_LABEL)
+    _operator(client)
+    path = '/admin/api/widget?tenant=EXAMPLE'
+    payload = {'chat_title':'Questions','allowed_origins':['https://shop.example.test']}
+    for name in ('V7 AI assistant', 'Maya'):
+        saved = client.put(path, json={**payload, 'assistant_name':name})
+        assert saved.status_code == 200
+        assert client.get(path).json['widget']['assistant_name'] == name
+        assert storage.read_json('EXAMPLE','branding.json')['widget']['assistant_name'] == name
+        assert buyer('monthly subscriptions').startswith(name+' · AI-assisted reply\n\n')
+    for invalid in ('Bot\nHello','https://fake.example','a'*81,'\u202eX'):
+        assert client.put(path, json={**payload, 'assistant_name':invalid}).status_code == 400
+    assert storage.read_json('EXAMPLE','branding.json')['widget']['assistant_name']=='Maya'

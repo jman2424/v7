@@ -6,8 +6,16 @@ MESSAGE_LABEL = 'AI assistant · AI-assisted reply'
 EMAIL_NOTICE = 'AI-assisted reply. Please check important details with the business team.'
 
 
-def message_reply(reply):
-    prefix = MESSAGE_LABEL + '\n\n'
+def valid_assistant_name(name):
+    return (isinstance(name, str) and len(name) <= 80 and name.isprintable()
+            and not any(mark in name for mark in ('://', '@', '·', '<', '>', 'www.')))
+
+
+def message_reply(reply, name=None):
+    label = MESSAGE_LABEL
+    if valid_assistant_name(name) and name.strip() and name.strip() != 'Sales Assistant':
+        label = name.strip() + ' · AI-assisted reply'
+    prefix = label + '\n\n'
     return reply if not reply or reply.startswith(prefix) else prefix + reply
 
 
