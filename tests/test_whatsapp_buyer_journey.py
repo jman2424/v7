@@ -1,0 +1,198 @@
+"""Signed Meta buyer turns through the real V7 dispatcher and HTTP adapter."""
+from dataclasses import replace
+from types import SimpleNamespace
+import time
+
+import pytest
+
+from connectors import whatsapp
+from service import subscriptions, plan_catalog
+from tests.test_whatsapp_webhook import cloud_post, _cloud_payload
+
+ORIGIN = 'https://vertex-seven.com'
+APPLY = ORIGIN+'/console/?apply=1'
+
+
+@pytest.fixture
+def buyer(app, client, monkeypatch):
+    from service.tenant_access import register
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    root = app.container
+    tenant = 'EXAMPLE'
+    root.settings = replace(root.settings, BASE_URL=ORIGIN, PLATFORM_MARKETING_TENANT=tenant,
+                            WHATSAPP_APP_SECRET='configured-secret', WHATSAPP_TOKEN='test-token',
+                            WHATSAPP_PHONE_ID='phone-id')
+    register(tenant)
+    with app.app_context():
+        subscriptions.grant_complimentary_scale(tenant)
+        assert subscriptions.internal_business(tenant)
+    root.invalidate_tenant(tenant)
+    sent = []
+
+    def post(url, **kwargs):
+        assert url.endswith('/messages')
+        sent.append(kwargs['json'])
+        return SimpleNamespace(status_code=200, json=lambda: {'messages':[{'id':f'out-{len(sent)}'}]})
+
+    monkeypatch.setattr(whatsapp.requests, 'post', post)
+
+    def ask(question, *, sender='447700900123', recipient='phone-id', mid=None):
+        payload = _cloud_payload(recipient)
+        msg = payload['entry'][0]['changes'][0]['value']['messages'][0]
+        msg.update(id=mid or f'wamid.fixture-{len(sent)}', text={'body':question})
+        msg['from'] = sender
+        before = time.perf_counter()
+        count = len(sent)
+        response = cloud_post(client, payload)
+        assert response.status_code == 200
+        assert len(sent) == count+1 and sent[-1]['to'] == sender
+        body = sent[-1]['text']['body']
+        print('SYNTHETIC', round((time.perf_counter()-before)*1000), repr(body[:500]))
+        assert body.strip()
+        return body
+    ask.sent = sent
+    return ask
+
+
+def test_recurring_correction_and_next_step(buyer):
+    first = buyer('what are the meberhips')
+    second = buyer('monthly subscriptions')
+    details = buyer("what’s included in each?")
+    third = buyer('where do I buy it?')
+    for plan in plan_catalog.public_plans():
+        if plan['purchasable']:
+            assert plan['channel_summary'] in details
+            assert f"{plan['staff_accounts']} staff accounts" in details
+    assert 'setup' not in details.lower() and 'https://' not in details
+    for answer in [first, second]:
+        assert 'Starter' in answer and 'Business' in answer
+        assert 'setup' not in answer.lower() and 'https://' not in answer and len(answer)<240
+    assert third.count(APPLY)==1 and 'approv' in third.lower()
+
+
+def test_apply_journey(buyer):
+    for question in ('where can I get the subscription?', 'a place to sign up'):
+        reply = buyer(question)
+        assert reply.count(APPLY)==1 and 'approv' in reply.lower()
+
+
+def test_correction_does_not_mix_assistance_credit_or_old_plan(buyer, monkeypatch):
+    monkeypatch.setitem(plan_catalog.PLANS['business'], 'monthly_pence', 20725)
+    monkeypatch.setitem(plan_catalog.PLANS['scale'], 'purchasable', False)
+    setup = buyer('How much is the setup fee?')
+    assert '£100' in setup and 'optional' in setup and 'once' in setup and 'Starter' not in setup
+    for turn in ['No, monthly', 'I meant the recurring plans', 'monthly subscriptions, not setup']:
+        reply = buyer(turn)
+        assert '£207.25' in reply and 'Scale' not in reply and '£100' not in reply
+    assert APPLY in buyer('where do I get it?')
+    assert 'separate' in buyer('Does that include AI credits?')
+    assert 'not open' in buyer('Is Scale available?')
+    assert 'apply=' not in buyer('Can I subscribe to Scale?')
+
+
+def test_unknown_context_and_disabled_link(buyer, app, monkeypatch):
+    assert 'https://' not in buyer('where do I get it?', sender='447700900134')
+    app.container.storage.write_json('EXAMPLE', 'website_destinations.json', [
+        {'id':'platform_apply','label':'Apply','url':APPLY,'purpose':'Apply for a plan','enabled':False}])
+    app.container.invalidate_tenant('EXAMPLE')
+    body = buyer('a place to sign up')
+    assert 'team' in body and 'https://' not in body
+    monkeypatch.setattr('service.business_applications.settings', lambda **kwargs: {'intake_enabled':False})
+    body = buyer('where can I get the subscription?')
+    assert 'closed' in body and 'https://' not in body
+
+
+def test_approved_pages_are_tenant_scoped(buyer, app):
+    import shutil
+    from pathlib import Path
+    root = app.container
+    base = Path(root.storage.business_root)
+    shutil.copytree(base/'EXAMPLE', base/'STUDIO')
+    pages = [('signup','Subscription'), ('book','Booking'), ('quote','Quote'),
+             ('policy','Privacy policy'), ('help','Support')]
+    root.storage.write_json('STUDIO', 'website_destinations.json', [
+        {'id':key,'label':label,'url':'https://studio.example/'+key,'purpose':label,'enabled':True}
+        for key,label in pages])
+    root.storage.write_json('STUDIO','faq.json',[{'q':'How much is a membership?', 'a':'Studio membership is £31 per month.'}])
+    root.settings = replace(root.settings, WHATSAPP_META_TENANT_MAP={
+        'phone-id':'EXAMPLE','studio-inbox':'STUDIO'})
+    with subscriptions.connection('STUDIO') as db:
+        db.execute("INSERT INTO billing_plan_state(tenant,selected_plan,active_plan) VALUES ('STUDIO','business','business')")
+        db.execute("INSERT INTO billing_contracts(tenant,kind,ref,status,next_due) VALUES ('STUDIO','platform','fixture','active',?)",
+                   (int(time.time()+3600),))
+    root.invalidate_tenant('STUDIO')
+    assert '£99' in buyer('How much is a membership?')
+    assert APPLY in buyer('where can I get the subscription?')
+    for text, expected in [('How much is a membership?', '£31'), ('Where can I get the subscription?', 'signup'),
+                            ('Where can I book?', 'book'), ('Send me a quote link', 'quote'),
+                            ('Where is your privacy policy?', 'policy'), ('How do I reach support?', 'help')]:
+        reply = buyer(text,recipient='studio-inbox')
+        assert ORIGIN not in reply and '£99' not in reply
+        if expected == '£31':
+            assert expected in reply
+        else:
+            assert reply.count('https://')==1 and 'https://studio.example/'+expected in reply
+
+
+def test_duplicate_while_provider_is_sending_and_after_acceptance(app, buyer, monkeypatch, caplog):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import logging
+    entered, release = Event(), Event()
+    post = whatsapp.requests.post
+
+    def wait(*args, **kw):
+        entered.set()
+        assert release.wait(15)
+        return post(*args, **kw)
+
+    monkeypatch.setattr(whatsapp.requests, 'post', wait)
+    data = _cloud_payload()
+    data['entry'][0]['changes'][0]['value']['messages'][0]['text']['body'] = 'monthly subscriptions'
+    with caplog.at_level(logging.INFO), ThreadPoolExecutor(max_workers=2) as pool:
+        future = pool.submit(cloud_post, app.test_client(), data)
+        try:
+            assert entered.wait(15)
+            assert cloud_post(app.test_client(), data).status_code == 503
+        finally:
+            release.set()
+        assert future.result().status_code == 200
+        assert cloud_post(app.test_client(),data).status_code == 200
+    assert len(buyer.sent)==1
+    logs = ' '.join(r.getMessage() for r in caplog.records if 'WA stage=' in r.getMessage())
+    assert 'draft_saved' in logs and 'send_attempt' in logs and 'provider_send' in logs
+    assert '447700900123' not in logs and 'monthly subscriptions' not in logs
+
+
+@pytest.mark.parametrize('question', [
+    'Could you list your memberships please?',
+    'What are the subscription prices?',
+    'How much are the plans each month?',
+    'Can you show me your monthly packages?',
+    'What are your recurring rates?',
+])
+def test_holdout_public_pricing(question, buyer):
+    reply = buyer(question)
+    assert 'per month' in reply and 'setup' not in reply.lower()
+    assert all(item in reply for item in ('Starter £99', 'Business £199', 'Scale £349'))
+    assert 'https://' not in reply and len(reply) <= 180
+
+
+def test_widget_and_model_share_current_scope(client, app, buyer, monkeypatch):
+    from service.platform_offer_knowledge import enforce_platform_reply
+    monkeypatch.setitem(plan_catalog.PLANS['business'],'monthly_pence',21750)
+    response = client.post('/chat_api', json={'tenant':'EXAMPLE','message':'monthly subscriptions'})
+    assert response.status_code == 200
+    assert '£217.50' in response.json['reply'] and 'setup' not in response.json['reply'].lower()
+    assert response.json['actions'][0]['url'] == ORIGIN+'/#pricing'
+    with app.app_context():
+        answer, actions = enforce_platform_reply('EXAMPLE','monthly subscriptions',
+            'Old £1 offer',[{'type':'navigate','url':'https://wrong.example/'}],[],[])
+    assert '£217.50' in answer and not actions
+    handler = app.container.for_tenant('EXAMPLE').handler.h_v7
+    with app.app_context():
+        result = handler.finalize_navigation({'reply':'Click the button below.',
+            'agent':{'navigation_ids':['platform_apply','platform_contact']}},'whatsapp')
+        assert result['reply'].count('https://') == 1 and APPLY in result['reply']
+        rejected = handler.finalize_navigation({'reply':'Pay https://wrong.example/', 'actions':[]},'whatsapp')
+    assert 'button' not in result['reply'] and 'wrong.example' not in rejected['reply']

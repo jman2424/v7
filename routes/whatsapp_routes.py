@@ -115,6 +115,7 @@ def webhook_verify():
 def _reply(c, event, source):
     text, sender = _validate_event(event, source)
     tenant = c.settings.BUSINESS_KEY
+    import time
     sid = "wa:" + sender
     voice = bool(event.get("audio")) and not text
     if voice:
@@ -136,10 +137,12 @@ def _reply(c, event, source):
     raw = event.get("raw", {})
     mid = raw.get("id") or raw.get("MessageSid") or ""
     logging.getLogger("WA.Webhook").info("WA inbound source=%s tenant=%s message_len=%s", source, tenant, len(text))
+    saved_at = time.monotonic()
     upsert_lead(tenant=tenant, lead_id=sid, phone="+" + sender)
     set_lead_session(tenant=tenant, lead_id=sid, session_id=sid)
     log_message(tenant=tenant, channel="whatsapp", direction="inbound", session_id=sid,
                 text=text, lead_id=sid, message_id=mid)
+    generated_at = time.monotonic()
     try:
         metadata = {"source": source, "wa_id": sender}
         if voice:
@@ -169,12 +172,21 @@ def _reply(c, event, source):
             if url not in reply:
                 reply = append_message_links('This request needs the business team.', targets, ['team'])
     reply = message_reply(reply)
+    drafted_at = time.monotonic()
     log_message(tenant=tenant, channel="whatsapp", direction="outbound", session_id=sid,
                 text=reply, intent=str(result.get("intent", "unknown")), lead_id=sid,
                 fallback=any(result.get(key) is True for key in ('fallback','is_fallback','did_fallback')) or result.get('intent') in {'system_no_results','system_clarify','unknown','fallback','default','clarify','needs_clarification','no_match','system_fallback'},
                 products=matched_products(result),
                 offers=shown_offers(result),
                 message_id=mid + ":out" if mid else "")
+    facts = result.get('facts') or {}
+    origin = facts.get('source') if isinstance(facts, dict) else None
+    category = origin if origin in ('current_platform_plans', 'approved_navigation') else 'assistant'
+    intent = result.get('intent')
+    _TRACE.info("WA stage=draft_saved source=%s intent=%s action=%s trace_id=%s inbound_ms=%d generation_ms=%d save_ms=%d",
+                category, intent if intent in ('faq','grounded_answer','store_info','greeting') else 'other',
+                'link' if 'https://' in reply else 'none', activity_trace_key(tenant, 'whatsapp', mid),
+                (generated_at-saved_at)*1000, (drafted_at-generated_at)*1000, (time.monotonic()-drafted_at)*1000)
     return reply
 
 
@@ -289,6 +301,7 @@ def _process(c, event, source):
             _TRACE.info("WA stage=reply source=%s outcome=generated request_id=%s trace_id=%s", source, current_request_id(), trace_id)
         if source == "cloud" and reply:
             pending = json.dumps({"binding": binding, "reply": reply})
+            _TRACE.info("WA stage=send_attempt source=cloud trace_id=%s", trace_id)
             provider = send_reply(event, reply, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
             note('accepted', provider=provider, started=started)
             trace_event("whatsapp", "sent", "accepted", source=source, trace_id=trace_id,
