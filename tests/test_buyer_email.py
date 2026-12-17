@@ -43,10 +43,15 @@ def test_two_questions_and_thread_correction(client, app, configured, monkeypatc
             'email':{'id':identifier, 'direction':'inbound','from':'visitor@example.net','to':['business@example.com']}}}
         raw = json.dumps(event).encode()
         res = client.post('/channels/email/webhook', data=raw, content_type='application/json', headers=signature(raw))
+        received_at = time.perf_counter()
         assert res.status_code == 200
         with app.app_context():
             assert channel_worker.process_one(configured, 'EXAMPLE')
+            drafted_at = time.perf_counter()
             assert channel_worker.process_one(configured, 'EXAMPLE')
+        sent_at = time.perf_counter()
+        print('synthetic stages ms', [round(1000 * d) for d in (
+            received_at-start, drafted_at-received_at, sent_at-drafted_at)])
         job = business_operations.get('EXAMPLE', res.json['reference'])
         print('synthetic mail ms', round((time.perf_counter()-start)*1000), job['state'], sends[-1][1]['text'][:100])
         assert job['state']=='completed'
@@ -63,7 +68,7 @@ def test_two_questions_and_thread_correction(client, app, configured, monkeypatc
 
 def test_sensitive_subject_and_untrusted_html(monkeypatch):
     monkeypatch.setattr(subscriptions, 'internal_business', lambda _: True)
-    for subject in ('Refund needed', 'Cancel my subscription', 'Change payment card'):
+    for subject in ('Refund needed', 'Cancel my subscription', 'Change payment card', 'Book an appointment', 'Update address'):
         job = {'tenant':'EXAMPLE','payload':{'subject':subject,'text':'monthly subscriptions'}}
         assert channel_worker._public_buyer_email(None, job, '') is None
     parts = business_email._email_parts('<img src=x> https://studio.example/signup?a=1&b=2')

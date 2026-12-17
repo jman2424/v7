@@ -83,9 +83,12 @@ def _public_buyer_email(runtime, job, text):
                  r'order|dispute|change|switch|remove|stop|book|quote|approve|upgrade|downgrade)\b',
                  subject + ' ' + body, re.I):
         return None
-    if subject and not re.match(r'^\s*re:', subject, re.I) and not re.fullmatch(
-            r'[\w\s?.,’\x27-]{1,120}', subject):
-        return None
+    if subject and not re.match(r'^\s*re:', subject, re.I):
+        # A new subject may carry an independent request. Don't skip it for a canned answer.
+        if (subject.casefold().strip(' ?.') not in body.casefold()
+                and not re.fullmatch(r'(?:plans?|pricing|memberships?|subscriptions?|enquiry|question|'
+                                     r'new enquiry|setup assistance|\(no subject\))', subject.strip(), re.I)):
+            return None
     # Do not let the old thread subject replace a correction in the latest body.
     parts = [s.strip() for s in re.split(r'[?\n]+|\band\s+(?=where\b|how\b|what\b)', body, flags=re.I) if s.strip()]
     if not 1 <= len(parts) <= 4:
