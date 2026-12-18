@@ -418,6 +418,9 @@ class MessageHandlerV7:
             buyer_match = automatic_buyer_response(user_text, platform_terms, platform_history)
             if buyer_match:
                 plan_answer, target_dest_id = buyer_match
+                if channel in {'web', 'test'} and target_dest_id == 'platform_plans':
+                    # Keep the widget's full tariff breakdown for explicit comparisons.
+                    plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history) or plan_answer
             else:
                 plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history)
                 target_dest_id = 'platform_plans'
@@ -436,21 +439,23 @@ class MessageHandlerV7:
                     'platform_credit_terms': origin + '/ai-usage-pricing',
                     'platform_demo': origin + '/#demo',
                 }
+                if channel == 'whatsapp' and target_dest_id.startswith(('platform_apply', 'platform_plan_')):
+                    from service.buyer_scope import wants_application
+                    from service.platform_offer_knowledge import _recent_buyer_questions
+                    if not wants_application(user_text, _recent_buyer_questions(platform_history)):
+                        target_dest_id = 'platform_plans'
                 target_url = destination_urls.get(target_dest_id)
                 targets = public_destinations(self.tenant_key, self.website_destinations)
                 targets += [row for row in self.website_destinations if row.get('enabled')]
                 actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
                            for row in targets if row.get('id') == target_dest_id or row.get('url') == target_url][:1]
-                if target_dest_id == 'platform_apply':
+                if target_dest_id.startswith('platform_apply'):
                     from service.business_applications import settings
                     if not settings(public=True)['intake_enabled']:
                         plan_answer = 'Applications are closed right now. Please contact the team about availability.'
                         actions = []
                     elif not actions:
                         plan_answer += ' Ask the team for the application page.'
-                if channel == 'whatsapp' and target_dest_id == 'platform_plans' and not re.search(
-                        r'\b(?:link|page|url|site|website)\b', user_text, re.I):
-                    actions = []
                 if not target_dest_id and channel in {'web', 'test'} and 'per month' in plan_answer:
                     actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
                                for row in targets if row['id'] == 'platform_plans'][:1]

@@ -38,6 +38,27 @@ def _topic(words):
     return ''
 
 
+_BROWSE = set('see view browse compare comparison comparing vs versus differences difference details breakdown '
+              'overview link url page website site find read look explore check out access'.split())
+_DETAILS = set('include included includes features covers cover comes come contain contains inclusions '
+               'benefits offer offers provide provides'.split())
+
+
+def wants_application(question, prior):
+    words = _words(question)
+    if words & {'not', 'never', 'without', 'before', 'don', 'dont'}:
+        return False
+    if words & {'view', 'compare', 'browse', 'details', 'included', 'features', 'cost', 'costs', 'much', 'price', 'pricing'}:
+        return False
+    if words & {'apply', 'buy', 'purchase', 'subscribe', 'signup', 'join'} or {'sign', 'up'} <= words:
+        return True
+    if 'get' in words and words & {'where', 'how'} and not words & (_BROWSE | _DETAILS):
+        return True
+    if prior and words & {'link', 'url', 'again'} and not words - (_FILLER | {'link', 'url', 'again', 'send'}):
+        return wants_application(prior[-1], prior[:-1])
+    return False
+
+
 def short_buyer_answer(question, plans, prior, money):
     """Only handle simple, single-topic requests. Preserve the detailed quote and fit paths."""
     words = _words(question)
@@ -48,31 +69,38 @@ def short_buyer_answer(question, plans, prior, money):
     for turn in reversed(prior[-3:]):
         tokens = _words(turn)
         previous = _topic(tokens)
-        if not previous and 'business' in tokens and tokens & {'price','cost','included','include','features'}:
+        if not previous and 'business' in tokens and tokens & (_BROWSE | _DETAILS | {'price','cost','much','buy'}):
             previous = 'plans'
         if previous or not tokens & followup or tokens - (_FILLER | followup):
             break
     names = {p['name'].casefold() for p in plans}
     topic = _topic(words)
-    details = bool(words & {'include','included','includes','features','differences','difference','covers','cover'}
-                   or 'get' in words and 'what' in words)
-    if (details and not words & (_SETUP | _CREDIT)
-            and (words & (_PLAN_WORDS | names) or previous == 'plans')
-            and not words - (_FILLER | names | _PLAN_WORDS | _PERIOD |
-                {'in','with','included','includes','include','features','differences','difference','covers',
-                 'cover','get','between','one','them','they','comes','come','each'})):
+    browse = bool(words & _BROWSE or {'show', 'plans'} <= words)
+    details = bool(words & (_DETAILS - {'offer'}) or {'get', 'what'} <= words
+                   or 'offer' in words and words & names)
+    purchase = wants_application(question, prior)
+    context = words & (_PLAN_WORDS | names) or previous == 'plans'
+    if (context and not purchase and (browse or details or len(words & names) > 1)
+            and not words - (_FILLER | names | _PLAN_WORDS | _PERIOD | _BROWSE | _DETAILS |
+                {'in','with','get','between','one','them','send','where','again','at','on','take',
+                 'more','us','like','would','there','go','direct','tier','package','from','before','buy','apply','subscribe','not','d','let','into','full','don','dont','yet'})):
         selected = words & names
-        if not selected and not words & {'each','all','them','plans','differences'}:
+        if not selected and not words & (_PLAN_WORDS | {'each','all','them','differences'}):
             selected = last & names
         lines = []
         for plan in plans:
-            if not plan['purchasable'] or (selected and plan['name'].casefold() not in selected):
+            if selected and plan['name'].casefold() not in selected:
+                continue
+            if not plan['purchasable']:
+                lines.append(f"{plan['name']} is not open for new subscriptions.")
                 continue
             n = plan['locations']
             lines.append(f"{plan['name']} ({money(plan['monthly_pence'])}/month) — {plan['channel_summary']}, "
                          f"{n} location{'s' if n != 1 else ''}, {plan['staff_accounts']} staff accounts "
                          f"and {plan['analytics'].lower()} analytics.")
-        return ('\n\n'.join(lines) if lines else 'That plan is not open for new subscriptions.', '')
+        if plan_catalog.vat_percent() or plan_catalog.stripe_automatic_tax_enabled():
+            lines.append('Prices are before VAT.')
+        return '\n\n'.join(lines), 'platform_plans' if browse else ''
     management = {'manage', 'change', 'update', 'switch'}
     if (words & management and words & {'subscription', 'plan'} and words & {'where', 'how', 'link', 'page'}
             and not words - (_FILLER | management | {'my','our','subscription','plan','where','link','page'})):
@@ -97,10 +125,17 @@ def short_buyer_answer(question, plans, prior, money):
             if topic == 'plans' or words & names or (not topic and previous == 'plans'):
                 if not topic and last & names and not any(p['purchasable'] and p['name'].casefold() in last for p in plans):
                     return 'That plan is not open for new subscriptions.', ''
-                if words & {'link','url'} and words & {'pricing','prices'}:
+                if not purchase:
                     return 'Compare the current subscription plans here.', 'platform_plans'
                 if not any(p['purchasable'] for p in plans):
                     return 'No plans are open for new subscriptions right now.', 'platform_contact'
+                selected = words & names or (last & names if not words & _PLAN_WORDS else set())
+                if len(selected) == 1:
+                    plan = next(p for p in plans if p['name'].casefold() in selected)
+                    if not plan['purchasable']:
+                        return f"{plan['name']} is not open for new subscriptions.", ''
+                    return (f"Apply for {plan['name']} for free. Checkout follows approval.",
+                            'platform_apply_' + plan['id'])
                 return ('Apply for free first. After approval, sign in and choose a plan in Subscription.',
                         'platform_apply')
             if not topic and not previous and words & {'it', 'that', 'link', 'url'}:
@@ -150,7 +185,8 @@ def short_buyer_answer(question, plans, prior, money):
         return f'{requested} is not open for new subscriptions right now.', ''
     prices = ', '.join(f"{p['name']} {money(p['monthly_pence'])}" for p in live)
     tax = ' before VAT' if plan_catalog.vat_percent() or plan_catalog.stripe_automatic_tax_enabled() else ''
-    return f'{prices} per month{tax}.', ''
+    availability = ' Open for new subscriptions.' if 'available' in words else ''
+    return f'{prices} per month{tax}.{availability}', ''
 
 
 # Match explicit navigation requests to owner-authored labels and purposes.
