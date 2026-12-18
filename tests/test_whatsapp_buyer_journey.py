@@ -278,3 +278,70 @@ def test_ordinary_contact(buyer, app, enabled):
     assert ('link below' in live) is enabled
     assert ('Opening the contact page' in live) is enabled
     assert [word for word in live.split() if '://' in word] == ([ORIGIN + '/contact'] if enabled else [])
+
+
+@pytest.fixture
+def heating(app, buyer):
+    import shutil
+    from pathlib import Path
+
+    root = app.container
+    base = Path(root.storage.business_root)
+    shutil.copytree(base/'EXAMPLE', base/'HEATING')
+    root.settings = replace(root.settings, WHATSAPP_META_TENANT_MAP={'heat-id': 'HEATING'})
+    with subscriptions.connection('HEATING') as db:
+        db.execute("INSERT INTO billing_plan_state(tenant,selected_plan,active_plan) VALUES ('HEATING','business','business')")
+        db.execute("INSERT INTO billing_contracts(tenant,kind,ref,status,next_due) VALUES ('HEATING','platform','fixture','active',?)",
+                   (int(time.time()+3600),))
+    docs = {
+        'store_info': {'name': 'Heating', 'website': 'https://heat.example', 'email': 'desk@heat.example'},
+        'catalog': {'currency': 'GBP', 'categories': [{'id': 'services', 'name': 'Services', 'items': [
+            {'sku': 'annual', 'name': 'Annual Boiler Service', 'price': 85, 'in_stock': True, 'unit': 'visit'},
+            {'sku': 'flush', 'name': 'Radiator Power Flush', 'price': 320, 'in_stock': True, 'unit': 'visit'}]}]},
+        'faq': [{'q': 'Do you install solar panels?', 'a': 'We install rooftop solar panels.'},
+                {'q': 'How long is a boiler service?', 'a': 'A standard boiler service takes 45 minutes.'}],
+        'offers': [],
+        'website_destinations': [
+            {'id': key, 'url': 'https://heat.example/'+key, 'label': label, 'enabled': True, 'purpose': purpose}
+            for key, label, purpose in [('book', 'Book a visit', 'Book a boiler service or heating appointment.'),
+                                        ('quote', 'Request a quote', 'Request a quote for heating or radiator work.'),
+                                        ('services', 'Our services', 'Browse our services.')] ],
+    }
+    for name, data in docs.items():
+        root.storage.write_json('HEATING', name+'.json', data)
+    root.invalidate_tenant('HEATING')
+    return lambda question: buyer(question, recipient='heat-id')
+
+
+def test_heating_service_answers(heating, app):
+    def widget(question):
+        return app.container.for_tenant('HEATING').handler.handle(
+            question, tenant='HEATING', session_id='heating-web', channel='web', metadata={})
+
+    for ask in (heating, lambda question: widget(question)['reply']):
+        assert '45 minutes' in ask('How long is a boiler service?')
+        assert 'rooftop solar panels' in ask('Do you install solar panels?')
+        for question in ('Do you service commercial heat pumps?',
+                         'Do you service oil boilers or offer Sunday appointments?',
+                         'Can you repair industrial chillers?'):
+            body = ask(question)
+            assert "can't confirm" in body and 'desk@heat.example' in body
+            assert not any(term in body.lower() for term in ('offers', 'boiler', 'flush', 'https://'))
+    for question, key in [('Where can I book?', 'book'), ('Send me a quote link', 'quote')]:
+        assert [action['url'] for action in widget(question)['actions']] == ['https://heat.example/'+key]
+
+
+def test_heating_page_corrections_and_repeats(heating, app):
+    for question, key in [('Where can I book?', 'book'), ('Send me a quote link', 'quote'),
+                          ('Send the link again', 'quote'), ('Actually I meant the booking link', 'book'),
+                          ('Could you send me a link to request a quote?', 'quote'),
+                          ('Can you send me your services page?', 'services'), ('Resend the link', 'services')]:
+        body = heating(question)
+        assert [word for word in body.split() if '://' in word] == ['https://heat.example/'+key]
+        assert 'button' not in body.lower() and 'available times' not in body
+    root = app.container
+    pages = root.storage.read_json('HEATING', 'website_destinations.json')
+    pages[-1]['enabled'] = False
+    root.storage.write_json('HEATING', 'website_destinations.json', pages)
+    root.invalidate_tenant('HEATING')
+    assert 'https://' not in heating('Send the link again')

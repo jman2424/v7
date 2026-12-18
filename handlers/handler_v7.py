@@ -418,6 +418,9 @@ class MessageHandlerV7:
             buyer_match = automatic_buyer_response(user_text, platform_terms, platform_history)
             if buyer_match:
                 plan_answer, target_dest_id = buyer_match
+                if channel in {'web', 'test'} and target_dest_id == 'platform_plans':
+                    # Keep the widget's full tariff breakdown for explicit comparisons.
+                    plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history) or plan_answer
             else:
                 plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history)
                 target_dest_id = 'platform_plans'
@@ -436,6 +439,11 @@ class MessageHandlerV7:
                     'platform_credit_terms': origin + '/ai-usage-pricing',
                     'platform_demo': origin + '/#demo',
                 }
+                if channel == 'whatsapp' and target_dest_id.startswith(('platform_apply', 'platform_plan_')):
+                    from service.buyer_scope import wants_application
+                    from service.platform_offer_knowledge import _recent_buyer_questions
+                    if not wants_application(user_text, _recent_buyer_questions(platform_history)):
+                        target_dest_id = 'platform_plans'
                 target_url = destination_urls.get(target_dest_id)
                 targets = public_destinations(self.tenant_key, self.website_destinations)
                 targets += [row for row in self.website_destinations if row.get('enabled')]
@@ -448,9 +456,6 @@ class MessageHandlerV7:
                         actions = []
                     elif not actions:
                         plan_answer += ' Ask the team for the application page.'
-                if channel == 'whatsapp' and target_dest_id == 'platform_plans' and not re.search(
-                        r'\b(?:link|page|url|site|website)\b', user_text, re.I):
-                    actions = []
                 if not target_dest_id and channel in {'web', 'test'} and 'per month' in plan_answer:
                     actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
                                for row in targets if row['id'] == 'platform_plans'][:1]
@@ -465,10 +470,13 @@ class MessageHandlerV7:
             if curated:
                 return self._wrap_reply(request_id=request_id, t0=t0, reply=curated,
                     intent='faq', plan=None, facts={'source':'owner_faq'}, entities={}, items=[])
-            if channel == 'whatsapp':
+            if channel == 'whatsapp' or (channel in {'web', 'test'} and not platform_terms):
                 from service.buyer_scope import requested_page, tenant_membership_reply
-                page = requested_page(user_text, self.website_destinations)
-                if not page and not platform_terms:
+                page = requested_page(user_text, self.website_destinations, platform_history)
+                if channel != 'whatsapp' and (not page or not page[1] or not re.search(
+                        r'\b(?:book|booking|appointments?|services?|quote|estimate)\b', user_text, re.I)):
+                    page = None
+                if channel == 'whatsapp' and not page and not platform_terms:
                     page = tenant_membership_reply(user_text, platform_history, self._optional_faq_rows,
                                                    self.website_destinations)
                 if page:
@@ -531,6 +539,23 @@ class MessageHandlerV7:
                     actions=intelligent.get('actions', []) if isinstance(intelligent, dict) else [],
                     agent=intelligent.get('agent') if isinstance(intelligent, dict) else None,
                 )
+
+            # A specific service enquiry is not permission to browse unrelated
+            # stock or interpret the verb "offer" as a request for discounts.
+            if not platform_terms and self._specific_service_question(user_text):
+                from service.faq_integrity import question_key, safe_public_faqs
+                for row in safe_public_faqs(self._optional_faq_rows()):
+                    if question_key(row.get('q', '')) == question_key(user_text):
+                        answer = row.get('a', '').strip()
+                        if answer and not re.search(r'https?:|www\.|@|[<>{}]|\b(?:button|click|tap)\b', answer, re.I):
+                            return self._wrap_reply(request_id=request_id, t0=t0, reply=answer, intent='faq',
+                                plan=None, facts={'source': 'owner_faq'}, entities={}, items=[])
+                contact = self._single_contact_detail('email address') or self._single_contact_detail('phone number')
+                reply = "I can't confirm that service from the information I have. Please check with the team."
+                if contact:
+                    reply += ' ' + contact
+                return self._wrap_reply(request_id=request_id, t0=t0, reply=reply, intent='faq',
+                    plan=None, facts={'source': 'unconfirmed_service'}, entities={}, items=[])
 
             information = self._fallback_navigation_information(user_text, request_id=request_id)
             if information:
@@ -1481,6 +1506,21 @@ class MessageHandlerV7:
         if actions:
             response['actions'] = actions
         return response
+
+    def _specific_service_question(self, question):
+        text = self._normalize_text(question)
+        match = re.match(r'^(?:do|can|could|would) you (?:also )?'
+                         r'(service|repair|install|maintain|offer|provide|do) (.+)', text)
+        if not match:
+            return False
+        verb, subject = match.groups()
+        if verb in {'offer', 'provide', 'do'} and not re.search(
+                r'\b(?:services?|repairs?|installation|maintenance|servicing|appointments?|cleaning|fitting)\b', subject):
+            return False
+        if subject in {'services', 'any services', 'appointments', 'repairs'}:
+            return False
+        item = self._exact_catalog_item_in_text(question)
+        return not item or bool(re.search(r'\b(?:and|or)\b', subject))
 
     def _fallback_navigation_information(self, question, *, request_id):
         """A failed model must not turn booking/social questions into shopping.

@@ -4,23 +4,31 @@ import secrets
 
 from service import analytics_db, business_operations
 
-_REQUEST = re.compile(r"(?:(?:can|could|would) you |please )?(?:call me back|(?:request|arrange) a call ?back)(?: please)?[?.!]*", re.I)
+_LEAD = r"(?:(?:can|could|would) you |please )?(?:call me back|(?:request|arrange) a call ?back)(?: please)?"
+_REQUEST = re.compile(_LEAD + r"[?.!]*", re.I)
 _NUMBER = re.compile(r"(?:\+44|0)(?:[ -]?\d){10}")
+# A request that already carries the number: "call me back on 07700 900455".
+_INLINE = re.compile(_LEAD + r"[?.!,]*\s*(?:(?:on|at|using|use|my (?:phone )?number is|number is|number)\s+)?("
+                     + _NUMBER.pattern + r")(?: please)?[?.!]*", re.I)
 _POSTCODE = re.compile(r"[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}", re.I)
 _NAME = re.compile(r"(?:my name is |i['’]m |name )([^\W\d_]+(?:[ '-][^\W\d_]+){0,2})", re.I)
 
 
 def is_request(text):
-    return bool(_REQUEST.fullmatch(text.strip()))
+    value = text.strip()
+    return bool(_REQUEST.fullmatch(value) or _INLINE.fullmatch(value))
 
 
 def advance(text, source, previous=None, *, uncertain=False):
     """Return the next draft and prompt. A positive confirmation is a separate turn."""
     value = text.strip().rstrip('?.!')
     if previous is None:
-        if not _REQUEST.fullmatch(value):
+        inline = _INLINE.fullmatch(value)
+        if not inline and not _REQUEST.fullmatch(value):
             return None
-        state = {'attempt':0, 'phone':source if _NUMBER.fullmatch(source) else ''}
+        # A number the caller says outranks the caller ID.
+        phone = re.sub(r'[ -]', '', inline[1]) if inline else source if _NUMBER.fullmatch(source) else ''
+        state = {'attempt':0, 'phone':phone}
         if uncertain:
             return state, 'Did you want a callback? Please say the number or say cancel.'
     else:
