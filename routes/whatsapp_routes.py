@@ -164,6 +164,16 @@ def _reply(c, event, source):
     if needs_team(result):
         from service.channel_activity import record
         record(tenant, 'whatsapp', mid, 'handoff')
+    facts = result.get('facts')
+    if isinstance(facts, dict) and facts.get('source') == 'platform_contact_handoff':
+        # The widget has an action tray. WhatsApp receives approved links inline.
+        if re.search(r'^.+: https?://\S+$', reply, re.MULTILINE):
+            reply = re.sub(r'using the [^\n,]+ button below', 'using the link below', reply)
+        else:
+            reply = re.sub(r' using the [^\n,]+ button below, or email ', ' by emailing ', reply)
+        if re.search(r'\b(?:callback|(?:call|ring|phone)\s+(?:me|us))\b', text, re.I):
+            reply = "I haven't booked a call. To request a callback, include your number and a good time to call.\n\n" + reply
+        result = {**result, 'reply': reply}
     reply = whatsapp_text(result, c.storage, tenant)
     drafted_at = time.monotonic()
     log_message(tenant=tenant, channel="whatsapp", direction="outbound", session_id=sid,
