@@ -178,3 +178,55 @@ def test_phone_faq_requires_verbatim_public_answer_and_preserves_review():
     result.pop('_phone_needs_human')
     rows[0]['q'] = 'Can you refund my invoice?'
     assert not routine()
+
+
+def test_corrected_callback_confirmed_once(client, app, configured):
+    from service import analytics_db
+    configured.storage.write_json('EXAMPLE','sales_actions.json',{
+        'consultation':{'enabled':False,'slots':[]},'quote':{'enabled':False},'callback':{'enabled':True}})
+    path=gather(phone(client,app)).get('action')
+    for text, expected in [('Please call me back','Say yes'), ('my name is Aisha','Aisha'),
+                           ('no, my name is Aysha','Aysha'), ('postcode SW1A 1AA','S W 1 A'),
+                           ('my number is 07700 900455','4 5 5')]:
+        response=phone(client,app,path,SpeechResult=text,Confidence='0.95')
+        assert expected in response.text, response.text[:380]
+        path=gather(response).get('action')
+        assert 'Aysha' not in path
+    assert not operations.listing('EXAMPLE')
+    for _ in range(2):
+        result=phone(client,app,path,SpeechResult='yes',Confidence='0.99')
+        assert 'Callback request saved' in result.text
+    jobs=operations.listing('EXAMPLE')
+    assert len(jobs)==1
+    leads=analytics_db.get_leads(tenant='EXAMPLE',lead_id='phone:callback:'+jobs[0]['id'])
+    assert len(leads)==1 and leads[0]['name']=='Aysha' and leads[0]['phone']=='07700900455'
+
+
+def test_synthetic_call_journeys(app, client, configured, monkeypatch):
+    """CI uses deterministic transcripts. The offline fixture can supply actual local ASR output."""
+    import json
+    import os
+    from pathlib import Path
+    from service import analytics_db
+    phrases = ['call me back','no my name is maya','yes','monthly subscriptions',
+               'what is included in each','where do i buy it']
+    if os.environ.get('V7_SYNTHETIC_VOICE_FIXTURE'):
+        decoded = json.loads(Path(os.environ['V7_SYNTHETIC_VOICE_FIXTURE']).read_text())
+        assert decoded == phrases
+        phrases = decoded
+    configured.storage.write_json('EXAMPLE','sales_actions.json',{
+        'consultation':{'enabled':False,'slots':[]},'quote':{'enabled':False},'callback':{'enabled':True}})
+    monkeypatch.setattr(subscriptions,'internal_business',lambda tenant: tenant=='EXAMPLE')
+    for sequence, expected in [(0,['Say yes','maya','Callback request saved']),
+                               (1,['Per month','Website chat','After approval'])]:
+        call={'CallSid':'CA'+str(sequence+3)*32}
+        path=gather(phone(client,app,**call)).get('action')
+        for index, phrase in enumerate(phrases[sequence*3:sequence*3+3]):
+            response=phone(client,app,path,**call,SpeechResult=phrase,Confidence='0.96')
+            assert expected[index] in response.text, response.text[:400]
+            assert 'https://' not in response.text and 'Press 0' not in response.text
+            if index<2:
+                path=gather(response).get('action')
+    job=next(x for x in operations.listing('EXAMPLE') if x['payload'].get('confirmed_callback'))
+    leads=analytics_db.get_leads(tenant='EXAMPLE',lead_id='phone:callback:'+job['id'])
+    assert len(leads)==1 and leads[0]['name']=='maya'

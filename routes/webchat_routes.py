@@ -880,6 +880,15 @@ def _safe_log_error(**kwargs) -> None:
 # ---------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------
+def _widget_control(c):
+    from service.channel_controls import read
+    return read(c.storage, c.settings.BUSINESS_KEY, 'web')
+
+
+def _widget_block(state):
+    return _cors(jsonify(error='widget_unavailable', **{k: state[k] for k in ('mode','email') if k in state})), 403
+
+
 @bp.get("/chat_ui")
 def chat_ui():
     tenant = request.args.get("tenant") or get_container().settings.BUSINESS_KEY
@@ -905,6 +914,11 @@ def chat_ui():
                 parsed = urlsplit(origin)
                 if parsed.scheme in {"http", "https"} and parsed.netloc and not parsed.path and not parsed.username:
                     g.chat_origins.append(origin)
+    state = _widget_control(c)
+    if state['mode'] == 'shutdown':
+        return Response('', status=204, headers={'Cache-Control':'no-store'})
+    if state['mode'] == 'temporary':
+        return Response(render_template('chat_paused.html', email=state['email']), headers={'Cache-Control':'no-store'})
     business_privacy_url = None
     try:
         from service import privacy_settings
@@ -940,7 +954,7 @@ def widget_embed():
         response = jsonify(error="unknown_tenant")
         response.status_code = 404
         abort(response)
-    if _unavailable_notice(tenant, c):
+    if _unavailable_notice(tenant, c) or _widget_control(c)['mode'] == 'shutdown':
         # An unpaid or unapproved business shows no widget and no script error
         # on its own website.
         response = Response("/* V7 assistant unavailable */\n", mimetype="application/javascript")
@@ -978,6 +992,9 @@ def transcribe_api():
     c = _tenant_container(tenant)
     tenant = c.settings.BUSINESS_KEY
     _check_origin(c)
+    state = _widget_control(c)
+    if state['mode'] != 'enabled':
+        return _widget_block(state)
     signed = request.headers.get("X-V7-Transcription-Token", "")
     if not signed or len(signed) > 2048:
         return _cors(jsonify(error="invalid_transcription_token")), 403
@@ -1044,6 +1061,9 @@ def chat_api():
         return response
 
     _check_origin(c)
+    state = _widget_control(c)
+    if state['mode'] != 'enabled':
+        return _widget_block(state)
     stop = 'invalid_session'
     text = data.get("message", data.get("text", ""))
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:

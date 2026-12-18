@@ -34,7 +34,7 @@ def public_faq():
     }
 
 
-def public_phone_answer(tenant, text):
+def public_phone_answer(tenant, text, *, plan_context=False):
     """Only whole, public V7 questions qualify. Never infer a customer's actual bill."""
     import re
     from service import plan_catalog, subscriptions
@@ -61,13 +61,33 @@ def public_phone_answer(tenant, text):
         rf"(?:how (?:do|can) (?:i|we) (?:sign up|subscribe|apply|get started|(?:buy|purchase) {product})"
         r"|where (?:do|can) i (?:buy it|apply|subscribe|sign up)"
         r"|can i (?:sign up|apply|subscribe)(?: now)?)", question)
-    if not (intro or monthly or credit or signup) or not subscriptions.internal_business(tenant):
+    from service.buyer_scope import _words
+    words = _words(question)
+    membership = (words & {'memberships','subscriptions','membership'} and
+            not words - {'what','are','the','your','memberships','subscriptions','membership','monthly','prices'})
+    capabilities = re.fullmatch(
+        r"(?:which|what) channels (?:are supported|do you support|do you offer)|"
+        r"(?:what(?:'s| is) included in (?:each plan|the plans)|what does each plan include)|"
+        r"(?:which plans? (?:include|includes|support|supports)|do you (?:support|offer)) (whatsapp|email|phone|website chat)",
+        question)
+    plan_details = plan_context and re.fullmatch(r"(?:what(?:'s| is|s) included in each|what do i get with each|what do they include)", question)
+    purchase = plan_context and re.fullmatch(r"where (?:do|can) i (?:get|buy) (?:it|one)", question)
+    if not (intro or monthly or membership or credit or signup or capabilities or plan_details or purchase) or not subscriptions.internal_business(tenant):
         return ''
+    if capabilities or plan_details:
+        requested = capabilities.group(1) if capabilities else None
+        plans = [p for p in plan_catalog.public_plans() if p['purchasable']]
+        if requested:
+            plans = [p for p in plans if requested in p['channel_summary'].lower()]
+        if not plans:
+            return 'I cannot confirm an available plan for that. Please check with the team.'
+        return ' '.join(f"{p['name']} includes {p['channel_summary'].replace('(experimental)', 'in testing')}."
+                        for p in plans)
     if intro:
         return 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
     if credit:
         return 'AI credit is separate. You can top up as needed.'
-    if signup:
+    if signup or purchase:
         from service import business_applications
         if not business_applications.settings(public=True)['intake_enabled']:
             return 'Applications are currently closed. Please contact the team about availability.'

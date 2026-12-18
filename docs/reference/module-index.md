@@ -116,6 +116,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/business_validation.py` | Validation for editable settings that do not yet have a full JSON schema. |
 | `service/buyer_scope.py` | Resolve short, public plan questions before retail search or model generation. |
 | `service/channel_activity.py` | Tenant-scoped delivery evidence. Never pass content to the stage or reason fields. |
+| `service/channel_controls.py` | Local delivery switches. Never change credentials, billing or provider registration. |
 | `service/channel_intelligence.py` | Delivery guidance over the shared business brain; never permission grants. |
 | `service/channel_routes.py` | Platform-assigned phone numbers, email addresses and WhatsApp senders per business. |
 | `service/channel_worker.py` | Durable customer-message jobs, driven in-process or by an explicit worker. |
@@ -149,6 +150,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/openai_completion.py` | Adapt the existing grounded Chat requests to the Responses API when required. |
 | `service/payment_recovery.py` | Seven-day grace after a failed subscription renewal, anchored to the first failure. |
 | `service/performance_metrics.py` | Bounded per-worker timing aggregates, with no messages or identities. |
+| `service/phone_callback.py` | Opt-in English callback readback. No outbound contact or provider changes. |
 | `service/plan_catalog.py` | Server-owned V7 prices (monthly or yearly), included channels and allowances (GBP before VAT). |
 | `service/plan_usage.py` | Atomic monthly plan allowances. Usage identities are hashes, never chat text. |
 | `service/platform_offer_knowledge.py` | Live public V7 terms for the configured internal marketing agent only. |

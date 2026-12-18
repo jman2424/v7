@@ -93,7 +93,7 @@ def _public_buyer_email(runtime, job, text):
     parts = [s.strip() for s in re.split(r'[?\n]+|\band\s+(?=where\b|how\b|what\b)', body, flags=re.I) if s.strip()]
     if not 1 <= len(parts) <= 4:
         return None
-    prior = operations.recent_buyer_questions(job)
+    prior = list(job['test_history']) if 'test_history' in job else operations.recent_buyer_questions(job)
     plans = public_plans()
     sections, links = [], []
     for part in parts:
@@ -139,11 +139,12 @@ def _answer(container, job, text, *, phone_preview=False):
         published = _public_buyer_email(runtime, job, text)
         if published:
             return published, True
+    preview = phone_preview or 'test_history' in job
     origin_rid = (job.get('payload') or {}).get('origin_request_id')
     rid = origin_rid if isinstance(origin_rid, str) and len(origin_rid) == 24 else secrets.token_hex(12)
-    result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel='test' if phone_preview else channel,
-                                    metadata={'request_id': rid, 'source': 'console_test' if phone_preview else 'business_channel',
-                                              'preview_channel': 'phone' if phone_preview else None})
+    result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel='test' if preview else channel,
+                                    metadata={'request_id': rid, 'source': 'console_test' if preview else 'business_channel',
+                                              'preview_channel': channel if preview else None})
 
     @lru_cache(maxsize=1)
     def public_runtime():

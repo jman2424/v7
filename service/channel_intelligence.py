@@ -177,3 +177,22 @@ def append_message_links(text: str, targets: list[dict[str, Any]], selected: Any
         if len(links) == 3:
             break
     return text + ('\n\n'+'\n'.join(label+': '+url for label, url in links) if links else '')
+
+
+def whatsapp_text(result, storage, tenant):
+    reply = result["reply"]
+    from service.conversion_actions import team_support_url
+    if needs_team(result):
+        url = team_support_url(storage, tenant)
+        if url:
+            targets = [{'id': 'team', 'label': 'Contact the team', 'url': url}]
+            reply = append_message_links(reply, targets, ['team'])
+            if url not in reply:
+                reply = append_message_links('This request needs the business team.', targets, ['team'])
+    try:
+        branding = storage.read_json(tenant, 'branding.json')
+        name = branding.get('widget', {}).get('assistant_name')
+    except (AttributeError, OSError, ValueError, KeyError):
+        name = None
+    from service.ai_disclosure import message_reply
+    return message_reply(reply, name)

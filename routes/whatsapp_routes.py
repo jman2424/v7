@@ -160,23 +160,11 @@ def _reply(c, event, source):
         abort(503, description="agent_unavailable")
     from service.product_metrics import matched_products
     from service.offer_metrics import shown_offers
-    from service.channel_intelligence import append_message_links, needs_team
-    from service.conversion_actions import team_support_url
+    from service.channel_intelligence import needs_team, whatsapp_text
     if needs_team(result):
         from service.channel_activity import record
         record(tenant, 'whatsapp', mid, 'handoff')
-        url = team_support_url(c.storage, tenant)
-        if url:
-            targets = [{'id': 'team', 'label': 'Contact the team', 'url': url}]
-            reply = append_message_links(reply, targets, ['team'])
-            if url not in reply:
-                reply = append_message_links('This request needs the business team.', targets, ['team'])
-    try:
-        branding = c.storage.read_json(tenant, 'branding.json')
-        name = branding.get('widget', {}).get('assistant_name')
-    except (AttributeError, OSError, ValueError, KeyError):
-        name = None
-    reply = message_reply(reply, name)
+    reply = whatsapp_text(result, c.storage, tenant)
     drafted_at = time.monotonic()
     log_message(tenant=tenant, channel="whatsapp", direction="outbound", session_id=sid,
                 text=reply, intent=str(result.get("intent", "unknown")), lead_id=sid,
@@ -233,6 +221,14 @@ def _process(c, event, source):
                    account=event.get('metadata', {}).get('phone_number_id') or source)
     note('received','verified','routed')
     trace_event("whatsapp", "routed", "matched", source=source, trace_id=trace_id)
+    from service.channel_controls import enabled
+
+    def connected():
+        return enabled(get_container().storage, c.settings.BUSINESS_KEY, 'whatsapp')
+
+    if not connected():
+        note('blocked', reason='channel_disabled')
+        return ''
     from service.subscriptions import whatsapp_enabled
     from service.tenant_access import activation
     from service.service_controls import blocked
@@ -275,6 +271,10 @@ def _process(c, event, source):
             saved = json.loads(pending)
             if saved["binding"] != binding:
                 raise ValueError("whatsapp_delivery_mismatch")
+            if not connected():
+                webhook_inbox.finish(*key, '')
+                note('blocked', reason='channel_disabled')
+                return ''
             provider = send_reply(event, saved["reply"], settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
             note('accepted', provider=provider, started=started)
             trace_event("whatsapp", "sent", "accepted", source=source, trace_id=trace_id,
@@ -307,6 +307,10 @@ def _process(c, event, source):
                         elapsed_ms=(time.time() - started) * 1000)
             started = time.time()
             _TRACE.info("WA stage=reply source=%s outcome=generated request_id=%s trace_id=%s", source, current_request_id(), trace_id)
+        if not connected():
+            webhook_inbox.finish(*key, '')
+            note('blocked', reason='channel_disabled')
+            return ''
         if source == "cloud" and reply:
             pending = json.dumps({"binding": binding, "reply": reply})
             _TRACE.info("WA stage=send_attempt source=cloud trace_id=%s", trace_id)

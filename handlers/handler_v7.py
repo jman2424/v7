@@ -458,6 +458,13 @@ class MessageHandlerV7:
                     intent='faq', plan=None, facts={'source':'current_platform_plans', 'destination':target_dest_id},
                     entities={}, items=[], actions=actions)
 
+            # An exact owner answer outranks imported passages. Keep promotional,
+            # payment, navigation and action requests on their existing policy paths.
+            from service.faq_integrity import exact_routine_answer
+            curated = exact_routine_answer(user_text, self._optional_faq_rows)
+            if curated:
+                return self._wrap_reply(request_id=request_id, t0=t0, reply=curated,
+                    intent='faq', plan=None, facts={'source':'owner_faq'}, entities={}, items=[])
             if channel == 'whatsapp':
                 from service.buyer_scope import requested_page, tenant_membership_reply
                 page = requested_page(user_text, self.website_destinations)

@@ -141,7 +141,8 @@ def operator_bindings(channel):
 def active(storage, tenant, channel):
     from service.tenant_access import activation
     from service.agent_modules import decisions
-    if channel not in CHANNELS:
+    from service.channel_controls import enabled
+    if channel not in CHANNELS or not enabled(storage, tenant, channel):
         return False
     decision = decisions(storage, tenant, (channel,))[channel]
     if not decision['allowed']:
