@@ -98,8 +98,8 @@ def preview_turn(root, tenant, channel, text, identity):
     from service.buyer_scope import _topic, _words
     topic = _topic(_words(text))
     if 'https://' in answer and '/console/?apply=1' in answer:
-        topic = 'plans'
-    identity['history'] = (history + [{'plans':'monthly subscriptions','credit':'AI credits',
+        topic = 'apply'
+    identity['history'] = (history + [{'apply':'apply','plans':'monthly subscriptions','credit':'AI credits',
                                       'setup':'setup assistance'}.get(topic, 'included' if 'included' in _words(text) else '')])[-3:]
     mode = business_channels.settings(root.storage, tenant)['email']['mode']
     parts = _email_parts(readable_reply(answer))
