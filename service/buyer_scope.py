@@ -196,22 +196,42 @@ def short_buyer_answer(question, plans, prior, money):
 # Match explicit navigation requests to owner-authored labels and purposes.
 # Imported page text cannot designate a checkout or a booking destination.
 _ACTIONS = {
-    'booking': (r'book(?:ing|ings)?|schedule|appointments?', 'Use the booking page to see available times.'),
-    'quote': (r'quotes?|estimates?', 'Use the quote form to send your requirements.'),
+    'services': (r'services?', 'Here is the services page.'),
+    'booking': (r'book(?:ing|ings)?|schedule|appointments?', 'Here is the booking page.'),
+    'quote': (r'quotes?|estimates?', 'Here is the quote page.'),
     'policy': (r'polic(?:y|ies)|terms', 'You can read the policy here.'),
     'support': (r'contact|support', 'You can contact the team here.'),
     'subscription': (r'subscriptions?|memberships?|sign up|signup|purchase', 'Review the signup details here.'),
 }
 
 
-def requested_page(question, configured):
+def requested_page(question, configured, history=()):
     """Only resolve requests for a destination, never perform an operation."""
     text = ' '.join(question.casefold().split()).strip(' ?.!')
+    text = re.sub(r'^(?:can|could|would) you (?:please )?', '', text)
+    if re.fullmatch(r'(?:(?:please )?(?:send|show|give|resend)(?: me)? )?(?:that |the |a )?(?:link|url|page)(?: again)?(?: please)?', text):
+        # Replay only the immediately preceding page request, never a stored URL.
+        recent = (history or [])[-6:]
+        for index in range(len(recent) - 1, -1, -1):
+            turn = recent[index]
+            if not isinstance(turn, dict) or turn.get('role') != 'user':
+                continue
+            previous = turn.get('content', '')
+            if not isinstance(previous, str):
+                break
+            return requested_page(previous, configured, recent[:index])
+        return None
+    correction = re.match(r'^(?:actually[ ,]+|no[ ,]+|i meant )+', text)
+    if correction:
+        text = text[correction.end():]
+        if history and re.fullmatch(r'(?:the )?(?:booking|quote|estimate|services?)', text):
+            text += ' link'
+    text = re.sub(r'^(?:please )?(?:send|show|give)(?: me)? (?:a |the )?link (?:to|for) ', 'link to ', text)
     if not re.fullmatch(
         r'(?:(?:please )?(?:send|show|give)(?: me)? |(?:where|how) (?:can|do) (?:i|we) |'
         r'where (?:is|are) |(?:a |the )?link (?:to|for) )?'
         r'(?:get |request |read |find |see |contact |reach )?(?:(?:a|an|the|your) )?'
-        r'(?:book(?:ing| an appointment)?|schedule|appointments?|quote|estimate|(?:privacy |returns? |refund )?policy|'
+        r'(?:services?|book(?:ing| an appointment)?|schedule|appointments?|quote|estimate|(?:privacy |returns? |refund )?policy|'
         r'terms|support|contact|subscription|membership|sign up|signup)(?: (?:page|link|url|form|details))?(?: please)?', text):
         return None
     if not re.search(r'\b(where|how|link|url|page|form|send|find|read|reach)\b', text):
@@ -223,7 +243,11 @@ def requested_page(question, configured):
         for row in configured:
             if not row.get('enabled'):
                 continue
-            label = ' '.join((row['id'].replace('_', ' '), row['label'], row.get('purpose', ''))).casefold()
+            label = ' '.join((row['id'].replace('_', ' '), row['label'])).casefold()
+            if kind == 'services' and re.search(r'\b(?:book|booking|quote|estimate|support|contact)\b', label):
+                continue
+            if kind != 'services':
+                label += ' ' + row.get('purpose', '').casefold()
             if not re.search(r'\b(?:'+pattern+r')\b', label):
                 continue
             if kind == 'policy' and any(word in text and word not in label for word in ('privacy','return','refund')):
