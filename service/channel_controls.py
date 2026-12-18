@@ -87,7 +87,7 @@ def preview_turn(root, tenant, channel, text, identity):
             metadata={'source':'console_test','preview_channel':'whatsapp'})
         if not result.get('reply') or result.get('intent') == 'system_error':
             raise ValueError('test_unavailable')
-        reply = whatsapp_text(result, root.storage, tenant)
+        reply = whatsapp_text(result, root.storage, tenant, question=text)
         return {'reply':reply,'outcome':'handoff' if needs_team(result) else 'link' if 'https://' in reply else 'answer',
                 'source':(result.get('facts') or {}).get('source') or result.get('intent')}
     history = identity.get('history', [])
