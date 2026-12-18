@@ -3,7 +3,18 @@ import re
 from service.business_management import revision
 
 CHANNELS = ('web', 'whatsapp', 'phone', 'email')
-PUBLIC_EMAIL = re.compile(r'[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}')
+
+
+def public_address(value):
+    if not isinstance(value,str) or len(value)>254 or value.count('@') != 1:
+        return False
+    local, domain = value.split('@')
+    if len(local)>64 or not all(re.fullmatch(r'[A-Za-z0-9_+-]+', part) for part in local.split('.')):
+        return False
+    labels = domain.split('.')
+    return (len(labels)>1 and bool(re.fullmatch('[A-Za-z]{2,63}', labels[-1]))
+            and all(re.fullmatch('[A-Za-z0-9-]{1,63}', part) and not part.startswith('-')
+                    and not part.endswith('-') for part in labels))
 
 
 def filename(channel):
@@ -17,7 +28,7 @@ def validate(channel, mode, email):
     if mode not in choices:
         raise ValueError('invalid_mode')
     if mode == 'temporary':
-        if not isinstance(email, str) or len(email) > 254 or not PUBLIC_EMAIL.fullmatch(email) or len(email.split('@')[0]) > 64:
+        if not public_address(email):
             raise ValueError('public_email_required')
         return {'mode':mode, 'email':email}
     return {'mode':mode}

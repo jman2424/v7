@@ -1740,8 +1740,8 @@ def api_channel_control(channel):
             return jsonify(error='reload_required'), 400
         try:
             payload = controls.validate(channel, data.get('mode'), data.get('email'))
-        except ValueError as error:
-            return jsonify(error=str(error)), 400
+        except ValueError:
+            return jsonify(error='public_email_required' if data.get('mode') == 'temporary' else 'invalid_mode'), 400
         if payload['mode'] in ('shutdown','disconnected') and data.get('confirm') is not True:
             return jsonify(error='confirmation_required'), 400
         _audited_json_write(storage, tenant, controls.filename(channel), payload,
