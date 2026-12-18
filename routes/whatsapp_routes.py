@@ -164,7 +164,7 @@ def _reply(c, event, source):
     if needs_team(result):
         from service.channel_activity import record
         record(tenant, 'whatsapp', mid, 'handoff')
-    reply = whatsapp_text(result, c.storage, tenant)
+    reply = whatsapp_text(result, c.storage, tenant, question=text)
     drafted_at = time.monotonic()
     log_message(tenant=tenant, channel="whatsapp", direction="outbound", session_id=sid,
                 text=reply, intent=str(result.get("intent", "unknown")), lead_id=sid,

@@ -179,8 +179,25 @@ def append_message_links(text: str, targets: list[dict[str, Any]], selected: Any
     return text + ('\n\n'+'\n'.join(label+': '+url for label, url in links) if links else '')
 
 
-def whatsapp_text(result, storage, tenant):
+def whatsapp_text(result, storage, tenant, *, question=''):
     reply = result["reply"]
+    facts = result.get('facts') or {}
+    source = facts.get('source') if isinstance(facts, dict) else None
+    if source == 'platform_contact_handoff' or (
+            source == 'current_platform_plans' and facts.get('destination') == 'platform_contact'):
+        # Both live and preview have already resolved approved inline links.
+        # Do this before adding any separate team-support destination.
+        if re.search(r'^.+: https?://\S+$', reply, re.MULTILINE):
+            reply = re.sub(r'\b(using|Use) the (?:[^\n,]+ )?button below', r'\1 the link below', reply)
+        else:
+            reply = re.sub(r' using the [^\n,]+ button below, or email ', ' by emailing ', reply)
+            reply = reply.partition('\n\nOpening the contact page')[0]
+            if 'button below' in reply:
+                reply = "Please contact the team directly. I don't have a verified contact link here."
+        if re.search(r'\b(?:callback|(?:call|ring|phone)\s+(?:me|us))\b', question, re.I):
+            if 'does not book a call' not in reply:
+                reply = ("I haven't booked a call. To request a callback, include your number "
+                         "and a good time to call.\n\n" + reply)
     from service.conversion_actions import team_support_url
     if needs_team(result):
         url = team_support_url(storage, tenant)

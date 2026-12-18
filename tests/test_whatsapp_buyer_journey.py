@@ -230,6 +230,56 @@ def test_assistant_identity_save_and_reload(buyer, client, app):
     assert storage.read_json('EXAMPLE','branding.json')['widget']['assistant_name']=='Maya'
 
 
+@pytest.mark.parametrize("enabled", [True, False])
+def test_demo_to_human_to_callback_uses_available_contact_paths(buyer, app, enabled):
+    from service.channel_controls import preview_turn
+
+    if not enabled:
+        app.container.storage.write_json('EXAMPLE', 'website_destinations.json', [
+            {'id':'platform_contact','label':'Contact Vertex Seven','url':ORIGIN+'/contact',
+             'purpose':'Contact the team','enabled':False}])
+        app.container.invalidate_tenant('EXAMPLE')
+    assert ORIGIN + '/#demo' in buyer('Can I try a live demo?')
+    human = buyer('Actually I want to speak to a human')
+    callback = buyer('Can your team call me back?')
+    with app.app_context():
+        identity = {'id': 'walkthrough-preview'}
+        for question, expected in [('Actually I want to speak to a human', human),
+                                   ('Can your team call me back?', callback)]:
+            assert preview_turn(app.container, 'EXAMPLE', 'whatsapp', question, identity)['reply'] == expected
+    assert 'callback' not in human
+    assert "I haven't booked a call" in callback and 'request a callback' in callback
+    for body in (human, callback):
+        assert 'button' not in body and 'info@vertex-seven.com' in body
+        assert ('link below' in body) is enabled
+        assert [word for word in body.split() if '://' in word] == ([ORIGIN + '/contact'] if enabled else [])
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_ordinary_contact(buyer, app, enabled):
+    from service.channel_controls import preview_turn
+    root = app.container
+    if not enabled:
+        root.storage.write_json('EXAMPLE', 'website_destinations.json', [
+            {'id':'platform_contact','label':'Contact Vertex Seven','url':ORIGIN+'/contact',
+             'purpose':'Contact the team','enabled':False}])
+        root.invalidate_tenant('EXAMPLE')
+    question = 'How do I contact Vertex Seven?'
+    live = buyer(question)
+    with app.app_context():
+        preview = preview_turn(root, 'EXAMPLE', 'whatsapp', question, {'id': 'contact-preview'})
+        widget = root.for_tenant('EXAMPLE').handler.handle(
+            question, tenant='EXAMPLE', session_id='contact-widget', channel='web', metadata={})
+    assert 'button below' in widget['reply']
+    assert preview['reply'] == live
+    assert 'reach the Vertex Seven team' in live
+    assert 'button' not in live.lower() and 'info@vertex-seven.com' in live
+    assert 'booked' not in live and 'callback' not in live
+    assert ('link below' in live) is enabled
+    assert ('Opening the contact page' in live) is enabled
+    assert [word for word in live.split() if '://' in word] == ([ORIGIN + '/contact'] if enabled else [])
+
+
 @pytest.fixture
 def heating(app, buyer):
     import shutil
