@@ -4,7 +4,13 @@ import secrets
 
 from service import analytics_db, business_operations
 
-_LEAD = r"(?:(?:can|could|would) you |please )?(?:call me back|(?:request|arrange) a call ?back)(?: please)?"
+_LEAD = (
+    r"(?:(?:(?:can|could|would) (?:you|your team|some(?:one|body)(?: from your team)?) )?"
+    r"(?:please )?(?:call|ring|phone) me back"
+    r"|(?:(?:can|could|would) you )?(?:please )?(?:request|arrange) a call ?back"
+    r"|(?:can|could|may) i (?:please )?(?:get|have|request) a call ?back)"
+    r"(?: please)?"
+)
 _REQUEST = re.compile(_LEAD + r"[?.!]*", re.I)
 _NUMBER = re.compile(r"(?:\+44|0)(?:[ -]?\d){10}")
 # A request that already carries the number: "call me back on 07700 900455".
