@@ -3,6 +3,8 @@ import json
 import time
 from dataclasses import replace
 
+import pytest
+
 from connectors import business_email
 from service import channel_worker, subscriptions, business_operations
 from tests.test_business_channel_providers import configured as _configured, received, signature
@@ -74,3 +76,95 @@ def test_sensitive_subject_and_untrusted_html(monkeypatch):
     parts = business_email._email_parts('<img src=x> https://studio.example/signup?a=1&b=2')
     assert '<img' not in parts['html']
     assert 'href="https://studio.example/signup?a=1&amp;b=2"' in parts['html']
+
+
+@pytest.mark.parametrize('subject, body, expected', [
+    ('', 'How long is a boiler service?', '45 minutes'),
+    ('Service duration', 'How long is a boiler service?', '45 minutes'),
+    ('Pricing', 'What are the subscription prices?', 'Starter'),
+    ('Plans', 'Can you send me a link to see your plans?', '#pricing'),
+    ('Plans', 'Compare your subscription plans', '#pricing'),
+    ('Plans', 'How can I apply for Starter?', 'apply=1'),
+])
+def test_public_email(client, app, configured, monkeypatch, subject, body, expected):
+    from service import plan_catalog
+    from service.ai_disclosure import EMAIL_NOTICE
+    from service.tenant_access import register
+    from tests.test_business_channel_providers import EMAIL_ID, intake
+
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    if 'boiler' in body:
+        configured.storage.write_json('EXAMPLE', 'faq.json', [
+            {'q': body, 'a': 'A standard boiler service takes 45 minutes.'}])
+    else:
+        configured.settings = replace(configured.settings, PLATFORM_MARKETING_TENANT='EXAMPLE',
+                                      BASE_URL='https://vertex-seven.com')
+        register('EXAMPLE')
+        with app.app_context():
+            subscriptions.grant_complimentary_scale('EXAMPLE')
+    configured.invalidate_tenant('EXAMPLE')
+    sent = []
+
+    def provider(method, path, **kwargs):
+        if method == 'GET':
+            return received(id=EMAIL_ID, subject=subject, text=body)
+        assert method == 'POST' and path == '/emails'
+        sent.append(kwargs['data'])
+        return {'id': 'synthetic'}
+
+    monkeypatch.setattr(business_email, '_request', provider)
+    ref = intake(client).json['reference']
+    with app.app_context():
+        assert channel_worker.process_one(configured, 'EXAMPLE')
+        draft = business_operations.get('EXAMPLE', ref)
+        assert expected in draft['reply'], draft['reply']
+        assert draft['state'] == 'approved'
+        assert channel_worker.process_one(configured, 'EXAMPLE')
+        assert business_operations.get('EXAMPLE', ref)['state'] == 'completed'
+    assert len(sent) == 1 and EMAIL_NOTICE in sent[0]['text']
+    if subject:
+        assert sent[0]['subject'] == 'Re: '+subject
+    for content in (draft['reply'], sent[0]['text'], sent[0]['html']):
+        assert expected in content
+        if expected == '#pricing':
+            assert 'https://vertex-seven.com/#pricing' in content
+            assert all(p['name'] in content for p in plan_catalog.public_plans() if p['purchasable'])
+        assert ('apply=1' in content) == (expected == 'apply=1')
+
+
+def test_email_plan_links_respect_current_availability(app, configured, monkeypatch):
+    from service import plan_catalog
+    from service.tenant_access import register
+
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    configured.settings = replace(configured.settings, PLATFORM_MARKETING_TENANT='EXAMPLE',
+                                  BASE_URL='https://vertex-seven.com')
+    register('EXAMPLE')
+    with app.app_context():
+        subscriptions.grant_complimentary_scale('EXAMPLE')
+        configured.storage.write_json('EXAMPLE', 'website_destinations.json', [
+            {'id': 'platform_plans', 'label': 'Plans', 'purpose': 'Compare plans',
+             'url': 'https://vertex-seven.com/#pricing', 'enabled': False}])
+        configured.invalidate_tenant('EXAMPLE')
+        runtime = configured.for_tenant('EXAMPLE')
+
+        def answer(body):
+            job = {'tenant': 'EXAMPLE', 'payload': {'subject': 'Plans', 'text': body}, 'test_history': []}
+            return channel_worker._public_buyer_email(runtime, job, body)
+
+        overview = answer('Compare plans')
+        assert 'Starter' in overview and 'https://' not in overview
+        monkeypatch.setitem(plan_catalog.PLANS['scale'], 'purchasable', False)
+        unavailable = answer('How can I apply for Scale?')
+        assert 'not open' in unavailable and 'https://' not in unavailable
+        monkeypatch.setattr('service.business_applications.settings', lambda **kwargs: {'intake_enabled': False})
+        closed = answer('How can I apply for Starter?')
+        assert 'closed' in closed and 'https://' not in closed
+
+
+def test_independent_email_subject_stays_in_context():
+    for subject in ('Request a quote', 'Cancel my appointment', 'How much does it cost?'):
+        payload = {'subject': subject, 'text': 'How long is a boiler service?'}
+        combined = business_email.question_text(payload)
+        assert subject in combined
+        assert channel_worker._email_faq_body(None, payload, combined) == combined

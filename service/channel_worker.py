@@ -102,19 +102,43 @@ def _public_buyer_email(runtime, job, text):
             return None
         answer, target = match
         if target:
-            if target != 'platform_apply':
+            if target not in {'platform_apply', 'platform_plans'}:
                 return None
-            if not business_applications.settings(public=True)['intake_enabled']:
+            if target == 'platform_apply' and not business_applications.settings(public=True)['intake_enabled']:
                 answer = 'Applications are closed right now. Please contact the team about availability.'
             else:
                 targets = navigation_targets(runtime.handler.h_v7.request_copy(), job['tenant'])
                 url = next((row['url'] for row in targets if row['id'] == target and row.get('enabled', True)), None)
-                if not url:
+                if not url and target == 'platform_apply':
                     return None
-                links.append(url)
+                if url:
+                    links.append(url)
         sections.append(answer)
         prior.append(part)
     return '\n\n'.join(dict.fromkeys(sections + links))
+
+
+def _email_faq_body(runtime, payload, text):
+    """Separate a topic label from an exact FAQ. Keep independent requests intact."""
+    from service.faq_integrity import exact_routine_answer
+
+    body = payload.get('text') or ''
+    if not body or body == text:
+        return text
+    subject = re.sub(r'^(?:re:\s*)+', '', (payload.get('subject') or '').strip(), flags=re.I)
+    # Only descriptive labels can be set aside. Other subjects stay in the
+    # combined enquiry, including questions, actions and review-sensitive topics.
+    if not re.fullmatch(r'[\w -]{1,80}', subject):
+        return text
+    words = set(re.findall(r'\w+', subject.casefold()))
+    topic = set(re.findall(r'\w+', body.casefold()))
+    if words - topic - {'duration', 'time', 'timing', 'times', 'hours', 'information',
+                        'info', 'details', 'question', 'enquiry', 'inquiry', 'about', 'quick'}:
+        return text
+    v7 = getattr(runtime.handler, 'h_v7', None)
+    refresh = getattr(v7, 'request_copy', None)
+    rows = getattr(refresh() if callable(refresh) else v7, '_optional_faq_rows', None)
+    return body if callable(rows) and exact_routine_answer(body, rows) else text
 
 
 def _matches_public_phone_faq(result, text, public_runtime):
@@ -139,6 +163,7 @@ def _answer(container, job, text, *, phone_preview=False):
         published = _public_buyer_email(runtime, job, text)
         if published:
             return published, True
+        text = _email_faq_body(runtime, job['payload'], text)
     preview = phone_preview or 'test_history' in job
     origin_rid = (job.get('payload') or {}).get('origin_request_id')
     rid = origin_rid if isinstance(origin_rid, str) and len(origin_rid) == 24 else secrets.token_hex(12)
