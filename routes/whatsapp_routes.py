@@ -224,11 +224,8 @@ def _process(c, event, source):
     from service.channel_controls import enabled
 
     def connected():
-        return enabled(get_container().storage, c.settings.BUSINESS_KEY, 'whatsapp')
+        return enabled(c.storage, c.settings.BUSINESS_KEY, 'whatsapp')
 
-    if not connected():
-        note('blocked', reason='channel_disabled')
-        return ''
     from service.subscriptions import whatsapp_enabled
     from service.tenant_access import activation
     from service.service_controls import blocked
@@ -236,11 +233,14 @@ def _process(c, event, source):
         _TRACE.info("WA stage=access source=%s outcome=workspace_unavailable request_id=%s trace_id=%s", source, current_request_id(), trace_id)
         trace_event("whatsapp", "skipped", "blocked", source=source, trace_id=trace_id, reason="workspace_unavailable")
         note('blocked', reason='workspace_unavailable')
-        return _unavailable(c, event, source)
+        return _unavailable(c, event, source) if identifier and connected() else ''
     if not whatsapp_enabled(c.settings.BUSINESS_KEY):
         _TRACE.info("WA stage=access source=%s outcome=channel_not_entitled request_id=%s trace_id=%s", source, current_request_id(), trace_id)
         trace_event("whatsapp", "skipped", "blocked", source=source, trace_id=trace_id, reason="channel_not_entitled")
         note('blocked', reason='channel_not_entitled')
+        return ''
+    if not connected():
+        note('blocked', reason='channel_disabled')
         return ''
     raw = event.get("raw", {})
     message_id = raw.get("id") if source == "cloud" else raw.get("MessageSid")
