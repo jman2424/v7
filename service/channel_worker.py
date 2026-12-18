@@ -164,7 +164,8 @@ def _answer(container, job, text, *, phone_preview=False):
     answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt, language=language)
     if channel == 'phone':
         # A verified generic FAQ is not authority to discuss an individual account.
-        sensitive = re.search(
+        from service.phone_general_question import is_general_policy_question
+        sensitive = not is_general_policy_question(text) and re.search(
             r"\b(?:refunds?|chargebacks?|invoices?|bespoke|quotes?|payment details|card details|"
             r"(?:my|our) (?:monthly )?(?:plan|price|pricing|charges?|bill|billing|subscription|payments?|account)|"
             r"cancel|upgrade|downgrade|(?:book|reserve|change|update|switch|pay) (?:me|it|my|our|the|a|an)|"
