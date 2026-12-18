@@ -723,6 +723,10 @@
       }
       if (generation !== conversationGeneration) return;
       if (!response.ok) {
+        if (data && data.error === "widget_unavailable") {
+          location.reload();
+          return;
+        }
         if (data && data.error === "conversation_expired") {
           remember("");
           throw new Error("conversation_expired");

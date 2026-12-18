@@ -373,6 +373,14 @@ def api_usage_get():
     return jsonify(result)
 
 
+@bp.teardown_request
+def _close_test_snapshot(error=None):
+    from flask import g
+    scope = g.pop('channel_preview_scope', None)
+    if scope is not None:
+        scope.close()
+
+
 @bp.post("/test-agent")
 def api_test_agent():
     """Use the real tenant agent with separate test memory and no sales activity."""
@@ -386,9 +394,11 @@ def api_test_agent():
     if not isinstance(message, str) or not message.strip() or len(message) > 4000:
         return jsonify(error="message_must_be_1_to_4000_characters"), 400
     preview = data.get('preview', 'chat')
-    if preview not in ('chat', 'phone'):
+    if preview not in ('chat', 'phone', 'whatsapp', 'email'):
         return jsonify(error='invalid_preview'), 400
-    signer = URLSafeTimedSerializer(current_app.secret_key, salt="console-agent-test-v1" if preview == "chat" else "console-phone-test-v1")
+    if preview != 'chat' and not ('business_owner' in user_roles() or (preview == 'phone' and is_platform_operator())):
+        abort(403)
+    signer = URLSafeTimedSerializer(current_app.secret_key, salt="console-agent-test-v1" if preview == "chat" else f"console-{preview}-test-v1")
     owner = hashlib.sha256(session["_csrf"].encode()).hexdigest()
     token = data.get("conversation_token")
     if token:
@@ -413,6 +423,35 @@ def api_test_agent():
     limited = enforce(tenant, console=True)
     if limited is not None:
         return limited
+    if preview != 'chat':
+        import time
+        from flask import after_this_request
+        from service import channel_controls, business_read_cache, ai_provider_funding
+        from contextlib import ExitStack
+        stack = ExitStack()
+        from flask import g
+        started_at = time.monotonic()
+        trace = secrets.token_hex(12)
+        g.channel_preview_scope = stack
+        stack.enter_context(business_read_cache.snapshot(_storage(), tenant))
+        summary = channel_controls.evidence(_storage(), tenant)
+        @after_this_request
+        def describe_preview(response):
+            if response.is_json and response.status_code == 200:
+                values = response.get_json()
+                values.update(summary, preview_only=True, trace=trace,
+                              elapsed_ms=round((time.monotonic()-started_at)*1000))
+                if ai_provider_funding.health(tenant, cached=True)['status'] in ('funding_exhausted','usage_limit'):
+                    values['warning'] = 'AI provider unavailable. Saved answers may still work.'
+                response.set_data(current_app.json.dumps(values))
+                response.headers['Cache-Control'] = 'no-store'
+            return response
+        if preview in ('whatsapp','email'):
+            try:
+                result = channel_controls.preview_turn(get_container(),tenant,preview,message.strip(),identity)
+            except Exception:
+                return jsonify(error='preview_unavailable', trace=trace),503
+            return jsonify(**result,conversation_token=signer.dumps(identity))
     if preview == 'phone':
         from service import business_channels, channel_worker
         from service.ai_disclosure import phone_copy
@@ -422,8 +461,29 @@ def api_test_agent():
             reply = phone_copy(language, 'automatic') + ' ' + phone_copy(language, 'question', handover=bool(config['handover_number']))
             return jsonify(reply=reply, language=language, conversation_token=token, actions=[])
         if identity.get('take_message'):
-            return jsonify(reply=phone_copy(language, 'saved'), ended=True, conversation_token=token, actions=[])
+            return jsonify(reply='Message preview complete. No customer record was saved.', outcome='review',
+                           ended=True, conversation_token=token, actions=[])
         turn = identity.get('turn', 1)
+        from service import phone_callback, agent_modules
+        if language == 'en-GB' and message.strip() not in ('0','9') and (
+                identity.get('callback') or phone_callback.is_request(message)):
+            if agent_modules.effective_actions(_storage(),tenant)['callback']['enabled']:
+                memory = container.handler.memory
+                sid = identity['id'] + ':callback'
+                prior = memory.get(sid,'pending_callback') if identity.get('callback') else None
+                if identity.get('callback') and not prior:
+                    return jsonify(error='test_conversation_expired'),403
+                step = phone_callback.advance(message, 'anonymous', prior)
+                if step:
+                    draft, prompt = step
+                    if draft and prompt:
+                        memory.set(sid,'pending_callback',draft,ttl=180)
+                        return jsonify(reply=prompt,outcome='confirm details',actions=[],
+                                       conversation_token=signer.dumps({**identity,'callback':True}))
+                    memory.clear(sid)
+                    return jsonify(reply=prompt or 'Callback confirmed in preview only. No lead saved.',
+                                   outcome='cancelled' if prompt else 'simulated callback', ended=True,
+                                   actions=[], conversation_token=token)
         transfer = message.strip() == '0' and bool(config['handover_number'])
         if message.strip() in ('0', '9'):
             outcome = 'transfer' if transfer else 'message' if message.strip() == '0' else 'end'
@@ -432,19 +492,26 @@ def api_test_agent():
             from service.business_operations import PHONE_REPLY_WINDOW
             started = time.monotonic()
             try:
-                reply, routine = channel_worker._answer(get_container(), {'tenant':tenant, 'channel':'phone',
-                    'conversation_id':identity['id'], 'payload':{'language':language}}, message.strip(), phone_preview=True)
+                from service.public_faq_content import public_phone_answer
+                reply = public_phone_answer(tenant, message.strip(), plan_context=identity.get('plans',False)) if language.startswith('en') else ''
+                identity['plans'] = reply.startswith('Per month,') or ' includes ' in reply
+                routine = bool(reply)
+                if not routine:
+                    reply, routine = channel_worker._answer(get_container(), {'tenant':tenant, 'channel':'phone',
+                        'conversation_id':identity['id'], 'payload':{'language':language}}, message.strip(), phone_preview=True)
             except Exception:
                 routine = False
             if routine and time.monotonic() - started < PHONE_REPLY_WINDOW:
                 end = turn >= 12
-                reply += ' ' + phone_copy(language, 'end' if end else 'anything_else', handover=bool(config['handover_number']))
+                if end or not reply.endswith(('?', '؟', '？')):
+                    reply += ' ' + phone_copy(language, 'end' if end else 'anything_else', handover=bool(config['handover_number']))
                 return jsonify(reply=reply, ended=end, conversation_token=signer.dumps({**identity, 'turn':turn+1}), actions=[])
             outcome = 'transfer' if config.get('auto_transfer') and config['handover_number'] else 'followup'
         key = {'transfer':'connecting', 'message':'message', 'end':'goodbye', 'followup':'followup'}[outcome]
         if outcome == 'message':
             token = signer.dumps({**identity, 'take_message':True})
-        return jsonify(reply=phone_copy(language, key, handover=outcome=='transfer'), outcome=outcome,
+        simulated = {'transfer':'Transfer preview. No call was placed.', 'followup':'Team review needed. No message saved.'}
+        return jsonify(reply=simulated.get(outcome) or phone_copy(language, key, handover=outcome=='transfer'), outcome=outcome,
                        ended=outcome!='message', actions=[], conversation_token=token)
     try:
         result = container.handler.handle(message.strip(), tenant=tenant, session_id=identity["id"],
@@ -1654,3 +1721,33 @@ register_platform_routes(
     int_arg_fn=_int_arg,
     audit_fn=_audit,
 )
+
+
+@bp.route('/channel-control/<channel>', methods=['GET', 'PUT'])
+def api_channel_control(channel):
+    from service import channel_controls as controls
+    tenant = _tenant()
+    if 'business_owner' not in user_roles() or is_platform_operator():
+        abort(403)
+    require_permission('business_settings.write')
+    if channel not in controls.CHANNELS:
+        abort(404)
+    storage = _storage()
+    state = controls.read(storage, tenant, channel)
+    if request.method == 'PUT':
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get('revision'), str):
+            return jsonify(error='reload_required'), 400
+        try:
+            payload = controls.validate(channel, data.get('mode'), data.get('email'))
+        except ValueError:
+            return jsonify(error='public_email_required' if data.get('mode') == 'temporary' else 'invalid_mode'), 400
+        if payload['mode'] in ('shutdown','disconnected') and data.get('confirm') is not True:
+            return jsonify(error='confirmation_required'), 400
+        _audited_json_write(storage, tenant, controls.filename(channel), payload,
+                            action='delivery.'+payload['mode'], expected_revision=data['revision'],
+                            extra={'channel':channel,'previous_mode':state['mode']})
+        state = controls.read(storage, tenant, channel)
+    response = jsonify(state)
+    response.headers['Cache-Control'] = 'no-store'
+    return response

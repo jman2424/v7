@@ -264,8 +264,9 @@ def _xml(response):
     return Response(str(response), content_type='application/xml; charset=utf-8')
 
 
-def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0):
-    proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear)
+def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0, callback=None):
+    proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear,
+                       **({'callback':callback} if callback else {}))
     hints = None
     if language == 'en-GB' and call_mode == 'automatic' and not handoff:
         hints = 'monthly pricing,per month,opening hours,customer service'
@@ -428,6 +429,29 @@ def phone_turn():
     if digits == '0' and not handoff:
         _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
         return _xml(response)
+    if (not handoff and call_mode == config['mode'] == 'automatic' and language == 'en-GB'
+            and not digits and (proof.get('callback') or text)):
+        from service import phone_callback, agent_modules
+        ref = proof.get('callback')
+        if ref or phone_callback.is_request(text):
+            try:
+                if agent_modules.effective_actions(container.storage, call.tenant)['callback']['enabled']:
+                    next_step = phone_callback.step(container, call, turn, text, ref, config,
+                                                    not text or (score is not None and score < 0.8))
+                    if not next_step:
+                        return Response(status=204)
+                    callback, prompt = next_step
+                    if callback:
+                        _gather(response, call, turn, language, prompt, call_mode=call_mode, callback=callback)
+                    else:
+                        _say(response, prompt, language)
+                        response.hangup()
+                    return _xml(response)
+                if ref:
+                    return _end_call(response, language, 'unavailable')
+            except Exception:
+                trace_event('phone','failed','error',source='twilio',reason='callback_unavailable')
+                return _end_call(response, language, 'unavailable')
     if not text or digits:
         record(call.tenant,'phone',call.sid+':silence:'+str(turn),'verified','empty_speech',account=call.recipient)
         if silence == 0:

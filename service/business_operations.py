@@ -84,9 +84,20 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
     if (allow_public_answer and channel == 'phone' and payload.get('mode_at_intake') == 'automatic'
             and not payload.get('transcript_needs_review') and payload.get('language','').startswith('en')):
         from service.public_faq_content import public_phone_answer
-        reply = public_phone_answer(tenant, payload['text'])
+        question = payload['text']
+        plan_context = False
+        if (payload.get('turn', 1) > 1 and
+                any(word in question.lower().split() for word in ('included','each','they','get'))):
+            prior = hashlib.sha256(f"phone\0{payload['call']}:{payload['turn']-1}".encode()).hexdigest()
+            with connection(tenant) as db:
+                row = db.execute("SELECT payload FROM business_operations WHERE tenant=? AND channel='phone' "
+                                 "AND event_key=? AND conversation_id=? AND state='completed'",
+                                 (tenant,prior,conversation_id)).fetchone()
+            plan_context = bool(row and json.loads(row['payload']).get('public_plan_context'))
+        reply = public_phone_answer(tenant, question, plan_context=plan_context)
         if reply:
-            payload = {**payload, 'phone_reply_verified': True}
+            payload = {**payload, 'phone_reply_verified':True,
+                       'public_plan_context':reply.startswith('Per month,') or ' includes ' in reply}
     encoded = json.dumps(payload, allow_nan=False, separators=(',', ':'))
     if len(encoded.encode()) > 20000:
         raise ValueError('operation_too_large')

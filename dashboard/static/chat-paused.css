@@ -1,0 +1,3 @@
+body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#f4f8f5;color:#12392e;font:1rem/1.55 system-ui,sans-serif}
+main{margin:1rem;padding:clamp(1rem,5vw,2rem);border:1px solid #ccdcd5;border-radius:1.2rem;background:white;overflow-wrap:anywhere;min-width:0}
+h1{font-size:1.3rem;line-height:1.3}a{color:#00604c;text-underline-offset:.25em}a:focus-visible{outline:3px solid #845700}

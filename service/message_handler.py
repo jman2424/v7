@@ -281,8 +281,8 @@ class MessageHandler:
         factory = getattr(self.h_v7, 'request_copy', None)
         with phase('retrieval_runtime'):
             v7 = factory() if dispatch_mode == 'v7' and callable(factory) else self.h_v7
-        dispatch_ctx = (replace(ctx, channel='phone') if ctx.channel == 'test'
-                        and ctx.metadata.get('preview_channel') == 'phone' else ctx)
+        preview = ctx.metadata.get('preview_channel') if ctx.channel == 'test' else None
+        dispatch_ctx = replace(ctx, channel=preview) if preview in ('phone','whatsapp','email') else ctx
         with phase('dispatch'), usage_context(ctx.tenant, ctx.channel, dispatch_mode):
             if dispatch_mode == "v5":
                 reply = self.h_v5.handle(user_text, ctx, sess)
@@ -303,6 +303,10 @@ class MessageHandler:
                           and reply.get('intent') == 'grounded_answer'
                           and isinstance(reply.get('agent'), dict)
                           and reply['agent'].get('_validated_grounded') is True else None)
+        # Sales guidance adds an agent payload even to verbatim deterministic FAQs.
+        # Preserve only exact curated answers that survive presentation unchanged.
+        owner_fact = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'faq'
+                      and not reply.get('agent') and (reply.get('facts') or {}).get('source') == 'owner_faq' else None)
         contact_detail = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'store_info'
                           and (reply.get('facts') or {}).get('source') == 'public_contact_detail' else None)
         email_needs_human = (isinstance(reply.get('agent'), dict)
@@ -345,23 +349,28 @@ class MessageHandler:
             'mode': mode, 'rid': rid, 'intent': reply.get('intent'), 'ok': True, 'channel': ctx.channel})
         if dispatch_ctx.channel == 'phone' and email_needs_human:
             reply['_phone_needs_human'] = True
-        if ctx.channel == 'email' and email_needs_human:
+        if dispatch_ctx.channel == 'email' and email_needs_human:
             reply['_email_needs_human'] = True
         reply.pop('_validated_channel_answer', None)
+        if (dispatch_ctx.channel in {'email','phone'} and owner_fact and reply.get('reply') == owner_fact
+                and reply.get('intent') == 'faq'):
+            reply['_validated_channel_answer'] = True
+            if dispatch_ctx.channel == 'email':
+                reply['_published_email_facts'] = owner_fact
         if (dispatch_ctx.channel in {'email', 'phone'} and contact_detail and reply.get('reply') == contact_detail
                 and reply.get('intent') == 'store_info'):
             reply['_validated_channel_answer'] = True
-            if ctx.channel == 'email':
+            if dispatch_ctx.channel == 'email':
                 reply['_published_email_facts'] = contact_detail
         if (dispatch_ctx.channel in {'email', 'phone'} and isinstance(validated_text, str)
                 and reply.get('intent') == 'grounded_answer'
                 and reply.get('reply') == readable_reply(consultation_estimate(validated_text))):
             reply['_validated_channel_answer'] = True
-            if ctx.channel == 'email' and published_facts:
+            if dispatch_ctx.channel == 'email' and published_facts:
                 reply['_published_email_facts'] = current_promotion_reply(ctx.tenant, published_facts)
-            if ctx.channel == 'email' and public_catalogue:
+            if dispatch_ctx.channel == 'email' and public_catalogue:
                 reply['_public_catalogue_email'] = True
-            if ctx.channel == 'email' and isinstance(cited_faq, str):
+            if dispatch_ctx.channel == 'email' and isinstance(cited_faq, str):
                 reply['_email_faq_question'] = cited_faq
         return reply
 

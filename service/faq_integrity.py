@@ -43,3 +43,20 @@ contradict each other; it is not an entailment or full policy review system.
 The originals are retained in storage and the management editor.
 """
     return [rows[group['indexes'][0]] for group in faq_groups(rows) if len(group['answers']) == 1]
+
+
+def exact_routine_answer(text, load):
+    """Only direct, public informational questions. Never execute or derive links from FAQ copy."""
+    import re
+    question = question_key(text)
+    if not re.match(r'^(?:how long|how many|what (?:time|are your|is your)|when (?:do|does)|do you offer)\b', question):
+        return None
+    if re.search(r'\b(?:my|our|payment|pay|card|invoice|refund|quote|discount|promo|book|cancel|account|'
+                 r'price|plan|subscription|code|password|private|offer|deposit|charge|credit|policy)\w*\b', question):
+        return None
+    for row in safe_public_faqs(load()):
+        if question_key(_text(row, 'q', 'question')) == question:
+            answer = _text(row, 'a','answer').strip()
+            if len(answer) <= 260 and not re.search(r'https?:|www\.|@|[£$€<>]|\b(?:click|tap|button)\b', answer, re.I):
+                return answer
+    return None
