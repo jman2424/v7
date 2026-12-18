@@ -50,9 +50,10 @@ def wants_application(question, prior):
         return False
     if words & {'view', 'compare', 'browse', 'details', 'included', 'features', 'cost', 'costs', 'much', 'price', 'pricing'}:
         return False
-    if words & {'apply', 'buy', 'purchase', 'subscribe', 'signup', 'join'} or {'sign', 'up'} <= words:
+    if words & {'apply', 'buy', 'purchase', 'pay', 'subscribe', 'signup', 'join'} or {'sign', 'up'} <= words:
         return True
-    if 'get' in words and words & {'where', 'how'} and not words & (_BROWSE | _DETAILS):
+    if ('get' in words and not words & (_BROWSE | _DETAILS)
+            and (words & {'where', 'how'} or re.search(r"\bwe['\u2019]re can i get (?:a|the) subscription\b", question, re.I))):
         return True
     if prior and words & {'link', 'url', 'again'} and not words - (_FILLER | {'link', 'url', 'again', 'send'}):
         return wants_application(prior[-1], prior[:-1])
@@ -75,8 +76,11 @@ def short_buyer_answer(question, plans, prior, money):
             break
     names = {p['name'].casefold() for p in plans}
     topic = _topic(words)
-    browse = bool(words & _BROWSE or {'show', 'plans'} <= words)
-    details = bool(words & (_DETAILS - {'offer'}) or {'get', 'what'} <= words
+    browse = bool(words & _BROWSE or {'show', 'plans'} <= words
+                  or 'get' in words and words & _PLAN_WORDS and 'what' not in words)
+    named_followup = previous == 'plans' and words & names and not words - (
+        names | {'what', 'about', 'and', 'the', 'plan', 'how', 'please'})
+    details = bool(named_followup or words & (_DETAILS - {'offer'}) or {'get', 'what'} <= words
                    or 'offer' in words and words & names)
     purchase = wants_application(question, prior)
     context = words & (_PLAN_WORDS | names) or previous == 'plans'
@@ -113,7 +117,7 @@ def short_buyer_answer(question, plans, prior, money):
         if words & {'subscribe', 'join', 'apply'} and not topic:
             topic = 'plans'
         action_words = {'where', 'send', 'link', 'url', 'apply', 'buy', 'purchase', 'get', 'subscribe',
-                        'now', 'join', 'start', 'one', 'there', 'please', 'again'}
+                        'now', 'd', 'like', 'would', 'join', 'start', 'one', 'there', 'please', 'again'}
         if not words - (_FILLER | action_words | _PLAN_WORDS | _PERIOD | names) and (
                 words & {'link', 'url', 'buy', 'purchase', 'subscribe', 'apply', 'join'} or words & {'where', 'how'}):
             if not topic and previous == 'credit':
@@ -134,8 +138,8 @@ def short_buyer_answer(question, plans, prior, money):
                     plan = next(p for p in plans if p['name'].casefold() in selected)
                     if not plan['purchasable']:
                         return f"{plan['name']} is not open for new subscriptions.", ''
-                    return (f"Apply for {plan['name']} for free. Checkout follows approval.",
-                            'platform_apply_' + plan['id'])
+                    return (f"Applying is free. After approval, sign in and choose {plan['name']} in Subscription.",
+                            'platform_apply')
                 return ('Apply for free first. After approval, sign in and choose a plan in Subscription.',
                         'platform_apply')
             if not topic and not previous and words & {'it', 'that', 'link', 'url'}:

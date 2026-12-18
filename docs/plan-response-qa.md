@@ -21,7 +21,7 @@ owner Test Assistant only. No real WhatsApp send is needed or allowed.
 | Short plan, link and apply routing | `short_buyer_answer` in `service/buyer_scope.py` |
 | Longer plan, fit and pricing answers | `automatic_buyer_response`, `automatic_plan_answer` in `service/platform_offer_knowledge.py` |
 | Post-model correction of plan claims | `enforce_platform_reply` in `service/platform_offer_knowledge.py` |
-| WhatsApp-only link gating | `handlers/handler_v7.py` (search `channel == 'whatsapp' and target_dest_id == 'platform_plans'`) |
+| WhatsApp-only link gating | `handlers/handler_v7.py` (search `wants_application`) |
 | Email routing of short answers | `service/channel_worker.py` (search `target != 'platform_apply'`) |
 | Existing journey tests | `tests/test_whatsapp_buyer_journey.py`, `tests/test_platform_agent_rules.py` |
 
@@ -29,7 +29,7 @@ owner Test Assistant only. No real WhatsApp send is needed or allowed.
 
 | Buyer intent | Destination id | Page | Reply must |
 | --- | --- | --- | --- |
-| See, compare or price plans | `platform_plans` | `/#pricing` (section `id="pricing"` in `dashboard/templates/home.html`) | answer from the catalogue; link only when asked on WhatsApp |
+| See, compare or price plans | `platform_plans` | `/#pricing` (section `id="pricing"` in `dashboard/templates/home.html`) | answer from the catalogue; include the overview for viewing and comparing, omit it for simple price answers |
 | Apply, buy, subscribe, sign up | `platform_apply` | `/console/?apply=1` | say applying takes no payment and a plan is chosen after approval (`application_vs_payment` in `public_plan_context`) |
 | Already approved, change plan | `platform_plan_<id>` or `platform_subscription` | `/console/subscription` (sign-in) | never offered to new buyers; `enforce_platform_reply` rewrites it to apply |
 | Cannot help or no plan open | `platform_contact` | `/contact` | no application or checkout link |
@@ -38,19 +38,13 @@ Applying is not payment and not plan selection. A reply that answers a
 comparison with "Apply for free first" has the wrong destination even if every
 fact in it is right.
 
-## Known gap this runbook protects
+## Intent and follow-ups
 
-In `service/buyer_scope.py` (`short_buyer_answer`, the branch for
-`link`, `url`, `buy`, `get`, `subscribe`, `join` and `apply`), a short message
-about plans returns `platform_apply`. The one exception is a link request that
-also says `pricing` or `prices`, which returns `platform_plans`. So
-"send me the plans link" or "can I get the plans?" can produce an application
-link for someone who only wants to look. The same branch uses topic only, not
-the earlier intent, for follow-ups. Until that branch separates viewing from
-applying, record each of the cases below as pass or fail and do not release a
-change that regresses a passing case. The existing buy and apply journeys
-(`tests/test_whatsapp_buyer_journey.py`, the apply, "where do I buy it?" and
-"send me the link again" cases) are correct and must keep passing.
+Run the view, compare, named application and Business follow-up cases in
+`tests/test_whatsapp_plan_intent_regressions.py`. A named application uses
+the approved application form. An already approved customer's explicit
+subscription request can use the eligible plan's Subscription page.
+Opening either page does not start a payment or activate a plan.
 
 ## Question set
 
@@ -60,9 +54,9 @@ and the outcome.
 
 | # | Buyer says | Expected destination | Expected text |
 | --- | --- | --- | --- |
-| 1 | show me the plans | none on WhatsApp, `platform_plans` button on web | catalogue plans only; no setup or AI credit unless asked |
+| 1 | show me the plans | `platform_plans` | catalogue plans only; no setup or AI credit unless asked |
 | 2 | send me the link to the plans | `platform_plans` | plan overview link, not application wording |
-| 3 | can I compare the plans? | `platform_plans` or none | comparison from the catalogue |
+| 3 | can I compare the plans? | `platform_plans` | comparison from the catalogue |
 | 4 | how do I sign up? | `platform_apply` | application, no payment, choose plan after approval |
 | 5 | where do I buy it? (after 1) | `platform_apply` | same as 4 |
 | 6 | link (after 1, no other words) | follows the last intent; if unclear, ask which page | no guess |
@@ -78,7 +72,7 @@ Do not edit the catalogue in a shared environment. In a test, set one plan's
 `purchasable` to false on a copy, as `test_correction_does_not_mix_assistance_credit_or_old_plan`
 does with `monkeypatch`. Then check:
 
-1. The short plan answers (`short_buyer_answer`) leave that plan out and say it
+1. Short price lists omit closed plans. A detailed comparison says a closed plan
    is "not open for new subscriptions" if named.
 2. The longer comparison (`automatic_plan_answer`) shows it only as
    "Coming soon". Record a difference between the two as a defect: a buyer
@@ -102,9 +96,8 @@ correction ("monthly, not setup") and confirm setup and credit text disappear.
 
 Ask cases 1, 2, 4 and 5 on web chat, then in the owner WhatsApp preview, then
 email preview. The facts and destination id should agree. Documented
-differences, which are not defects: WhatsApp omits the plans link unless the
-buyer asks for a link, page, url, site or website; web adds a plans button on
-price answers. Email accepts only `platform_apply` from short answers
+differences, which are not defects: WhatsApp includes one approved URL for viewing
+or comparing plans. Web can add a plans button to a price-only answer. Email accepts only `platform_apply` from short answers
 (`service/channel_worker.py`); any other target falls through to the longer
 path. Record any other difference.
 
@@ -134,14 +127,12 @@ what it does and does not isolate.
       destinations or history appear.
 
 Preview limit: `preview_turn` calls the handler with `channel='test'`, not
-`'whatsapp'`. The WhatsApp-only gate in `handlers/handler_v7.py` therefore
-does not run in the preview, and preview cannot show whether a plans link
-would be suppressed on a real WhatsApp message. Cover that gate with the
+`'whatsapp'`. Verify the actual WhatsApp URL and wording with the
 signed-webhook journey tests, which post a fixture Meta payload and capture
 the outbound body instead of sending it:
 
 ```sh
-python -m pytest -o addopts= -q tests/test_whatsapp_buyer_journey.py tests/test_platform_agent_rules.py
+python -m pytest -o addopts= -q tests/test_whatsapp_plan_intent_regressions.py tests/test_whatsapp_buyer_journey.py tests/test_platform_agent_rules.py tests/test_architecture_protection_journeys.py tests/test_plan_channels.py tests/test_channel_intelligence.py tests/test_payment_recovery.py tests/test_tiered_subscriptions.py tests/test_v7_buyer_demo_quality.py tests/test_whatsapp_webhook.py tests/test_channel_controls.py
 ```
 
 Also confirm the destination-map check is not skipped: if the URL maps in

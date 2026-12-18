@@ -449,7 +449,7 @@ class MessageHandlerV7:
                 targets += [row for row in self.website_destinations if row.get('enabled')]
                 actions = [{'type': 'navigate', 'label': row['label'], 'url': row['url']}
                            for row in targets if row.get('id') == target_dest_id or row.get('url') == target_url][:1]
-                if target_dest_id.startswith('platform_apply'):
+                if target_dest_id == 'platform_apply':
                     from service.business_applications import settings
                     if not settings(public=True)['intake_enabled']:
                         plan_answer = 'Applications are closed right now. Please contact the team about availability.'

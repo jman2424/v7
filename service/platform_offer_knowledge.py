@@ -221,11 +221,6 @@ def public_destinations(tenant, configured):
     for plan in public_plans():
         if not plan['purchasable']:
             continue
-        if not any(row.get('id') == 'platform_apply' or row.get('url') == origin+'/console/?apply=1'
-                   for row in configured):
-            candidates.append({'id':'platform_apply_'+plan['id'], 'label':'Apply for '+plan['name'],
-                               'url':origin+'/console/?apply=1&next=application&plan='+plan['id'],
-                               'purpose':'Apply for this plan. Checkout follows approval.'})
         candidates.append({'id':'platform_plan_'+plan['id'], 'label':'Choose '+plan['name'],
                            'url':origin+'/console/subscription?plan='+plan['id'],
                            'purpose':'Sign in to select this subscription plan and review checkout; no payment occurs by opening it.'})
@@ -1432,7 +1427,7 @@ def enforce_platform_reply(
         answer, target = scoped
         matched = [dict(type='navigate', label=row['label'], url=row['url']) for row in destinations
                    if row.get('enabled', True) and row.get('id') == target][:1]
-        if target.startswith('platform_apply'):
+        if target == 'platform_apply':
             from service.business_applications import settings
             if not settings(public=True)['intake_enabled']:
                 return 'Applications are closed right now. Please contact the team about availability.', []
