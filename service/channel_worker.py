@@ -163,7 +163,7 @@ def _answer(container, job, text, *, phone_preview=False):
         published = _public_buyer_email(runtime, job, text)
         if published:
             return published, True
-        text = _email_faq_body(runtime, job['payload'], text)
+        text = _email_faq_body(runtime, job.get('payload', {}), text)
     preview = phone_preview or 'test_history' in job
     origin_rid = (job.get('payload') or {}).get('origin_request_id')
     rid = origin_rid if isinstance(origin_rid, str) and len(origin_rid) == 24 else secrets.token_hex(12)
