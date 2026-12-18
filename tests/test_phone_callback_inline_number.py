@@ -1,0 +1,53 @@
+"""A caller who gives the callback number in the request is read back and saved without a review queue."""
+import pytest
+
+from service import analytics_db, business_operations as operations, phone_callback
+from tests.test_business_channel_providers import configured as _configured, phone
+from tests.test_voice_turns import gather
+
+configured = _configured
+
+SYNTHETIC = '07700 900455'
+
+
+@pytest.mark.parametrize('text', [
+    'Can you call me back on 07700 900455',
+    'Could you call me back? My number is 07700 900455',
+    'please call me back, number is 07700-900-455.',
+    'Call me back at 07700900455 please',
+])
+def test_request_with_a_number_is_a_callback_turn(text):
+    assert phone_callback.is_request(text)
+    state, prompt = phone_callback.advance(text, '07700900002')
+    assert state['phone'] == '07700900455' and state['ready'] and 'Say yes' in prompt
+
+
+@pytest.mark.parametrize('text', [
+    'call me back tomorrow', 'call me back on 12345', 'call me back on 07700 90045',
+    'call me back on 07700 900455 or 07700 900456', 'what is your number 07700 900455',
+])
+def test_other_phrasing_is_not_a_callback_turn(text):
+    assert not phone_callback.is_request(text)
+    assert phone_callback.advance(text, '07700900002') is None
+
+
+def test_plain_request_still_uses_the_caller_id():
+    state, _ = phone_callback.advance('call me back', '07700900002')
+    assert state['phone'] == '07700900002'
+
+
+def test_inline_number_is_confirmed_and_saved_once_without_waiting(client, app, configured):
+    configured.storage.write_json('EXAMPLE', 'sales_actions.json', {
+        'consultation': {'enabled': False, 'slots': []}, 'quote': {'enabled': False}, 'callback': {'enabled': True}})
+    path = gather(phone(client, app)).get('action')
+    first = phone(client, app, path, SpeechResult='Can you call me back on ' + SYNTHETIC, Confidence='0.95')
+    assert '<Redirect' not in first.text and '4 5 5' in first.text and 'Say yes' in first.text
+    assert not operations.listing('EXAMPLE')
+    assert SYNTHETIC.replace(' ', '') not in gather(first).get('action')
+    for _ in range(2):
+        done = phone(client, app, gather(first).get('action'), SpeechResult='yes', Confidence='0.99')
+        assert 'Callback request saved' in done.text
+    jobs = operations.listing('EXAMPLE')
+    assert len(jobs) == 1 and jobs[0]['payload']['confirmed_callback']
+    leads = analytics_db.get_leads(tenant='EXAMPLE', lead_id='phone:callback:' + jobs[0]['id'])
+    assert len(leads) == 1 and leads[0]['phone'] == '07700900455'
