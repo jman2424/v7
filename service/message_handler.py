@@ -307,6 +307,10 @@ class MessageHandler:
         # Preserve only exact curated answers that survive presentation unchanged.
         owner_fact = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'faq'
                       and not reply.get('agent') and (reply.get('facts') or {}).get('source') == 'owner_faq' else None)
+        phone_fact = (reply.get('reply') if dispatch_mode == 'v7' and dispatch_ctx.channel == 'phone'
+                      and not reply.get('agent') and not reply.get('actions')
+                      and (reply.get('intent'), (reply.get('facts') or {}).get('source')) in {
+                          ('price_check', 'phone_service_price'), ('faq', 'phone_public_page')} else None)
         contact_detail = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'store_info'
                           and (reply.get('facts') or {}).get('source') == 'public_contact_detail' else None)
         email_needs_human = (isinstance(reply.get('agent'), dict)
@@ -352,6 +356,8 @@ class MessageHandler:
         if dispatch_ctx.channel == 'email' and email_needs_human:
             reply['_email_needs_human'] = True
         reply.pop('_validated_channel_answer', None)
+        if phone_fact and reply.get('reply') == phone_fact and not reply.get('actions'):
+            reply['_validated_channel_answer'] = True
         if (dispatch_ctx.channel in {'email','phone'} and owner_fact and reply.get('reply') == owner_fact
                 and reply.get('intent') == 'faq'):
             reply['_validated_channel_answer'] = True
