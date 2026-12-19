@@ -1246,7 +1246,8 @@ class MessageHandlerV7:
         knowledge, safe_playbook = sanitize_platform_knowledge(self.tenant_key, knowledge, self.sales_playbook)
         older_facts = current_promotion_history(self.tenant_key, older_facts)
         destinations = current_promotion_history(self.tenant_key, destinations)
-        text = answer(client, getattr(self.rewriter, '_model', 'gpt-4o-mini'), question,
+        from service.model_settings import default_model
+        text = answer(client, getattr(self.rewriter, '_model', None) or default_model(), question,
                       knowledge, history, self.renderer.tone_style,
                       destinations=destinations, selected_links=selected if channel in {'web', 'test'} else None,
                       allowed_actions=allowed_actions,

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from service.model_settings import default_model
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Set
@@ -182,7 +183,7 @@ class Rewriter:
 
     def __post_init__(self) -> None:
         self._client = None
-        self._model = os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
+        self._model = default_model()
         self._temperature = _env_float("OPENAI_TEMPERATURE", 0.2)
         self._timeout = _env_int("OPENAI_TIMEOUT", 30)
 
