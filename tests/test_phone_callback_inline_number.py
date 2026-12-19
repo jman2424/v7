@@ -51,3 +51,44 @@ def test_inline_number_is_confirmed_and_saved_once_without_waiting(client, app, 
     assert len(jobs) == 1 and jobs[0]['payload']['confirmed_callback']
     leads = analytics_db.get_leads(tenant='EXAMPLE', lead_id='phone:callback:' + jobs[0]['id'])
     assert len(leads) == 1 and leads[0]['phone'] == '07700900455'
+
+
+@pytest.mark.parametrize('text', [
+    'Can someone call me back?', 'Could somebody please ring me back?',
+    'Would your team call me back please?', 'Can I request a callback?',
+    'Could I get a call back?', 'Can someone from your team call me back?',
+])
+def test_natural_request_starts_readback_only(text):
+    assert phone_callback.is_request(text)
+    state, prompt = phone_callback.advance(text, '07700900002')
+    assert state['ready'] and 'Say yes' in prompt and '0 7 7 0 0 9 0 0 0 0 2' in prompt
+    assert phone_callback.advance('cancel', '07700900002', state) == ({}, 'Callback cancelled.')
+
+
+@pytest.mark.parametrize('text', [
+    "Don't call me back", 'Can someone not call me back?', 'Can someone call him back?',
+    'Can someone call me back tomorrow?', 'Do you offer callbacks?', 'Maybe a callback',
+    'If necessary can someone call me back?', 'Can someone call me back or email me?',
+])
+def test_non_request_does_not_start_capture(text):
+    assert not phone_callback.is_request(text)
+    assert phone_callback.advance(text, '07700900002') is None
+
+
+def test_natural_callback_waits_for_confirmation(client, app, configured):
+    configured.storage.write_json('EXAMPLE', 'sales_actions.json', {
+        'consultation': {'enabled': False, 'slots': []}, 'quote': {'enabled': False}, 'callback': {'enabled': True}})
+    path = gather(phone(client, app)).get('action')
+    first = phone(client, app, path, SpeechResult='Can someone call me back?', Confidence='0.99')
+    assert 'Say yes' in first.text and '0 7 7 0 0 9 0 0 0 0 2' in first.text
+    assert not operations.listing('EXAMPLE')
+    corrected = phone(client, app, gather(first).get('action'), SpeechResult='Use ' + SYNTHETIC, Confidence='0.99')
+    assert '4 5 5' in corrected.text and 'Say yes' in corrected.text
+    assert not operations.listing('EXAMPLE')
+    for _ in range(2):
+        done = phone(client, app, gather(corrected).get('action'), SpeechResult='yes', Confidence='0.99')
+        assert 'Callback request saved' in done.text
+    jobs = operations.listing('EXAMPLE')
+    assert len(jobs) == 1 and jobs[0]['payload']['confirmed_callback']
+    leads = analytics_db.get_leads(tenant='EXAMPLE', lead_id='phone:callback:' + jobs[0]['id'])
+    assert len(leads) == 1 and leads[0]['phone'] == '07700900455'
