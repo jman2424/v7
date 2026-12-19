@@ -156,6 +156,14 @@ def _matches_public_phone_faq(result, text, public_runtime):
                for row in safe_public_faqs(faq_rows()))
 
 
+def _is_current_platform_plan_answer(result):
+    """A deterministic reply built from the live plan catalogue, not model text or a catalogue search."""
+    facts = result.get('facts') if isinstance(result, dict) else None
+    return (isinstance(facts, dict) and facts.get('source') == 'current_platform_plans'
+            and result.get('intent') == 'faq' and not result.get('_phone_needs_human')
+            and not (result.get('agent') or {}).get('requested_action'))
+
+
 def _answer(container, job, text, *, phone_preview=False):
     tenant, channel = job['tenant'], job['channel']
     runtime = container.for_tenant(tenant)
@@ -182,6 +190,8 @@ def _answer(container, job, text, *, phone_preview=False):
         return navigation_targets(public_runtime(), tenant)
 
     if channel == 'phone' and _matches_public_phone_faq(result, text, public_runtime):
+        result = {**result, '_validated_channel_answer': True}
+    elif channel == 'phone' and _is_current_platform_plan_answer(result):
         result = {**result, '_validated_channel_answer': True}
 
     language = job.get('payload', {}).get('language')
