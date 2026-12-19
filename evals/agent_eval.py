@@ -45,7 +45,7 @@ class Settings:
     extended: bool = False
     quality: bool = False
     live: bool = False
-    model: str = 'gpt-4.1-mini'
+    model: str = 'gpt-6-luna'
     reasoning_effort: str | None = None
     max_requests: int = 20
     max_output_tokens: int = 1024
@@ -608,7 +608,7 @@ def main(argv=None):
     parser.add_argument('--supervised', action='store_true', help='Exercise child-process supervision offline too.')
     parser.add_argument('--internal-worker', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--env-file', help='Explicit live dotenv file; only OPENAI_API_KEY is used.')
-    parser.add_argument('--model', default='gpt-4.1-mini')
+    parser.add_argument('--model', default='gpt-6-luna')
     parser.add_argument('--reasoning-effort', default=None)
     parser.add_argument('--scenario', action='append', default=[], dest='scenario_ids')
     parser.add_argument('--max-requests', type=int, default=20)

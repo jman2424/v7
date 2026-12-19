@@ -55,17 +55,17 @@ def test_shared_web_budget_caps_saved_timeout_and_stops_extra_calls(ledger, monk
     clock = [0.0]
     monkeypatch.setattr(chat_diagnostics.time, 'monotonic', lambda: clock[0])
     client = Mock()
-    client.chat.completions.create.return_value = completion()
+    client.responses.create.return_value = test_api_usage.responses_payload(completion())
     with chat_diagnostics.turn_scope('web', 'a'*24, 'PRIVATE_SESSION'), api_usage.usage_context('EXAMPLE', 'web'):
         api_usage.tracked_completion(client, purpose='planning', model='gpt-4o-mini', timeout=60)
-        assert client.chat.completions.create.call_args.kwargs['timeout'] == 20
+        assert client.responses.create.call_args.kwargs['timeout'] == 20
         clock[0] = 27.5
         api_usage.tracked_completion(client, purpose='planning', model='gpt-4o-mini', timeout=60)
-        assert client.chat.completions.create.call_args.kwargs['timeout'] == 2.5
+        assert client.responses.create.call_args.kwargs['timeout'] == 2.5
         clock[0] = 31
         with pytest.raises(AllowancePaused, match='turn_budget_exhausted'):
             api_usage.tracked_completion(client, purpose='planning', model='gpt-4o-mini')
-    assert client.chat.completions.create.call_count == 2
+    assert client.responses.create.call_count == 2
 
 
 def test_expired_budget_after_reservation_settles_zero_without_provider_call(ledger, monkeypatch):
@@ -82,18 +82,18 @@ def test_expired_budget_after_reservation_settles_zero_without_provider_call(led
     with chat_diagnostics.turn_scope('web', 'a'*24, 'same'), api_usage.usage_context('EXAMPLE', 'web'):
         with pytest.raises(AllowancePaused):
             api_usage.tracked_completion(client, purpose='planning', model='gpt-4o-mini')
-    client.chat.completions.create.assert_not_called()
+    client.responses.create.assert_not_called()
     wallet = usage_wallet.report('EXAMPLE')
     assert wallet['balance_pence'] == before and wallet['unknown_reservations'] == 0
 
 
 def test_provider_timeout_is_accounted_once_and_logs_no_exception_content(ledger, caplog):
     client = Mock()
-    client.chat.completions.create.side_effect = APITimeoutError(request=httpx.Request('POST', 'https://api.openai.com/v1/chat/completions'))
+    client.responses.create.side_effect = APITimeoutError(request=httpx.Request('POST', 'https://api.openai.com/v1/chat/completions'))
     with caplog.at_level('INFO'), chat_diagnostics.turn_scope('web', 'b'*24, 'PRIVATE_SESSION'), api_usage.usage_context('EXAMPLE', 'web'):
         with pytest.raises(APITimeoutError):
             api_usage.tracked_completion(client, purpose='conversation_answer', model='gpt-4o-mini')
-    assert client.chat.completions.create.call_count == 1
+    assert client.responses.create.call_count == 1
     assert 'PRIVATE_SESSION' not in caplog.text
     assert '"error_type":"APITimeoutError"' in caplog.text
     assert api_usage.summary('EXAMPLE', 30)['totals']['calls'] == 1
@@ -129,7 +129,7 @@ def test_timeout_fallback_uses_relevant_saved_knowledge_without_second_provider_
     from retrieval.faq_store import FAQStore
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)
     client = Mock()
-    client.chat.completions.create.side_effect = APITimeoutError(request=httpx.Request('POST', 'https://api.openai.com'))
+    client.responses.create.side_effect = APITimeoutError(request=httpx.Request('POST', 'https://api.openai.com'))
     handler = MessageHandlerV7(SimpleNamespace(
         faq=FAQStore(faq=[{'q':'What is your returns policy?', 'a':'Unused items can be returned within 30 days.', 'tags':['returns']},
                          {'q':'How do I get started?', 'a':'UNRELATED_ONBOARDING_COPY', 'tags':['setup']}]),
@@ -138,7 +138,7 @@ def test_timeout_fallback_uses_relevant_saved_knowledge_without_second_provider_
         result = handler.handle('What is your returns policy?', SimpleNamespace(channel='web',tenant='EXAMPLE'), {})
     assert result['intent'] != 'system_error'
     assert '30 days' in result['reply'] and 'UNRELATED_ONBOARDING_COPY' not in result['reply']
-    assert client.chat.completions.create.call_count == 1
+    assert client.responses.create.call_count == 1
 
 
 def test_definitions_outlive_recent_messages_but_obey_clear_and_tenant_session_scope(app, client):

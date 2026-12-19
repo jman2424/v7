@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+from service.model_settings import default_model
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
@@ -28,7 +29,7 @@ def _env_int(key: str, default: int) -> int:
     except Exception:
         return default
 
-DEFAULT_MODEL = os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
+DEFAULT_MODEL = default_model()
 DEFAULT_TEMPERATURE = _env_float("OPENAI_TEMPERATURE", 0.3)
 DEFAULT_TIMEOUT = _env_int("OPENAI_TIMEOUT", 30)
 

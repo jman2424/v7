@@ -177,6 +177,7 @@ def test_exhausted_ai_budget_never_calls_provider_and_brain_uses_saved_fallback(
     assert isinstance(response, dict)
     assert response["action"]
     provider.chat.completions.create.assert_not_called()
+    provider.responses.create.assert_not_called()
     assert api_usage.summary("EXAMPLE", 30)["totals"]["calls"] == 0
     assert usage_wallet.report("EXAMPLE")["paused"]
     usage_wallet.settle_usage(held, 0)
@@ -189,6 +190,7 @@ def test_unknown_model_fails_closed_without_a_fake_api_usage_event(plan_ledger, 
     with pytest.raises(plan_usage.AllowancePaused), api_usage.usage_context("EXAMPLE", "web"):
         api_usage.tracked_completion(provider, purpose="planning", model="unknown-model")
     provider.chat.completions.create.assert_not_called()
+    provider.responses.create.assert_not_called()
     assert api_usage.summary("EXAMPLE", 30)["totals"]["calls"] == 0
     assert usage_wallet.report("EXAMPLE")["paused"]
     assert usage_wallet.report("EXAMPLE")["alerts"][0]["code"] == "pricing_unavailable"

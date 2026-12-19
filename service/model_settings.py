@@ -5,8 +5,14 @@ import os
 from retrieval.storage import Storage
 from service.business_management import revision
 
+DEFAULT_MODEL = 'gpt-6-luna'
+# Exact text IDs only. Keep stored documents intact for revisions and audit.
+LEGACY_MODELS = (
+    'gpt-4o', 'gpt-4o-2024-08-06', 'gpt-4o-2024-11-20',
+    'gpt-4o-mini', 'gpt-4o-mini-2024-07-18',
+    'gpt-4.1', 'gpt-4.1-2025-04-14', 'gpt-4.1-mini', 'gpt-4.1-mini-2025-04-14',
+)
 MODELS = (
-    'gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1',
     'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol',
     'gpt-6-luna', 'gpt-6-sol', 'gpt-6-astra',
 )
@@ -54,15 +60,25 @@ def document(storage, tenant):
         value = storage.read_json(tenant,FILENAME)
     except FileNotFoundError:
         return {}
-    if (not isinstance(value,dict) or ('model' in value and value['model'] not in MODELS)
+    if (not isinstance(value,dict) or ('model' in value and value['model'] not in MODELS + LEGACY_MODELS)
             or ('model' not in value and 'parameters' not in value and 'memory' not in value)):
         raise ValueError('invalid_model_configuration')
     validated_parameters(value.get('parameters', {}))
     return value
 
 
+def resolve_model(model):
+    model = model.strip() if model else ''
+    return DEFAULT_MODEL if not model or model in LEGACY_MODELS else model
+
+
+def default_model():
+    return resolve_model(os.getenv('OPENAI_MODEL'))
+
+
 def selected(tenant, storage=None):
-    return document(storage or Storage(tenant),tenant).get('model')
+    model = document(storage or Storage(tenant),tenant).get('model')
+    return resolve_model(model) if model else None
 
 
 def options():
@@ -91,7 +107,7 @@ def compatible_completion_kwargs(kwargs):
 
 def parameter_status(storage, tenant, value=None):
     value = document(storage, tenant) if value is None else value
-    model = value.get('model') or os.getenv('OPENAI_MODEL') or 'gpt-4o-mini'
+    model = resolve_model(value.get('model') or default_model())
     saved = validated_parameters(value.get('parameters', {}))
     support = capabilities(model, saved.get('reasoning_effort'))
     parameters = {**PARAMETER_DEFAULTS, 'reasoning_effort': support['default_reasoning_effort'], **saved}
@@ -115,7 +131,7 @@ def completion_options(kwargs, *, purpose, configuration=None):
     options = dict(kwargs)
     configuration = configuration or {}
     saved = validated_parameters(configuration.get('parameters', {}))
-    model = configuration.get('model') or options['model']
+    model = resolve_model(configuration.get('model') or options.get('model') or default_model())
     options['model'] = model
     support = capabilities(model, saved.get('reasoning_effort') or options.get('reasoning_effort'))
     if support['reasoning_efforts']:

@@ -40,10 +40,19 @@ def fund(tenant):
     usage_wallet.adjust(tenant, 500, "Test prepaid funding", "test-admin", secrets.token_hex(16))
 
 
+def responses_payload(result):
+    usage = result.usage
+    return SimpleNamespace(model=result.model, service_tier=result.service_tier,
+        usage=None if usage is None else SimpleNamespace(input_tokens=usage.prompt_tokens,
+            output_tokens=usage.completion_tokens, input_tokens_details=usage.prompt_tokens_details),
+        output=[{'type': 'message', 'content': [{'type': 'output_text', 'text': c.message.content}]}
+                for c in getattr(result, 'choices', [])])
+
+
 def record(tenant="EXAMPLE", channel="web", response=None):
     fund(tenant)
     client = Mock()
-    client.chat.completions.create.return_value = response or completion()
+    client.responses.create.return_value = responses_payload(response or completion())
     with api_usage.usage_context(tenant, channel):
         api_usage.tracked_completion(client, purpose="planning", model="gpt-4o-mini")
     return client
@@ -115,7 +124,7 @@ def test_unknown_prices_or_usage_are_not_reported_as_free(ledger, response):
 
 def test_failures_keep_existing_exception_and_reset_tenant_context(ledger):
     client = Mock()
-    client.chat.completions.create.side_effect = TimeoutError("private-provider-details")
+    client.responses.create.side_effect = TimeoutError("private-provider-details")
     with pytest.raises(TimeoutError), api_usage.usage_context("EXAMPLE", "test"):
         api_usage.tracked_completion(client, purpose="rewriting", model="gpt-4o-mini")
     assert api_usage._context.get() is None
@@ -140,7 +149,7 @@ def test_brain_and_rewriter_record_real_completion_metadata(ledger):
     from handlers.brain_v7 import BrainV7
     from service.rewriter import Rewriter
     client = Mock()
-    client.chat.completions.create.return_value = completion()
+    client.responses.create.return_value = responses_payload(completion())
     brain = BrainV7(client=client)
     rewriter = Rewriter()
     rewriter._client = client
@@ -181,7 +190,7 @@ def test_test_agent_dispatch_accounts_for_paid_calls_without_customer_events(cli
     with client.application.app_context():
         container = get_container().for_tenant("EXAMPLE")
     client_stub = Mock()
-    client_stub.chat.completions.create.return_value = completion()
+    client_stub.responses.create.return_value = responses_payload(completion())
 
     def handle(text, ctx, sess):
         api_usage.tracked_completion(client_stub, purpose="planning", model="gpt-4o-mini")
@@ -205,7 +214,7 @@ def test_accounting_storage_failure_does_not_discard_paid_response(ledger, monke
         raise OSError("private filesystem detail")
     monkeypatch.setattr(api_usage, "_record", fail)
     client = record()
-    assert client.chat.completions.create.call_count == 1
+    assert client.responses.create.call_count == 1
     assert "API usage recording failed (OSError)" in caplog.text
     assert "private filesystem detail" not in caplog.text
 

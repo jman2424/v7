@@ -125,6 +125,7 @@ def pending(data, user, tenant, stage):
     change = session.get('model_change') or {}
     token = data.get('token')
     if (not isinstance(token,str) or change.get('stage') != stage
+            or change.get('model') not in model_settings.MODELS
             or change.get('actor') != user['id'] or change.get('tenant') != tenant
             or change.get('expires',0) < time.time()
             or not secrets.compare_digest(token,change.get('token',''))):

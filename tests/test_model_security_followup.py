@@ -20,7 +20,7 @@ def restrict(platform, index, permissions):
 
 
 def change_model(client, csrf):
-    reviewed = request(client, 'POST', '/review', csrf, model='gpt-4o')
+    reviewed = request(client, 'POST', '/review', csrf, model='gpt-6-sol')
     assert reviewed.status_code == 200, reviewed.json
     confirmed = request(client, 'POST', '/confirm', csrf, token=reviewed.json['token'], acknowledge_cost_and_responses=True)
     assert confirmed.status_code == 200, confirmed.json
@@ -28,7 +28,7 @@ def change_model(client, csrf):
 
 
 @pytest.mark.parametrize('stage,method,payload', [
-    ('/review', 'POST', {'model': 'gpt-4o'}),
+    ('/review', 'POST', {'model': 'gpt-6-sol'}),
     ('/confirm', 'POST', {'token': 'reviewed', 'acknowledge_cost_and_responses': True}),
     ('', 'PUT', {'token': 'confirmed', 'confirm_and_save': True}),
 ])
@@ -45,7 +45,7 @@ def test_owner_with_settings_write_can_change_model_without_platform_model_permi
     client = platform[0].test_client()
     csrf = login(client)
     assert change_model(client, csrf).status_code == 200
-    assert model_settings.selected('ALPHA', platform[0].container.storage) == 'gpt-4o'
+    assert model_settings.selected('ALPHA', platform[0].container.storage) == 'gpt-6-sol'
     assert model_settings.selected('BETA', platform[0].container.storage) is None
 
 
@@ -53,7 +53,7 @@ def test_restricted_platform_admin_requires_model_write(platform):
     restrict(platform, 0, ['business_settings.write'])
     client = platform[0].test_client()
     csrf = login(client, email='admin@example.test')
-    assert request(client, 'POST', '/review', csrf, model='gpt-4o').status_code == 403
+    assert request(client, 'POST', '/review', csrf, model='gpt-6-sol').status_code == 403
 
 
 @pytest.mark.parametrize('stage', ['review', 'confirm', 'save'])
@@ -61,9 +61,9 @@ def test_unknown_fields_are_rejected_before_model_state_changes(platform, stage)
     client = platform[0].test_client()
     csrf = login(client)
     if stage == 'review':
-        response = request(client, 'POST', '/review', csrf, model='gpt-4o', tenant='BETA')
+        response = request(client, 'POST', '/review', csrf, model='gpt-6-sol', tenant='BETA')
     else:
-        reviewed = request(client, 'POST', '/review', csrf, model='gpt-4o').json
+        reviewed = request(client, 'POST', '/review', csrf, model='gpt-6-sol').json
         if stage == 'confirm':
             response = request(client, 'POST', '/confirm', csrf, token=reviewed['token'], acknowledge_cost_and_responses=True, model='gpt-6-astra')
         else:
@@ -87,7 +87,7 @@ def test_model_change_audit_records_prepared_then_committed_revisions(platform):
         assert entry['extra']['tenant'] == 'ALPHA'
         assert entry['extra']['source'] == 'API'
         assert entry['before'] == {'model': None}
-        assert entry['after'] == {'model': 'gpt-4o'}
+        assert entry['after'] == {'model': 'gpt-6-sol'}
         assert entry['extra']['before_revision'] == model_settings.revision({})
         assert entry['extra']['after_revision'] == model_settings.revision(after)
         assert 'generation' not in json.dumps(entry)
