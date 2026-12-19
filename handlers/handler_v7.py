@@ -470,6 +470,17 @@ class MessageHandlerV7:
             if curated:
                 return self._wrap_reply(request_id=request_id, t0=t0, reply=curated,
                     intent='faq', plan=None, facts={'source':'owner_faq'}, entities={}, items=[])
+            if channel == 'phone' and not platform_terms:
+                from service.phone_general_question import public_page, service_price
+                price = service_price(self, user_text, session_snapshot.get('last_intent'))
+                if price:
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=price, intent='price_check',
+                        plan=None, facts={'source': 'phone_service_price'}, entities={}, items=[])
+                page = public_page(user_text, self.website_destinations)
+                if page:
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=page[0], intent='faq',
+                        plan=None, facts={'source': 'phone_public_page', 'destination': page[1]['id']},
+                        entities={}, items=[])
             if channel == 'whatsapp' or (channel in {'web', 'test'} and not platform_terms):
                 from service.buyer_scope import requested_page, tenant_membership_reply
                 page = requested_page(user_text, self.website_destinations, platform_history)
