@@ -159,18 +159,32 @@ def _answer(container, job, text, *, phone_preview=False):
     if channel == 'phone' and _matches_public_phone_faq(result, text, public_runtime):
         result = {**result, '_validated_channel_answer': True}
 
+    public_direction = False
+    if (channel == 'phone' and isinstance(result, dict) and result.get('_validated_channel_answer') is True
+            and (result.get('facts') or {}).get('source') == 'phone_public_page'):
+        from service.phone_general_question import public_page
+        page = public_page(text, public_runtime().website_destinations)
+        if (page and page[0] == result['reply'] and page[1]['id'] == result['facts'].get('destination')
+                and page[1] in targets()):
+            public_direction = True
+            result = {**result, 'agent': {**(result.get('agent') or {}), 'navigation_ids': [page[1]['id']]}}
+        else:
+            result = {**result, '_validated_channel_answer': False}
+
     language = job.get('payload', {}).get('language')
     prompt = phone_copy(language, 'website_pages') if channel == 'phone' else None
     answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt, language=language)
     if channel == 'phone':
         # A verified generic FAQ is not authority to discuss an individual account.
         from service.phone_general_question import is_general_policy_question
-        sensitive = not is_general_policy_question(text) and re.search(
-            r"\b(?:refunds?|chargebacks?|invoices?|bespoke|quotes?|payment details|card details|"
+        # Only the quote keyword can denote a verified page instead of a bespoke request.
+        quote_request = not public_direction and re.search(r'\bquotes?\b', text, re.I)
+        sensitive = not is_general_policy_question(text) and (quote_request or re.search(
+            r"\b(?:refunds?|chargebacks?|invoices?|bespoke|payment details|card details|"
             r"(?:my|our) (?:monthly )?(?:plan|price|pricing|charges?|bill|billing|subscription|payments?|account)|"
             r"cancel|upgrade|downgrade|(?:book|reserve|change|update|switch|pay) (?:me|it|my|our|the|a|an)|"
             r"(?:am i|are we) (?:paying|charged)|(?:do i|do we) (?:pay|owe))\b",
-            text, re.I)
+            text, re.I))
         return answer, (routine and not sensitive and not result.get('_phone_needs_human')
                         and len(answer) <= 1400 and not needs_team(result))
     if job.get('payload', {}).get('inbox_id'):

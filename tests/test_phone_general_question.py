@@ -51,3 +51,63 @@ def test_control_ordinary_followup_is_unchanged(client, app, configured, monkeyp
     fake_answer(monkeypatch, configured, verified=True)
     body = _turn(client, app, configured, 'No sorry, I meant Sunday', 'e')
     assert 'starting price' in body and 'saved for the team' not in body
+
+
+@pytest.fixture
+def service_owner(configured, monkeypatch):
+    monkeypatch.delenv('OPENAI_API_KEY', raising=False)
+    configured.storage.write_json('EXAMPLE', 'catalog.json', {
+        'currency': 'GBP', 'categories': [{'id': 'services', 'name': 'Services', 'items': [
+            {'name': 'Annual Inspection', 'sku': 'inspect', 'unit': 'visit', 'price': 72, 'in_stock': True},
+            {'name': 'Filter Replacement', 'sku': 'filter', 'unit': 'visit', 'price': 105, 'in_stock': True}]}]})
+    configured.storage.write_json('EXAMPLE', 'website_destinations.json', [
+        {'id': 'quote', 'label': 'Get a quote', 'purpose': 'Request a quote',
+         'url': 'https://workshop.example/quote', 'enabled': True}])
+    configured.invalidate_tenant('EXAMPLE')
+    return configured
+
+
+def test_phone_public_price_and_page(app, service_owner):
+    job = {'tenant': 'EXAMPLE', 'channel': 'phone', 'conversation_id': 'synthetic-owner'}
+    with app.app_context():
+        for text, expected in [('How much is an annual inspection?', '72'),
+                               ('Actually I meant Filter Replacement', '105'),
+                               ('Send me a quote link', 'Get a quote')]:
+            body, routine = channel_worker._answer(service_owner, job, text)
+            assert routine and expected in body and 'https://' not in body
+            assert 'delivery' not in body and 'booked' not in body
+        for text in ('Give me a bespoke quote', 'How much is a partial inspection?'):
+            assert not channel_worker._answer(service_owner, job, text)[1]
+
+
+@pytest.mark.parametrize('channel', ['web', 'whatsapp', 'email'])
+def test_other_channels_keep_existing_answers(app, service_owner, channel):
+    with app.app_context():
+        handler = service_owner.for_tenant('EXAMPLE').handler
+        text = 'How much is an annual inspection?'
+        result = handler.handle(text, tenant='EXAMPLE', session_id='control-'+channel, channel=channel, metadata={})
+        assert '72' in result['reply']
+        assert (result.get('facts') or {}).get('source') != 'phone_service_price'
+        if channel != 'email':
+            page = handler.handle('Send me a quote link', tenant='EXAMPLE', session_id='control-'+channel,
+                                  channel=channel, metadata={})
+            url = 'https://workshop.example/quote'
+            if channel == 'web':
+                assert [row['url'] for row in page['actions']] == [url]
+            else:
+                assert page['reply'].count(url) == 1
+
+
+def test_unavailable_or_ambiguous_phone_information():
+    from types import SimpleNamespace
+
+    page = {'id': 'quote', 'label': 'Quote', 'url': 'https://workshop.example/quote', 'enabled': True}
+    for pages in ([], [dict(page, enabled=False)], [page, dict(page, id='quote2')]):
+        assert general.public_page('Send me a quote link', pages) is None
+    for text in ('Send me a quote', 'Book an appointment', 'Where is my quote?', 'Cancel my booking'):
+        assert general.public_page(text, [page]) is None
+    item = {'name': 'Inspection', '_category_id': 'services', 'price': 72, 'in_stock': True}
+    for rows in ([], [item, item], [dict(item, price=None)], [dict(item, in_stock=False)]):
+        runtime = SimpleNamespace(catalog=SimpleNamespace(list_all_items=lambda: rows))
+        assert general.service_price(runtime, 'How much is an inspection?', None) is None
+    assert general.service_price(None, 'What about inspection?', None) is None
