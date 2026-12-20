@@ -17,7 +17,7 @@ def test_parameters_are_owner_scoped_csrf_checked_and_optimistically_locked(clie
     assert client.get(_PATH).status_code == 401
     owner(client)
     initial = client.get(_PATH)
-    assert initial.status_code == 200 and initial.json['effective']['api'] == 'chat'
+    assert initial.status_code == 200 and initial.json['effective']['api'] == 'responses'
     assert client.get(_PATH + '?tenant=OTHER').status_code == 403
     assert client.put(_PATH, json={'parameters': {}, 'revision': initial.json['revision']},
                       headers={'X-CSRF-Token': 'wrong'}).status_code == 403
@@ -110,13 +110,13 @@ def test_none_effort_supports_sampling_but_grounded_purpose_caps_remain(client):
         purpose='rewriting', configuration={'parameters': {'reasoning_effort': 'none', 'temperature': 0.9}})
     assert options['reasoning_effort'] == 'none' and options['temperature'] == 0.3
     assert options['timeout'] == 60 and options['max_tokens'] == 1024
-    options = model_settings.completion_options({'model': 'gpt-4o-mini', 'max_tokens': 100},
+    options = model_settings.completion_options({'model': 'gpt-4o-mini', 'reasoning_effort': 'none', 'max_tokens': 100},
         purpose='website_answer', configuration={'parameters': {'temperature': 1, 'max_output_tokens': 4096}})
     assert options['temperature'] == 0 and options['max_tokens'] == 100
     provider = Mock()
-    provider.chat.completions.create.return_value = {}
+    provider.responses.create.return_value = {}
     openai_completion.create(provider, options)
-    assert provider.chat.completions.create.call_args.kwargs['store'] is False
+    assert provider.responses.create.call_args.kwargs['store'] is False
 
 
 def test_function_schema_messages_results_and_usage_are_normalized_without_executing_tools():

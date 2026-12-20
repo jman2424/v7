@@ -44,7 +44,7 @@ dotenv settings. A key already exported in the process environment can be used
 by omitting `--env-file`.
 
 ```powershell
-python -m evals.agent_eval --live --env-file .env.local --model gpt-4.1-mini --output output/agent-eval-live.json
+python -m evals.agent_eval --live --env-file .env.local --model gpt-6-luna --output output/agent-eval-live.json
 ```
 
 To retest one conversation:

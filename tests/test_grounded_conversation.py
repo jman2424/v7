@@ -18,8 +18,8 @@ KNOWLEDGE = {'product:basic': {'name': 'Basic', 'price': 99, 'currency': 'GBP'},
 
 def client_for(text, sources):
     client = Mock()
-    client.chat.completions.create.return_value = completion(choices=[SimpleNamespace(
-        message=SimpleNamespace(content=json.dumps({'answer': text, 'kind': 'answer', 'sources': sources})))])
+    client.responses.create.return_value = test_api_usage.responses_payload(completion(choices=[SimpleNamespace(
+        message=SimpleNamespace(content=json.dumps({'answer': text, 'kind': 'answer', 'sources': sources})))]))
     return client
 
 
@@ -46,7 +46,7 @@ def test_empty_credit_skips_provider_and_suppresses_more_calls_this_turn(ledger)
         assert grounded_conversation.answer(client, 'gpt-4o-mini', 'How much?', KNOWLEDGE, [], 'friendly') is None
         with pytest.raises(AllowancePaused, match='saved_knowledge_only_for_turn'):
             api_usage.tracked_completion(client, purpose='planning', model='gpt-4o-mini')
-    client.chat.completions.create.assert_not_called()
+    client.responses.create.assert_not_called()
     assert ask(client, 'BETA').startswith('Basic: £99.00.')
 
 
@@ -65,13 +65,13 @@ def test_unsafe_claims_are_rejected_after_accounting(ledger, text, sources):
 
 def test_missing_business_citations_receive_one_accounted_repair(ledger):
     client = client_for('Basic is £99.',[])
-    first = client.chat.completions.create.return_value
-    corrected = client_for('Basic is £99.',['product:basic']).chat.completions.create.return_value
-    client.chat.completions.create.side_effect = [first,corrected]
+    first = client.responses.create.return_value
+    corrected = client_for('Basic is £99.',['product:basic']).responses.create.return_value
+    client.responses.create.side_effect = [first,corrected]
     assert ask(client).startswith('Basic: £99.00.')
-    assert client.chat.completions.create.call_count==2
-    assert 'previous response failed validation' in client.chat.completions.create.call_args.kwargs['messages'][0]['content']
-    assert 'previous response failed validation' not in client.chat.completions.create.call_args_list[0].kwargs['messages'][0]['content']
+    assert client.responses.create.call_count==2
+    assert 'previous response failed validation' in client.responses.create.call_args.kwargs['input'][0]['content']
+    assert 'previous response failed validation' not in client.responses.create.call_args_list[0].kwargs['input'][0]['content']
     assert api_usage.summary('EXAMPLE',30)['totals']['calls']==2
     assert usage_wallet.report('EXAMPLE')['unknown_reservations']==0
     assert usage_wallet.report('EXAMPLE')['spent_pence']>0
@@ -79,23 +79,23 @@ def test_missing_business_citations_receive_one_accounted_repair(ledger):
 
 def test_repaired_answer_cannot_bypass_price_validation(ledger):
     client = client_for('Basic is £99.',[])
-    client.chat.completions.create.side_effect = [client.chat.completions.create.return_value,
-        client_for('Basic is £500.',['product:basic']).chat.completions.create.return_value]
+    client.responses.create.side_effect = [client.responses.create.return_value,
+        client_for('Basic is £500.',['product:basic']).responses.create.return_value]
     assert ask(client) is None
-    assert client.chat.completions.create.call_count==2
+    assert client.responses.create.call_count==2
 
 
 def test_uncited_price_on_size_followup_gets_one_guarded_correction(ledger,monkeypatch):
     monkeypatch.setattr(grounded_conversation,'bounded_knowledge',lambda value:value)
     knowledge = {'faq:size':{'question':'How are SUVs sized?','answer':'SUVs use Large.'}}
     client = client_for('Your SUV is Large, costing £300.',['faq:size'])
-    client.chat.completions.create.side_effect = [client.chat.completions.create.return_value,
-        client_for('Your SUV uses the Large band.',['faq:size']).chat.completions.create.return_value]
+    client.responses.create.side_effect = [client.responses.create.return_value,
+        client_for('Your SUV uses the Large band.',['faq:size']).responses.create.return_value]
     with api_usage.usage_context('EXAMPLE','test','v7'):
         reply = grounded_conversation.answer(client,'gpt-4o-mini','Which size band is my SUV?',knowledge,[],'professional')
     assert reply=='Your SUV uses the Large band.'
-    assert client.chat.completions.create.call_count==2
-    assert 'Do not include any price' in client.chat.completions.create.call_args.kwargs['messages'][0]['content']
+    assert client.responses.create.call_count==2
+    assert 'Do not include any price' in client.responses.create.call_args.kwargs['input'][0]['content']
 
 
 def test_follow_up_includes_bounded_recent_conversation(ledger):
@@ -103,16 +103,16 @@ def test_follow_up_includes_bounded_recent_conversation(ledger):
                {'role': 'user', 'content': 'option 1'}]
     client = client_for('The first option is Basic at £99 per month.', ['product:basic'])
     assert ask(client, question="What's the first option do?", history=history)
-    payload = json.loads(client.chat.completions.create.call_args.kwargs['messages'][1]['content'])
+    payload = json.loads(client.responses.create.call_args.kwargs['input'][1]['content'])
     assert payload['recent_conversation'] == history
     assert payload['question'] == "What's the first option do?"
 
 
 def test_provider_failure_returns_fallback_without_exposing_error(ledger):
     client = client_for('', [])
-    client.chat.completions.create.side_effect = RuntimeError('private provider failure')
+    client.responses.create.side_effect = RuntimeError('private provider failure')
     assert ask(client) is None
-    client.chat.completions.create.assert_called_once()
+    client.responses.create.assert_called_once()
 
 
 def test_handler_prefers_grounded_answer_over_delivery_and_catalogue(monkeypatch):
@@ -316,8 +316,8 @@ def test_complaint_metadata_cannot_replace_support_with_a_sales_interview(monkey
 
 def test_structured_agent_response_remains_one_accounted_request(ledger):
     client = client_for('Basic is £99.', ['product:basic'])
-    result = client.chat.completions.create.return_value
-    result.choices[0].message.content = json.dumps({
+    result = client.responses.create.return_value
+    result.output[0]['content'][0]['text'] = json.dumps({
         'answer': 'Basic is £99.', 'kind': 'answer', 'sources': ['product:basic'],
         'agent': _state('price', offerings=['product:basic'], selected='product:basic',
                         requirements=['for my office'])})
@@ -327,7 +327,7 @@ def test_structured_agent_response_remains_one_accounted_request(ledger):
                                             KNOWLEDGE, [], 'professional', agent_state=state)
     assert state['selected_offering_id'] == 'product:basic'
     assert state['requirements'] == ['for my office']
-    client.chat.completions.create.assert_called_once()
+    client.responses.create.assert_called_once()
     assert api_usage.summary('EXAMPLE', 30)['totals']['calls'] == 1
     assert api_usage.summary('EXAMPLE', 30)['totals']['total_tokens'] == 2500
     assert usage_wallet.report('EXAMPLE')['spent_pence'] > 0

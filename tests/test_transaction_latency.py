@@ -103,15 +103,15 @@ def test_prompt_prefix_is_stable_without_removing_or_reordering_facts(ledger, mo
         with api_usage.usage_context('EXAMPLE', 'test', 'v7'):
             assert grounded_conversation.answer(client, 'gpt-4o-mini', 'How much is Basic?',
                                                  rows, history, 'professional')
-        captures.append(client.chat.completions.create.call_args.kwargs)
-    first, second = [row['messages'][1]['content'] for row in captures]
+        captures.append(client.responses.create.call_args.kwargs)
+    first, second = [row['input'][1]['content'] for row in captures]
     assert first.split(',"recent_conversation":')[0] == second.split(',"recent_conversation":')[0]
     payload = json.loads(second)
     assert payload['knowledge']['product:basic'] == knowledge['product:basic']
     assert payload['knowledge']['product:basic']['features'] == knowledge['product:basic']['features']
     assert payload['recent_conversation'] == [{'role': 'user', 'content': 'I am comparing options.'}]
     assert knowledge == original
-    assert captures[0]['response_format'] == captures[1]['response_format']
+    assert captures[0]['text']['format'] == captures[1]['text']['format']
 
 
 @pytest.mark.parametrize('combined', [True, False])

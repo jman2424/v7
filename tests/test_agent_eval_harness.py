@@ -20,7 +20,7 @@ def test_explicit_eval_effort_reaches_accounted_configuration():
     assert agent_eval.model_configuration(Settings())['parameters'] == {
         'max_output_tokens': 1024, 'timeout_seconds': 20}
     with pytest.raises(ValueError, match='unsupported_benchmark_reasoning_effort'):
-        Settings(model='gpt-4.1-mini', reasoning_effort='none').validate()
+        Settings(model='gpt-6-astra', reasoning_effort='none').validate()
 
 
 def test_performance_report_retries_only_local_rename(tmp_path, monkeypatch):

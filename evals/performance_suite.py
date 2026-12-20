@@ -107,7 +107,7 @@ def write_report(output, document):
             time.sleep(.025 * (2 ** attempt))
 
 
-def run(*, target, env_file, output, max_budget_usd='0.65', model='gpt-4.1-mini', reasoning_effort=None, live=False, rich_business=False, http_pipeline=False):
+def run(*, target, env_file, output, max_budget_usd='0.65', model='gpt-6-luna', reasoning_effort=None, live=False, rich_business=False, http_pipeline=False):
     # The same trusted external harness can evaluate a frozen checkout. Insert
     # its root before importing runtime modules; never import credentials.
     import os
@@ -196,7 +196,7 @@ if __name__ == '__main__':
     parser.add_argument('--live', action='store_true')
     parser.add_argument('--rich-business', action='store_true')
     parser.add_argument('--http-pipeline', action='store_true')
-    parser.add_argument('--model', default='gpt-4.1-mini')
+    parser.add_argument('--model', default='gpt-6-luna')
     parser.add_argument('--reasoning-effort', default=None)
     parser.add_argument('--max-budget-usd', default='0.65')
     args = parser.parse_args()
