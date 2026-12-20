@@ -152,7 +152,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/payment_recovery.py` | Seven-day grace after a failed subscription renewal, anchored to the first failure. |
 | `service/performance_metrics.py` | Bounded per-worker timing aggregates, with no messages or identities. |
 | `service/phone_callback.py` | Opt-in English callback readback. No outbound contact or provider changes. |
-| `service/phone_general_question.py` | Phone: tell a general policy question from a request about one caller's account. |
+| `service/phone_general_question.py` | Resolve public spoken questions and references without granting account actions. |
 | `service/plan_catalog.py` | Server-owned V7 prices (monthly or yearly), included channels and allowances (GBP before VAT). |
 | `service/plan_usage.py` | Atomic monthly plan allowances. Usage identities are hashes, never chat text. |
 | `service/platform_offer_knowledge.py` | Live public V7 terms for the configured internal marketing agent only. |
