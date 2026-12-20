@@ -109,7 +109,7 @@ class SalesAgentPolicy:
         if (
             prompt
             and result.get('intent') != 'grounded_answer'
-            and (result.get('facts') or {}).get('source') not in {'public_contact_detail', 'phone_service_price'}
+            and (result.get('facts') or {}).get('source') not in {'public_contact_detail', 'phone_service_price', 'whatsapp_service_price'}
             and prompt.casefold() not in text.casefold()
             and "?" not in text
             and not self._already_requests_next_action(text, agent["next_action"])
@@ -145,6 +145,12 @@ class SalesAgentPolicy:
                 isinstance(row, dict) and row.get('type') == form for row in (response.get('actions') or [])):
             state.update(stage='convert', intent='quote' if form == 'quote' else 'book' if form == 'consultation' else 'handoff',
                          next_action='open_request_form', requested_action=form, next_question='',
+                         suggested_replies=[], navigation_ids=[])
+            return state
+        if intent == 'price_check' and facts.get('source') == 'channel_catalogue_price':
+            if facts.get('chosen') and isinstance(entities.get('sku'), str):
+                state['selected_offering_id'] = 'product:' + entities['sku']
+            state.update(stage='recommend', next_action='await_customer_question', next_question='',
                          suggested_replies=[], navigation_ids=[])
             return state
         number = re.fullmatch(r'\s*(\d{1,2})\s*[.)]?\s*',user_text or '')

@@ -7,12 +7,21 @@ platform administrator. Memory is scoped to the tenant and the current signed
 conversation identity. It does not recognize a returning customer across new
 conversations.
 
-Defaults are enabled, 12 individual recent messages, a 2,048-token transcript
-budget and a 60-minute lifetime. Supported limits are 2–40 messages, 256–16,384
-transcript tokens and 5–10,080 minutes. The transcript uses a conservative UTF-8
-byte budget, including JSON and framing overhead. Whole oversized messages are
-omitted; recent messages that fit are preferred. Verified task facts are stored
-separately, so this is not a cap on the complete model request.
+Memory is enabled by default. Explicit owner settings override each channel default.
+
+| Channel | Recent messages | Transcript token budget | Lifetime |
+| --- | ---: | ---: | ---: |
+| WhatsApp | 16 | 4,096 | 90 minutes |
+| Phone | 16 | 4,096 | 60 minutes |
+| Website and email | 12 | 2,048 | 60 minutes |
+
+Phone conversations are scoped to the individual call. WhatsApp and phone
+previews use their own conversation identities with the same channel limits.
+Supported limits are 2–40 messages, 256–16,384 transcript tokens and 5–10,080
+minutes. The transcript uses a conservative UTF-8 byte budget, including JSON
+and framing overhead. Recent whole messages that fit take priority. Verified
+task facts are stored separately from the transcript. The API cost estimate uses
+the largest applicable channel budget.
 
 Owners use authenticated GET, PUT and DELETE `/admin/api/ai-model/memory` with
 their authorized `tenant`. PUT accepts `settings` and the current `revision`;

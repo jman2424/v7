@@ -254,6 +254,9 @@ def prioritize_knowledge(knowledge, question, remembered):
     pinned = ['business', 'current_platform_offer', remembered.get('selected_offering_id')]
     narrow = len(knowledge) > 24
     pinned += remembered.get('offering_ids', [])
+    # Keep current lower-priced candidates in large catalogues without making
+    # them part of the customer's shortlist or treating them as a selection.
+    pinned += remembered.get('alternative_ids', [])
     pinned += remembered_size_variants(knowledge,remembered)
     # Many near-identical price variants can outrank the rule needed to choose
     # between them. Keep bounded public sizing/classification guidance alongside

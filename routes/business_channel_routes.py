@@ -361,7 +361,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
         if turn < _MAX_CALL_TURNS:
             # Start listening before the first word, including on declarative answers.
             prompt = job['reply'].rstrip()
-            if not prompt.endswith(('?', '؟', '？')):
+            # Introduce the open mic once. Subsequent turns already listen via Gather.
+            if turn == 1 and not prompt.endswith(('?', '؟', '？')):
                 prompt += ' ' + phone_copy(language, 'anything_else')
             _gather(response, call, turn+1, language, prompt, call_mode='automatic')
             return _xml(response)

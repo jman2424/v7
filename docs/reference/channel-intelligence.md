@@ -12,6 +12,42 @@ no new tools or access to private accounts.
 | Phone | Natural spoken answers, one focused question at a time, complete material terms and honest team-message handoff |
 | WhatsApp | Short mobile paragraphs, remembered choices and approved tappable page links |
 
+## WhatsApp and phone sales conversations
+
+On a recommendation request, use the customer's stated needs to explain why
+one option fits. If one more fact would change the choice, ask for that detail.
+An objection about price triggers a search for lower-priced, in-stock items in
+the same category and unit. The model still has to check suitability against
+the request. A cheaper item never becomes the customer's choice automatically.
+
+Both channels recheck named service prices and numbered catalogue selections
+against the current workspace. A spoken choice such as “the second one” needs
+a matching previous shortlist. Only the internal V7 marketing workspace can
+use platform plan recommendations. It checks current plan availability and
+capacity, separates AI credit and provider charges, and leaves applications
+and payments to the existing approved flows.
+
+For phone discovery, a validated single question from the server's list may
+continue an automatic call. Refusals, other model clarifications, personal
+account requests and consequential actions retain their review gates. The
+first declarative answer invites another question. Later replies keep listening
+without repeating that invitation. Caller identity does not unlock prior calls.
+
+### Timing and verification
+
+The shared time available for model requests on a turn is 12 seconds on
+WhatsApp and at most 16 seconds on phone. Queue time reduces the phone budget
+when needed to leave two seconds of the existing playback window for completion.
+A shorter configured provider timeout still applies. These limits cover model
+requests, including corrections. They cannot guarantee network delivery time,
+speech recognition speed or playback latency.
+
+Run `python -m pytest tests/test_channel_sales.py` with the synthetic fixtures.
+For a live comparison, use the existing WhatsApp draft timing and phone
+playback events. Compare median and 95th percentile latency for similar turns,
+separating catalogue lookups from model requests. Check the fraction of calls
+sent for team review alongside latency. A fast deferral is not a successful answer.
+
 ## Defects corrected
 
 The sales policy intentionally strips its internal grounding marker before

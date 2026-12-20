@@ -417,9 +417,9 @@ def _recent_buyer_questions(history, *, full_session=False) -> list[str]:
     ]
 
 
-def _extract_buyer_profile(question: str, history=None) -> _BuyerProfile:
+def _extract_buyer_profile(question: str, history=None, *, full_session=False) -> _BuyerProfile:
     """Build an up-to-date buyer constraint profile across turns (latest correction wins)."""
-    turns = [*_recent_buyer_questions(history), question]
+    turns = [*_recent_buyer_questions(history, full_session=full_session), question]
     profile = _BuyerProfile()
     for turn in turns:
         staff = _extract_staff_count(turn)
@@ -478,6 +478,102 @@ def _plan_fits_buyer(plan: dict[str, Any], profile: _BuyerProfile) -> bool:
             and (not profile.wants_phone or 'phone' in channels)
             and (not profile.wants_whatsapp or 'whatsapp' in channels)
             and (not profile.wants_email or 'email' in channels))
+
+
+def channel_consultation(question, history, depth, *, problem=False):
+    """A short public needs assessment. Only continue a contiguous advice exchange."""
+    text = ' '.join(question.lower().replace('’', "'").split()).rstrip('?.!')
+    count = rf"(?:\d{{1,4}}|{_WORD_ALT})"
+    if depth and re.fullmatch(count, text) and history and history[-1].get('role') == 'assistant':
+        if history[-1].get('content', '').endswith('How many staff need access besides the owner?'):
+            text += ' staff'
+    advice = re.fullmatch(
+        r"(?:(?:which|what) (?:v7 )?plan (?:would you recommend|should (?:i|we) (?:get|pick|choose)|"
+        r"do (?:i|we) need|is (?:best|right) for (?:me|us)|fits? (?:me|us))|"
+        r"(?:(?:can|could) you )?(?:recommend (?:me )?a plan|help (?:me|us) (?:choose|pick) a plan))", text)
+    price = re.fullmatch(r"(?:and )?(?:how much(?: (?:is|would) (?:it|that|this)(?: be)?)?|"
+                         r"how much does (?:it|that|this) cost|what(?:'s| is) the price|"
+                         r"what (?:does|would) (?:it|that) cost)(?: (?:a|per) month)?", text)
+    objection = re.fullmatch(r"(?:(?:that(?:'s| is)|it(?:'s| is)) )?too (?:expensive|much|pricey|steep)|"
+                             r"(?:is there )?(?:anything|something) cheaper|can (?:we|i) (?:pay less|go cheaper)", text)
+    # Match the entire answer. Questions about refunds, setup, pricing exceptions,
+    # integrations or multiple tasks still go through the usual policy paths.
+    capacity = rf"{count} (?:staff(?: accounts?)?|employees?|people|locations?|branches?|sites?)"
+    channel = r"(?:whats ?app|e-?mail|phone(?: calls?| answering)?|calls?|website(?: chat)?|web chat)"
+    need = re.fullmatch(
+        r"(?:(?:actually|sorry|instead|and|what if)[, ]+)?(?:(?:i|we) (?:only |just )?(?:want|need|have|use) )?"
+        rf"(?:(?:only|just|no|without) )?(?:{channel}|{capacity})"
+        rf"(?:(?:, | and | plus | & )(?:{channel}|{capacity})){{0,4}}(?: only| too| instead| please)?", text)
+    if not (problem or advice or (need and (depth or re.search(r'\b(?:need|want)\b', text)))
+            or (depth and (price or objection))):
+        return None
+
+    prior = _recent_buyer_questions(history, full_session=True)[-depth:] if depth else []
+    def normalized(turn):
+        if re.fullmatch(count, turn.lower().strip().rstrip('.!')):
+            turn = turn.strip().rstrip('.!') + ' staff'
+        turn = re.sub(r'\b(?:phone(?: calls?| answering)?|calls?)\b', 'phone calls', turn, flags=re.I)
+        turn = re.sub(r'\be-?mail\b', 'email handling', turn, flags=re.I)
+        return re.sub(r'\b(?:web chat|website(?: chat)?)\b', 'website chat', turn, flags=re.I)
+
+    turns = [normalized(t) for t in [*prior, text]]
+    profile = _extract_buyer_profile(turns[-1], [{'role': 'user', 'content': t} for t in turns[:-1]],
+                                     full_session=True)
+    website = any(re.search(r'\bwebsite chat\b', t, re.I) for t in turns)
+    if not (profile.wants_whatsapp or profile.wants_phone or profile.wants_email or website):
+        return ("Where do you need help answering customers, on your website, WhatsApp, email or calls?", '')
+    plans = sorted((p for p in public_plans() if p['purchasable']), key=lambda p: p['monthly_pence'])
+    plan = next((p for p in plans if _plan_fits_buyer(p, profile)), None)
+    if not plan:
+        return ("I can't match all of those requirements to an available plan. "
+                "The team can check what would work for you.", 'platform_contact')
+    name = plan['name']
+    cost = f"{_money(plan['monthly_pence'])} per month before applicable tax"
+    needs = [label for wanted, label in (
+        (profile.wants_phone, 'experimental phone answering'), (profile.wants_whatsapp, 'WhatsApp'),
+        (profile.wants_email, 'email'), (website, 'website chat')) if wanted]
+    if profile.staff_count:
+        needs.append(f"{profile.staff_count} staff account" + ('s' if profile.staff_count != 1 else ''))
+    if profile.location_count:
+        needs.append(f"{profile.location_count} location" + ('s' if profile.location_count != 1 else ''))
+    fit = ', '.join(needs[:-1]) + ' and ' + needs[-1] if len(needs) > 1 else needs[0]
+    extras = "Prepaid AI credit is separate."
+    if profile.wants_whatsapp or profile.wants_phone:
+        extras += " You'll need your own business number and provider setup. Provider charges are separate."
+    if problem:
+        return (f"With {name}, the assistant can answer routine enquiries using your business information "
+                f"while you're busy. It covers {fit} for {cost}. {extras} "
+                "Which question do customers ask most often?", '')
+    if price:
+        return f"{name} is {cost}. {extras}", ''
+    if objection:
+        cheaper = [p for p in plans if p['monthly_pence'] < plan['monthly_pence']]
+        lead = f"{name} is the lowest-priced available plan covering {fit}."
+        if not cheaper:
+            return lead + " What monthly budget did you have in mind?", ''
+        alternative = cheaper[-1]
+        gaps = []
+        if profile.staff_count > alternative['staff_accounts']:
+            gaps.append(f"only {alternative['staff_accounts']} staff accounts")
+        if profile.location_count > alternative['locations']:
+            locations = alternative['locations']
+            gaps.append(f"a limit of {locations} location" + ('s' if locations != 1 else ''))
+        gaps.extend('no ' + label for key, label, wanted in (
+            ('phone', 'phone answering', profile.wants_phone), ('whatsapp', 'WhatsApp', profile.wants_whatsapp),
+            ('email', 'email', profile.wants_email)) if wanted and key not in alternative['channels'])
+        reason = ', '.join(gaps[:-1]) + ' and ' + gaps[-1] if len(gaps) > 1 else gaps[0]
+        return (f"{lead} {alternative['name']} has {reason}. "
+                "What could you be flexible on?", '')
+    if depth and re.fullmatch(rf"{capacity}(?: and {capacity})?", text):
+        last = history[-1].get('content', '') if history and history[-1].get('role') == 'assistant' else ''
+        if name in last and cost in last and extras in last:
+            return (f"{name} covers {fit}. You have room for up to {plan['staff_accounts']} staff accounts "
+                    "besides the owner.", '')
+        return (f"For {fit}, {name} is the lowest-priced fit at {cost}. {extras}", '')
+    lead = f"I'd start with {name}. It covers {fit} for {cost}."
+    if not profile.staff_count:
+        return f"{lead} {extras} How many staff need access besides the owner?", ''
+    return f"{lead} {extras}", ''
 
 
 def _evaluate_plan_fit(

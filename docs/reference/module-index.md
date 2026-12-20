@@ -119,6 +119,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/channel_controls.py` | Local delivery switches. Never change credentials, billing or provider registration. |
 | `service/channel_intelligence.py` | Delivery guidance over the shared business brain; never permission grants. |
 | `service/channel_routes.py` | Platform-assigned phone numbers, email addresses and WhatsApp senders per business. |
+| `service/channel_sales.py` | Consultative WhatsApp and phone turns over the current tenant's public evidence. |
 | `service/channel_worker.py` | Durable customer-message jobs, driven in-process or by an explicit worker. |
 | `service/chat_diagnostics.py` | Content-free chat timing and one shared provider budget per customer turn. |
 | `service/console_navigation.py` | Shared presentation routes; existing API authentication remains authoritative. |

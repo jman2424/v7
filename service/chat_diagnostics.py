@@ -35,11 +35,17 @@ def emit(event, **fields):
 
 
 @contextmanager
-def turn_scope(channel, request_id, session_id, tenant=None):
+def turn_scope(channel, request_id, session_id, tenant=None, *, phone_created=None):
     started = time.monotonic()
+    # One budget across generation, repair and fallback calls. Leave time for
+    # verification and playback, including time already spent waiting in the queue.
+    seconds = {'web': 30, 'test': 30, 'email': 30, 'phone': 16, 'whatsapp': 12}.get(channel)
+    if channel == 'phone' and type(phone_created) in (int, float):
+        from service.business_operations import PHONE_REPLY_WINDOW
+        seconds = min(16, PHONE_REPLY_WINDOW - 2 - max(0, time.time() - phone_created))
     current = {'request_id': request_id if isinstance(request_id, str) and re.fullmatch(r'[a-f0-9]{24}', request_id) else '-',
                'session_hash': hashlib.sha256(str(session_id).encode()).hexdigest()[:16],
-               'deadline': started + 30 if channel in {'web', 'test', 'email', 'phone'} else None, 'provider_calls': 0,
+               'deadline': started + seconds if seconds is not None else None, 'provider_calls': 0,
                'tenant': tenant}
     token = _turn.set(current)
     try:

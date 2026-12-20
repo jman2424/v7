@@ -27,11 +27,12 @@ def validated(value):
     return result
 
 
-WHATSAPP_DEFAULTS = {'history_messages': 16, 'history_tokens': 3072, 'retention_minutes': 90}
+WHATSAPP_DEFAULTS = {'history_messages': 16, 'history_tokens': 4096, 'retention_minutes': 90}
+PHONE_DEFAULTS = {'history_messages': 16, 'history_tokens': 4096}
 
 
 def _settings(raw, channel):
-    defaults = WHATSAPP_DEFAULTS if channel == 'whatsapp' else {}
+    defaults = {'whatsapp': WHATSAPP_DEFAULTS, 'phone': PHONE_DEFAULTS}.get(channel, {})
     overrides = raw.get('memory', {})
     config = validated(overrides)
     return {**config, **{key: value for key, value in defaults.items() if key not in overrides}}

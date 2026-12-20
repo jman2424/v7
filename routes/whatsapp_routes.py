@@ -18,7 +18,7 @@ from connectors.whatsapp_audio import AudioMediaError, download_audio
 from routes import get_container
 from service import webhook_inbox
 from service.ai_disclosure import message_reply
-from service.analytics_db import log_error, log_message, set_lead_session, upsert_lead
+from service.analytics_db import log_error, log_message, upsert_lead_session
 from service.channel_activity import key as activity_trace_key
 from service.request_trace import current_request_id, trace_event
 from service.whatsapp_configuration import has_secret, provider_enabled, recipient_routes, recipient_tenant, twilio_token
@@ -138,8 +138,7 @@ def _reply(c, event, source):
     mid = raw.get("id") or raw.get("MessageSid") or ""
     logging.getLogger("WA.Webhook").info("WA inbound source=%s tenant=%s message_len=%s", source, tenant, len(text))
     saved_at = time.monotonic()
-    upsert_lead(tenant=tenant, lead_id=sid, phone="+" + sender)
-    set_lead_session(tenant=tenant, lead_id=sid, session_id=sid)
+    upsert_lead_session(tenant=tenant, lead_id=sid, phone="+" + sender, session_id=sid)
     log_message(tenant=tenant, channel="whatsapp", direction="inbound", session_id=sid,
                 text=text, lead_id=sid, message_id=mid)
     generated_at = time.monotonic()

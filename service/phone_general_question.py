@@ -28,11 +28,21 @@ def public_page(text, destinations):
 
 
 def service_price(runtime, question, last_intent):
-    """Only a complete, unique service name can establish a spoken price."""
-    import math
+    item = priced_service(runtime, question, last_intent)
+    if item:
+        return runtime.renderer._format_item_line(item, runtime._catalog_currency())
+    return None
 
-    text = ' '.join(question.casefold().split()).rstrip('?.!')
-    match = re.fullmatch(r'(?:how much is|price (?:of|for)|what is the price of) (.+)', text)
+
+def priced_service(runtime, question, last_intent):
+    """Resolve a unique named service without treating a price check as a choice."""
+    from service.channel_sales import listed_price
+
+    text = ' '.join(question.casefold().replace('’', "'").split()).rstrip('?.!')
+    text = re.sub(r'^(?:hi|hey|hello|and|also|so)[, ]+|,? please$', '', text)
+    match = re.fullmatch(r"(?:how much is|price (?:of|for)|what(?:'s| is) the (?:price|cost) of) (.+)", text)
+    if not match:
+        match = re.fullmatch(r'how much does (.+) cost', text)
     if not match and last_intent == 'price_check':
         match = re.fullmatch(r'(?:what about|(?:actually,? )?i meant|how about) (.+)', text)
     if not match or not runtime.catalog:
@@ -43,10 +53,7 @@ def service_price(runtime, question, last_intent):
     if len(items) != 1:
         return None
     item = items[0]
-    price = item.get('price')
-    if (not any(str(item.get(key)).casefold() in {'service', 'services'}
-                for key in ('_category_id', '_category_name'))
-            or item.get('in_stock') is not True or type(price) not in (int, float)
-            or not math.isfinite(price) or price < 0):
+    if not listed_price(item) or not any(str(item.get(key)).casefold() in {'service', 'services'}
+                                           for key in ('_category_id', '_category_name')):
         return None
-    return runtime.renderer._format_item_line(item, runtime._catalog_currency())
+    return item

@@ -175,9 +175,12 @@ def _answer(container, job, text, *, phone_preview=False):
     preview = phone_preview or 'test_history' in job
     origin_rid = (job.get('payload') or {}).get('origin_request_id')
     rid = origin_rid if isinstance(origin_rid, str) and len(origin_rid) == 24 else secrets.token_hex(12)
-    result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'], channel='test' if preview else channel,
-                                    metadata={'request_id': rid, 'source': 'console_test' if preview else 'business_channel',
-                                              'preview_channel': channel if preview else None})
+    metadata = {'request_id': rid, 'source': 'console_test' if preview else 'business_channel',
+                'preview_channel': channel if preview else None}
+    if channel == 'phone' and not preview and 'created' in job:
+        metadata['phone_created'] = job['created']
+    result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'],
+                                    channel='test' if preview else channel, metadata=metadata)
 
     @lru_cache(maxsize=1)
     def public_runtime():
@@ -278,6 +281,8 @@ def process_one(container, tenant, *, lane='all'):
 
     def finish(workspace, operation, token, state, **kwargs):
         if operations.finish(workspace, operation, token, state, **kwargs):
+            # The durable answer is ready. Don't make the caller wait for analytics.
+            notify_job_done(operation)
             stages = list(timings)
             if kwargs.get('provider_id'):
                 stages.append('receipt_accepted' if kwargs.get('error_code') == 'email_receipt_sent' else 'accepted')
@@ -290,7 +295,6 @@ def process_one(container, tenant, *, lane='all'):
             trace_event(channel if channel in {'phone', 'email'} else 'worker', stage_name, state,
                         request_id=origin_rid, trace_id=activity_trace_key(workspace, channel, operation),
                         reason=kwargs.get('error_code') or '', elapsed_ms=(time.time() - started) * 1000)
-            notify_job_done(operation)
 
     try:
         if channel == 'workflow':

@@ -402,7 +402,7 @@ class MessageHandlerV7:
                     facts={}, entities={}, items=[])
 
             # A standalone request for one public contact detail needs no retrieval.
-            if channel in {'web', 'test', 'whatsapp', 'phone', 'email'} and not sess.get('conversation_history'):
+            if channel in {'whatsapp', 'phone'} or (channel in {'web', 'test', 'email'} and not sess.get('conversation_history')):
                 contact_detail = self._single_contact_detail(user_text)
                 if contact_detail:
                     return self._wrap_reply(request_id=request_id, t0=t0, reply=contact_detail,
@@ -415,9 +415,20 @@ class MessageHandlerV7:
             )
             platform_terms = public_plan_context(self.tenant_key)
             platform_history = sess.get('conversation_history')
-            buyer_match = automatic_buyer_response(
-                user_text, platform_terms, platform_history, track_selection=channel in {'whatsapp', 'phone'})
-            if buyer_match:
+            consultation = None
+            use_adviser = False
+            if platform_terms and channel in {'whatsapp', 'phone'}:
+                from service.channel_sales import describes_problem
+                from service.platform_offer_knowledge import channel_consultation, current_promotion_history
+                platform_history = current_promotion_history(self.tenant_key, platform_history)
+                depth = (sess.get('sales_agent') or {}).get('advice_turns', 0)
+                consultation = channel_consultation(user_text, platform_history, depth)
+                use_adviser = describes_problem(user_text, sess.get('sales_agent') or {})
+            buyer_match = consultation or (not use_adviser and automatic_buyer_response(
+                user_text, platform_terms, platform_history, track_selection=channel in {'whatsapp', 'phone'}))
+            if use_adviser:
+                plan_answer = None
+            elif buyer_match:
                 plan_answer, target_dest_id = buyer_match
                 if channel in {'web', 'test'} and target_dest_id == 'platform_plans':
                     # Keep the widget's full tariff breakdown for explicit comparisons.
@@ -426,6 +437,8 @@ class MessageHandlerV7:
                 plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history)
                 target_dest_id = 'platform_plans'
             if plan_answer:
+                if consultation:
+                    sess['_advice_turns'] = min(depth + 1, 20)
                 from flask import current_app
                 origin = current_app.container.settings.BASE_URL.rstrip('/')
                 destination_urls = {
@@ -467,17 +480,25 @@ class MessageHandlerV7:
             # An exact owner answer outranks imported passages. Keep promotional,
             # payment, navigation and action requests on their existing policy paths.
             from service.faq_integrity import exact_routine_answer
+            faq_text = user_text
+            if channel in {'phone', 'whatsapp'}:
+                faq_text = re.sub(r'^(?:hi|hey|hello|and|also|so|sorry)[, ]+|[, ]+please[?.!]*$', '',
+                                  user_text, flags=re.I).rstrip('!.')
             curated = exact_routine_answer(user_text, self._optional_faq_rows)
+            if not curated and faq_text != user_text:
+                curated = exact_routine_answer(faq_text, self._optional_faq_rows)
             if curated:
                 return self._wrap_reply(request_id=request_id, t0=t0, reply=curated,
                     intent='faq', plan=None, facts={'source':'owner_faq'}, entities={}, items=[])
-            if channel == 'phone' and not platform_terms:
-                from service.phone_general_question import public_page, service_price
-                price = service_price(self, user_text, session_snapshot.get('last_intent'))
-                if price:
+            if channel in {'phone', 'whatsapp'} and not platform_terms:
+                from service.phone_general_question import public_page, priced_service
+                service = priced_service(self, user_text, session_snapshot.get('last_intent'))
+                if service:
+                    price = self.renderer._format_item_line(service, self._catalog_currency())
                     return self._wrap_reply(request_id=request_id, t0=t0, reply=price, intent='price_check',
-                        plan=None, facts={'source': 'phone_service_price'}, entities={}, items=[])
-                page = public_page(user_text, self.website_destinations)
+                        plan=None, facts={'source': channel + '_service_price'},
+                        entities={'sku': service.get('sku')}, items=[])
+                page = public_page(user_text, self.website_destinations) if channel == 'phone' else None
                 if page:
                     return self._wrap_reply(request_id=request_id, t0=t0, reply=page[0], intent='faq',
                         plan=None, facts={'source': 'phone_public_page', 'destination': page[1]['id']},
@@ -500,6 +521,14 @@ class MessageHandlerV7:
 
             # A numbered choice is already grounded in the last displayed list.
             # Resolve it before retrieval/model routing can change its meaning.
+            if channel in {'whatsapp', 'phone'} and not platform_terms:
+                from service.channel_sales import catalogue_choice
+                quoted = catalogue_choice(self, user_text, sess)
+                if quoted:
+                    text, sku, chosen = quoted
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=text, intent='price_check',
+                        plan=None, facts={'source': 'channel_catalogue_price', 'chosen': chosen},
+                        entities={'sku': sku}, items=[])
             selected = self._selected_product_from_session(user_text, sess)
             if self._SELECTION_NUMBER.match(user_text) and selected and selected.get('in_stock') is not False:
                 return self._catalogue_price_reply(selected, session_snapshot, request_id=request_id, t0=t0)
@@ -511,7 +540,8 @@ class MessageHandlerV7:
             clarification = missing_model_question(user_text,self._optional_faq_rows)
             if clarification:
                 return self._wrap_reply(request_id=request_id,t0=t0,reply=clarification,
-                    intent='vehicle_model_clarify',plan=None,facts={},entities={},items=[])
+                    intent='vehicle_model_clarify',plan=None,
+                    facts={'source': 'vehicle_model_question'} if channel == 'phone' else {},entities={},items=[])
 
             from service.platform_offer_knowledge import private_code_answer
             private_answer = private_code_answer(user_text, self.tenant_key)
@@ -543,6 +573,14 @@ class MessageHandlerV7:
             # A funded, accounted answer takes precedence over keyword shortcuts.
             # The existing deterministic paths remain the no-credit/provider fallback.
             intelligent = self._grounded_answer(user_text, sess, channel=channel)
+            if use_adviser:
+                sess['_advice_turns'] = min(depth + 1, 20)
+                if not intelligent:
+                    advice = channel_consultation(user_text, platform_history, depth, problem=True)
+                    return self._wrap_reply(request_id=request_id, t0=t0,
+                        reply=advice[0],
+                        intent='faq', plan=None, facts={'source': 'current_platform_plans'},
+                        entities={}, items=[])
             if intelligent:
                 return self._wrap_reply(
                     request_id=request_id, t0=t0, reply=intelligent['reply'] if isinstance(intelligent, dict) else intelligent,
@@ -1024,6 +1062,10 @@ class MessageHandlerV7:
         billing_plans = public_plans() if plan_context else []
         if plan_context:
             knowledge['business']['subscription_plans'] = plan_context
+            if channel in {'phone', 'whatsapp'}:
+                # Scenario ranking drops the full tariff. Preserve the channel facts
+                # the assistant needs to explain a relevant use case.
+                knowledge['business']['channel_availability'] = plan_context['channel_availability']
             knowledge['policy:platform_setup'] = public_setup_policy(self.tenant_key)
         from service.website_knowledge import relevant_passages
         history = current_promotion_history(self.tenant_key, session.get('conversation_history', []))
@@ -1057,6 +1099,14 @@ class MessageHandlerV7:
         # A bare answer to our own clarification (for example a car model)
         # still needs the customer's preceding service request for retrieval.
         follow_up = follow_up or clarification_reply
+        from service.channel_sales import CHANNELS, continues_sale, prior_constraints
+        if channel in CHANNELS:
+            follow_up = follow_up or continues_sale(question, previous, history)
+            if (follow_up and session.get('last_intent') == 'price_check'
+                    and isinstance(session.get('last_sku'), str)):
+                remembered.insert(0, 'product:' + session['last_sku'])
+            constraints = prior_constraints(session.get('conversation_customer_facts'), question, history, previous)
+            older_facts = list(dict.fromkeys([*constraints, *older_facts]))[:2]
         faq_question = question
         if follow_up and isinstance(history, list):
             customer_context = [str(row.get('content', ''))[:400]
@@ -1064,6 +1114,8 @@ class MessageHandlerV7:
             statements = current_promotion_history(self.tenant_key, session.get('conversation_customer_statements', []))
             if isinstance(statements,list):
                 customer_context += [row[:180] for row in statements[-2:] if isinstance(row,str)]
+            if channel in CHANNELS:
+                customer_context += [row for row in previous.get('requirements', [])[-3:] if isinstance(row, str)]
             query = question + ' ' + ' '.join(dict.fromkeys(customer_context))
             faq_question = query
             for page in self._optional_source('website_followup',
@@ -1099,6 +1151,7 @@ class MessageHandlerV7:
                        if isinstance(self.catalog, CatalogStore) else self.catalog)
         else:
             catalog = None
+        alternative_ids = []
         if catalog:
             items = []
             from service.agent_knowledge import size_variant_family
@@ -1116,6 +1169,14 @@ class MessageHandlerV7:
                             searched_families.add(family.casefold())
                             items += self._optional_source('catalog_variants',
                                 lambda: catalog.search(text=family,limit=9), [])
+            if channel in CHANNELS and items and not billing_plans:
+                from service.channel_sales import sales_focus, lower_cost_options
+                if sales_focus(question, previous) == 'check_lower_cost_fit_and_tradeoff':
+                    options = self._optional_source('lower_cost_options',
+                        lambda: lower_cost_options(catalog, items[0]), [])
+                    items.extend(options)
+                    alternative_ids = ['product:' + str(item.get('sku')) for item in options]
+                    catalogue_needed = True
             if catalogue_needed:
                 matching = self._optional_source('catalog_search', lambda: catalog.search(text=faq_question, limit=12), [])
                 items += matching
@@ -1253,6 +1314,7 @@ class MessageHandlerV7:
                       destinations=destinations, selected_links=selected if channel in {'web', 'test'} else None,
                       allowed_actions=allowed_actions,
                       retrieval_question=faq_question,
+                      **({'alternative_ids': alternative_ids} if alternative_ids else {}),
                       response_channel=channel,
                       memory_settings=session.get('_memory_settings'),
                       agent_context={'playbook':current_promotion_knowledge(self.tenant_key, {'playbook':safe_playbook}).get('playbook', {}),'previous_agent':previous,

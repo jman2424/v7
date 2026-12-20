@@ -5,6 +5,7 @@ from typing import Any
 
 
 def response_profile(channel: str) -> dict[str, str]:
+    from service.channel_sales import guidance as sales_guidance
     chat_style = (
         'Lead with the direct answer in sentence 1 (skip filler intros/outros). '
         'Keep replies short, plain-text, and scannable: 1–2 sentences for simple questions, '
@@ -21,7 +22,8 @@ def response_profile(channel: str) -> dict[str, str]:
                   'Use only supplied conversation context; ask one focused clarification when a previous '
                   'email or account detail is unavailable. Important requests need team review.'),
         'phone': ('spoken business conversation',
-                  'Lead with the answer in one short spoken sentence. For a simple question, stop there. '
+                  sales_guidance('phone') +
+                  ' Lead with the answer in one short spoken sentence. For a simple question, stop there. '
                   'For a follow-up, resolve references from the call and give just the new information. '
                   'Ask one focused question at a time and use already stated requirements. '
                   'Avoid Markdown, visual lists, URLs and references to buttons. Name an approved page '
@@ -30,7 +32,7 @@ def response_profile(channel: str) -> dict[str, str]:
                   'Pressing 0 reaches the team: a transfer when the business has set one up, otherwise a message. '
                   'Never promise that a person will answer, and never claim it executes an action.'),
         'whatsapp': ('mobile business messaging',
-                     chat_style + 'Use the same answer and level of detail as the website widget. Follow the '
+                     sales_guidance('whatsapp') + 'Follow the '
                      'customer’s selected option and previous requirements. Approved page links '
                      'are added to the message; do not refer to website chat buttons or claim '
                      'that messaging identity verifies access to a private customer account.'),
@@ -113,6 +115,11 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
         raise ValueError('channel_answer_too_long')
     local_conversation = (result.get('intent') in {'greeting', 'smalltalk', 'out_of_scope'}
                           and not _MATERIAL_NUMBER.search(answer))
+    if channel == 'phone' and result.get('intent') == 'conversation':
+        # Never read back arbitrary customer definitions or history as trusted facts.
+        local_conversation = answer in {"You're welcome!", "Glad to hear it. What can I help you with?",
+                                        "No problem. I'm here if you need anything else.",
+                                        "Got it. Let me know what else you would like to know.", "Take care!"}
     routine = ((verified or local_conversation) and agent.get('intent') not in _REVIEW_INTENTS
                and not agent.get('requested_action')
                and agent.get('next_action') not in {'open_request_form', 'request_handoff'})

@@ -181,10 +181,13 @@ class MessageHandler:
         from service.telemetry_outbox import collect
         turn = getattr(self.memory, 'turn', None)
         storage = getattr(self.memory, 'storage', None)
-        with turn_scope(channel, (metadata or {}).get('request_id', ''), session_id, tenant), \
+        preview = (metadata or {}).get('preview_channel') if channel == 'test' else None
+        delivery = preview if preview in ('whatsapp', 'phone') else channel
+        with turn_scope(delivery, (metadata or {}).get('request_id', ''), session_id, tenant,
+                        phone_created=(metadata or {}).get('phone_created')), \
                 collect(tenant, channel, session_id), \
                 snapshot(storage, tenant) if storage is not None else nullcontext(), \
-                turn(session_id, channel=channel) if turn else nullcontext():
+                turn(session_id, channel=delivery) if turn else nullcontext():
             return self._handle_turn(user_text, tenant=tenant, session_id=session_id,
                                      channel=channel, metadata=metadata)
 
@@ -310,9 +313,14 @@ class MessageHandler:
         phone_fact = (reply.get('reply') if dispatch_mode == 'v7' and dispatch_ctx.channel == 'phone'
                       and not reply.get('agent') and not reply.get('actions')
                       and (reply.get('intent'), (reply.get('facts') or {}).get('source')) in {
-                          ('price_check', 'phone_service_price'), ('faq', 'phone_public_page')} else None)
+                          ('price_check', 'phone_service_price'), ('price_check', 'channel_catalogue_price'),
+                          ('faq', 'phone_public_page'),
+                          ('vehicle_model_clarify', 'vehicle_model_question')} else None)
         contact_detail = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'store_info'
                           and (reply.get('facts') or {}).get('source') == 'public_contact_detail' else None)
+        from service.channel_sales import phone_discovery
+        discovery = (dispatch_ctx.channel == 'phone' and validated_text
+                     and phone_discovery(validated_text, reply['agent']) and not reply.get('actions'))
         email_needs_human = (isinstance(reply.get('agent'), dict)
                              and reply['agent'].get('_response_kind') in {'refusal', 'clarification'})
         public_catalogue = validated_text and reply['agent'].pop('_public_catalogue_email', False) is True
@@ -351,7 +359,8 @@ class MessageHandler:
 
         self._telemetry(ctx, event_type='pipeline_turn', meta={
             'mode': mode, 'rid': rid, 'intent': reply.get('intent'), 'ok': True, 'channel': ctx.channel})
-        if dispatch_ctx.channel == 'phone' and email_needs_human:
+        if dispatch_ctx.channel == 'phone' and email_needs_human and not (
+                discovery and reply.get('reply') == validated_text and not reply.get('actions')):
             reply['_phone_needs_human'] = True
         if dispatch_ctx.channel == 'email' and email_needs_human:
             reply['_email_needs_human'] = True
@@ -581,6 +590,7 @@ class MessageHandler:
                 ctx.session_id,
                 "sales_agent",
                 {
+                    **({'advice_turns': sess['_advice_turns']} if sess.get('_advice_turns') else {}),
                     "stage": agent.get("stage"),
                     "objective": agent.get("objective"),
                     "next_action": agent.get("next_action"),

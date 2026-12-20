@@ -947,7 +947,7 @@ def _unrelated_policy_for_gap(question, payload, knowledge, statements):
 
 def answer(client, model, question, knowledge, history, tone, *, destinations=None, selected_links=None,
            agent_context=None, agent_state=None, allowed_actions=None, diagnostics=None, memory_settings=None,
-           retrieval_question=None, response_channel='web'):
+           retrieval_question=None, response_channel='web', alternative_ids=()):
     started = time.perf_counter()
     provider_completed = False
     validation_started = None
@@ -1005,6 +1005,8 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
     # Ranking must use the same customer-only context as source retrieval.
     # The actual question and all answer/selection validation remain unchanged.
     ranking_question = retrieval_question[:6000] if isinstance(retrieval_question, str) else question
+    if alternative_ids and response_channel in {'whatsapp', 'phone'}:
+        focus_context['alternative_ids'] = [key for key in alternative_ids[:3] if key in knowledge]
     knowledge = prioritize_knowledge(knowledge, ranking_question, focus_context)
     # Advertised form capabilities must survive the same context cap as facts.
     forms = {key:value for key,value in request_facts(allowed_actions).items()
@@ -1021,7 +1023,12 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
         and not re.search(r'\b(?:compar\w*|options?|alternatives?|prices?|pricing|costs?|how much|instead)\b',question,re.I))
     from service.agent_response_schema import response_format
     from service.channel_intelligence import response_profile
+    from service.channel_sales import CHANNELS, sales_focus
     workflow = response_profile(response_channel)
+    focus = ({'sales_focus': sales_focus(question, context.get('previous_agent', {}))}
+             if response_channel in CHANNELS else {})
+    if focus_context.get('alternative_ids'):
+        focus['lower_priced_candidates'] = [key for key in focus_context['alternative_ids'] if key in knowledge]
     system_instructions = INSTRUCTIONS + '\nDelivery workflow: ' + workflow['guidance']
     try:
         prompt_started = time.perf_counter()
@@ -1034,6 +1041,7 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
                           "tone": tone,
                           "response_channel": response_channel if response_channel in {'web', 'test', 'email', 'phone', 'whatsapp', 'campaign'} else 'web',
                           "channel_workflow": workflow['role'],
+                          **focus,
                           "approved_request_actions": allowed_actions,
                           "knowledge": prompt_knowledge(knowledge, prioritized=[
                               context.get('selected_offering_id'), *context.get('offering_ids', [])]),
