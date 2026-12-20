@@ -15,6 +15,7 @@ call_transcript_unclear channel_processing_failed channel_invalid_answer channel
 email_human_followup automated_email_skipped email_thread_limit email_receipt_sent
 reply_review_required email_provider_rejected email_provider_unavailable email_envelope_mismatch
 workspace_unavailable channel_not_entitled customer_daily_limit workspace_message_limit
+opt_out opted_in reply_suppressed delivery_window_closed retry_scheduled provider_unknown
 provider_send origin_rejected invalid_session allowance_paused generation_failed
 """.split())
 
@@ -43,30 +44,56 @@ def record(tenant, channel, identifier, *stages, timings=None, account='', provi
             rows.extend((tenant, trace, channel, key(tenant, channel, account), stage,
                          (reason if reason in REASONS else 'check_activity') if last and reason else '',
                          key(tenant, channel, provider) if stage in ('accepted','receipt_accepted') else '', at+index/1000000, elapsed))
-        with connection(tenant) as db:
+        with connection(tenant, write=bool(provider)) as db:
             db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
             db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
                        + ','.join(['(?,?,?,?,?,?,?,?,?)']*len(stages))+' ON CONFLICT DO NOTHING', tuple(rows))
+            if provider and ('accepted' in stages or 'receipt_accepted' in stages):
+                token = key(tenant, channel, provider)
+                for event in db.execute("""SELECT status,stamp FROM channel_feedback
+                        WHERE tenant=? AND channel=? AND receipt=? AND stamp>=? AND status<>'bound'""",
+                        (tenant, channel, token, stamp-WINDOW)).fetchall():
+                    _apply_receipt(db, tenant, channel, token, event['status'], event['stamp'])
     except Exception:
         logging.getLogger(__name__).warning('channel_activity_write_unavailable')
 
 
 def purge(tenant):
     with connection(tenant) as db:
+        db.execute('DELETE FROM channel_feedback WHERE tenant=? AND stamp<?', (tenant, time.time()-WINDOW))
         db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, time.time()-WINDOW))
 
 
 def receipt(tenant, channel, provider, status):
-    if not isinstance(provider, str) or not provider or status not in ('delivered','bounced','failed','read','sent'):
+    from service.channel_delivery import remember
+    if not isinstance(provider, str) or not 0 < len(provider) <= 200:
         return
-    with connection(tenant) as db:
-        db.execute("""INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp)
-                   SELECT tenant,trace,channel,account,
-                          CASE WHEN stage='receipt_accepted' THEN 'receipt_' ELSE '' END || ?,'','',?
-                   FROM channel_activity
-                   WHERE tenant=? AND channel=? AND receipt=? AND stage IN ('accepted','receipt_accepted') AND stamp>=?
-                   ON CONFLICT DO NOTHING""",
-                   (status, time.time(), tenant, channel, key(tenant, channel, provider), time.time()-WINDOW))
+    if status not in ('delivered', 'bounced', 'failed', 'read', 'sent', 'complained', 'suppressed'):
+        return
+    stamp = time.time()
+    token = key(tenant, channel, provider)
+    with connection(tenant, write=True) as db:
+        remember(db, tenant, channel, token, status, stamp)
+        _apply_receipt(db, tenant, channel, token, status, stamp)
+
+
+def _apply_receipt(db, tenant, channel, token, status, stamp):
+    # Ignore late progress callbacks once a stronger outcome is known.
+    if status in ('sent', 'delivered', 'read'):
+        seen = {row['status'] for row in db.execute(
+            'SELECT status FROM channel_feedback WHERE tenant=? AND channel=? AND receipt=?',
+            (tenant, channel, token)).fetchall()}
+        if (seen.intersection({'failed', 'bounced', 'suppressed', 'complained'})
+                or (status == 'sent' and seen.intersection({'delivered', 'read'}))
+                or (status == 'delivered' and 'read' in seen)):
+            return
+    db.execute("""INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp)
+               SELECT tenant,trace,channel,account,
+                      CASE WHEN stage='receipt_accepted' THEN 'receipt_' ELSE '' END || ?,'','',?
+               FROM channel_activity
+               WHERE tenant=? AND channel=? AND receipt=? AND stage IN ('accepted','receipt_accepted') AND stamp>=?
+               ON CONFLICT DO NOTHING""",
+               (status, stamp, tenant, channel, token, time.time()-WINDOW))
 
 
 def listing(tenant, channel='', day=None, status=''):

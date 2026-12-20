@@ -64,7 +64,8 @@ def test_meta_dispatch_deduplicates_signed_retries(platform, monkeypatch):
 def test_meta_send_failure_is_retryable_and_visible(platform, monkeypatch):
     app = configure_meta(platform)
     monkeypatch.setattr(app.container.for_tenant("ALPHA").handler, "handle", Mock(return_value={"reply": "Welcome", "intent": "greeting"}))
-    send = Mock(side_effect=[RuntimeError("provider unavailable"), None])
+    from connectors.whatsapp import DeliveryError
+    send = Mock(side_effect=[DeliveryError('provider_unavailable',retry=True), None])
     monkeypatch.setattr("routes.whatsapp_routes.send_reply", send)
     client = app.test_client()
     assert signed_post(client, meta_payload()).status_code == 503

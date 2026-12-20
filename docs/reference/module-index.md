@@ -117,6 +117,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/buyer_scope.py` | Resolve short, public plan questions before retail search or model generation. |
 | `service/channel_activity.py` | Tenant-scoped delivery evidence. Never pass content to the stage or reason fields. |
 | `service/channel_controls.py` | Local delivery switches. Never change credentials, billing or provider registration. |
+| `service/channel_delivery.py` | Durable tenant-specific delivery preferences and signed receipt reconciliation. |
 | `service/channel_intelligence.py` | Delivery guidance over the shared business brain; never permission grants. |
 | `service/channel_routes.py` | Platform-assigned phone numbers, email addresses and WhatsApp senders per business. |
 | `service/channel_sales.py` | Consultative WhatsApp and phone turns over the current tenant's public evidence. |

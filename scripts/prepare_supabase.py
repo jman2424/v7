@@ -32,7 +32,7 @@ except ModuleNotFoundError:
 
 
 SECURITY_TABLES = {
-    'business_operations',
+    'business_operations', 'channel_activity', 'channel_address_rules', 'channel_feedback',
     'conversation_memory', 'billing_plan_changes',
     'management_sessions', 'login_attempts', 'account_authenticators', 'mfa_challenges',
     'auth_login_failures', 'mfa_code_uses', 'trusted_devices', 'oidc_states', 'oidc_links',
@@ -265,7 +265,7 @@ def prepare(data_dir: Path, *, accounts: Path | None = None) -> Bundle:
     # Older SQLite analytics and CRM uppercase tenant IDs, while document
     # directories preserve case. Reconcile only a unique existing business;
     # never create a tenant or discard/merge rows to hide an orphan/collision.
-    for table in sorted(ANALYTICS_TABLES | {'business_operations'}):
+    for table in sorted(ANALYTICS_TABLES | {'business_operations','channel_activity','channel_address_rules','channel_feedback','webhook_inbox'}):
         for row in bundle.rows[table]:
             if 'tenant' in row:
                 row['tenant'] = canonical_reference(row['tenant'], table)
