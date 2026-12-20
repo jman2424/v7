@@ -275,6 +275,7 @@ def _answer(container, job, text, *, phone_preview=False):
 
 
 def process_one(container, tenant, *, lane='all'):
+    from service import channel_delivery as delivery
     job = operations.claim(tenant, lane=lane)
     if job is None:
         return False
@@ -325,6 +326,9 @@ def process_one(container, tenant, *, lane='all'):
             # idempotency key. Expired/ambiguous sends cannot be auto-retried.
             if channel != 'email' or time.time()-payload.get('approved_at', job['created']) > 23*3600:
                 finish(tenant, identifier, lease, 'uncertain', reply=job['reply'], error_code='send_window_expired')
+                return True
+            if delivery.held(tenant, 'email', job['source_address']):
+                finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='reply_suppressed')
                 return True
             approval = payload.get('reply_approval')
             if approval != 'owner' and (approval == 'automatic' or payload.get('mode_at_intake') == 'automatic'):
@@ -379,9 +383,16 @@ def process_one(container, tenant, *, lane='all'):
                 finish(tenant, identifier, lease, 'rejected', error_code='automated_email_skipped')
                 return True
             text = business_email.question_text(clean)
+            if delivery.email_opt_out(clean['subject'], text):
+                delivery.preference(tenant, 'email', job['source_address'])
+                finish(tenant, identifier, lease, 'needs_review', error_code='opt_out')
+                return True
             if re.search(r'\b(?:unsubscribe|opt[- ]?out|stop (?:emailing|contacting)|remove me from)\b',
                          clean['subject']+' '+text, re.I):
                 finish(tenant, identifier, lease, 'needs_review', error_code='email_human_followup')
+                return True
+            if delivery.held(tenant, 'email', job['source_address']):
+                finish(tenant, identifier, lease, 'needs_review', error_code='reply_suppressed')
                 return True
         else:
             text = payload['text']
@@ -420,6 +431,10 @@ def process_one(container, tenant, *, lane='all'):
                               error_code='' if state == 'completed' else error,
                               payload={**payload, 'phone_reply_verified': True} if state == 'completed' else None)
     except business_email.EmailTransportError as exc:
+        if (channel == 'email' and not exc.uncertain and exc.code == 'email_provider_unavailable'
+                and operations.retry_email(job)):
+            record(tenant, channel, identifier, 'retry_scheduled')
+            return True
         finish(tenant, identifier, lease, 'uncertain' if exc.uncertain else 'needs_review',
                           reply=job['reply'], error_code=exc.code)
     except Exception as exc:

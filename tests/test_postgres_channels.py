@@ -158,6 +158,45 @@ def test_native_twilio_voice_signature_and_cached_reply(pg_runtime, monkeypatch)
     assert analytics_db.get_kpis(tenant=pg_runtime['tenant'])['inbound'] == 0
 
 
+def test_native_twilio_daily_limit_replay_and_stop(pg_runtime, monkeypatch):
+    """Run the real reply formatter and database-backed counter through signed TwiML."""
+    from service import customer_message_limits as limits
+
+    tenant = pg_runtime['tenant']
+    app = _app(pg_runtime, monkeypatch)
+    monkeypatch.setenv('TWILIO_AUTH_TOKEN', 'native-twilio-test-token')
+    calls = []
+
+    def answer(text, **kwargs):
+        calls.append(text)
+        return {'reply': 'We open at nine.', 'intent': 'store_info'}
+
+    monkeypatch.setattr(app.container.for_tenant(tenant).handler, 'handle', answer)
+    with app.test_request_context():
+        limits.save(tenant, 'whatsapp', 5, 'owner')
+    client = app.test_client()
+
+    def send(number, body='Are you open?'):
+        form = {'From': 'whatsapp:+447700900123', 'To': 'whatsapp:+447700900901',
+                'Body': body, 'MessageSid': f'SMnative-limit-{number}'}
+        signature = RequestValidator('native-twilio-test-token').compute_signature(
+            app.container.settings.BASE_URL + '/whatsapp/webhook', form)
+        response = client.post('/whatsapp/webhook', data=form, headers={'X-Twilio-Signature': signature})
+        assert response.status_code == 200
+        return response.text
+
+    first = send(0)
+    assert 'We open at nine.' in first and send(0) == first
+    for number in range(1, 5):
+        assert 'We open at nine.' in send(number)
+    assert "reached today's message limit" in send(5)
+    assert '<Message' not in send(6)
+    assert '<Message' not in send(7, 'STOP')
+    assert '<Message' not in send(0)
+    assert calls == ['Are you open?'] * 5
+    assert analytics_db.get_kpis(tenant=tenant)['outbound'] == 5
+
+
 def _configure_actions(runtime):
     start = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
     config = {'consultation': {'enabled': True, 'slots': [

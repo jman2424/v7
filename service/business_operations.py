@@ -41,6 +41,11 @@ def connection(tenant, *, write=False):
         with session_store.connection() as db:
             db.row_factory = sqlite3.Row
             db.execute(_SCHEMA)
+            db.execute("""CREATE TABLE IF NOT EXISTS channel_address_rules (tenant TEXT NOT NULL, channel TEXT NOT NULL, contact TEXT NOT NULL, reason TEXT NOT NULL, stamp DOUBLE PRECISION NOT NULL,
+ PRIMARY KEY(tenant,channel,contact))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS channel_feedback (tenant TEXT NOT NULL, channel TEXT NOT NULL, receipt TEXT NOT NULL, status TEXT NOT NULL, stamp DOUBLE PRECISION NOT NULL,
+ contact TEXT NOT NULL DEFAULT '', PRIMARY KEY(tenant,channel,receipt,status))""")
+            db.execute("CREATE INDEX IF NOT EXISTS channel_feedback_time ON channel_feedback(tenant,stamp)")
             db.execute("""CREATE TABLE IF NOT EXISTS channel_activity (
  tenant TEXT NOT NULL, trace TEXT NOT NULL, channel TEXT NOT NULL, account TEXT NOT NULL,
  stage TEXT NOT NULL, reason TEXT NOT NULL, receipt TEXT NOT NULL,
@@ -207,16 +212,18 @@ def claim(tenant, *, lane='all'):
         db.execute("UPDATE business_operations SET state='needs_review',error_code='generation_interrupted',lease='',lease_until=0,version=version+1 WHERE tenant=? AND state='processing' AND lease_until<?", (tenant, now))
         db.execute("UPDATE business_operations SET state='uncertain',error_code='action_interrupted',lease='',lease_until=0,version=version+1 WHERE tenant=? AND state='executing' AND lease_until<?", (tenant, now))
         row = db.execute(
-            """SELECT * FROM business_operations WHERE tenant=? AND state IN ('queued','approved')
+            """SELECT * FROM business_operations WHERE tenant=? AND state IN ('queued','approved') AND lease_until<=?
                AND (? = 'all' OR (? = 'phone' AND channel='phone')
                     OR (? = 'background' AND channel<>'phone'))
                AND (channel<>'email' OR NOT EXISTS (
                    SELECT 1 FROM business_operations prior WHERE prior.tenant=business_operations.tenant
                    AND prior.channel='email' AND prior.conversation_id=business_operations.conversation_id
                    AND prior.id<>business_operations.id AND (prior.state IN ('processing','sending')
-                       OR (prior.state='approved' AND business_operations.state='queued'))))
+                       OR (prior.state='approved' AND business_operations.state='queued')
+                       OR (prior.state=business_operations.state AND (prior.created<business_operations.created
+                           OR (prior.created=business_operations.created AND prior.id<business_operations.id))))))
                ORDER BY created,id LIMIT 1""",
-            (tenant, lane, lane, lane)).fetchone()
+            (tenant, now, lane, lane, lane)).fetchone()
         if row is None:
             return None
         state = 'sending' if row['state'] == 'approved' else 'processing'
@@ -225,6 +232,23 @@ def claim(tenant, *, lane='all'):
         result = dict(row)
         result.update(state=state, lease=lease, lease_until=now+90, version=row['version']+1)
         return _decode(result)
+
+
+def retry_email(job):
+    """Requeue only a definitely unsuccessful step with the same immutable draft."""
+    sending = job['state']=='sending'
+    counter = 'send_retries' if sending else 'fetch_retries'
+    attempts = job['payload'].get(counter,0)
+    if attempts>=2:
+        return False
+    now=time.time()
+    encoded=_encoded_payload({**job['payload'],counter:attempts+1})
+    with connection(job['tenant'],write=True) as db:
+        return db.execute("""UPDATE business_operations SET state=?,payload=?,lease='',lease_until=?,
+            updated=?,version=version+1,error_code='retry_scheduled'
+            WHERE tenant=? AND channel='email' AND id=? AND lease=? AND lease_until>? AND state=?""",
+            ('approved' if sending else 'queued',encoded,now+(15,90)[attempts],now,
+             job['tenant'],job['id'],job['lease'],now,job['state'])).rowcount==1
 
 
 def finish(tenant, operation_id, lease, state, *, reply='', provider_id='', error_code='', payload=None):
@@ -240,7 +264,11 @@ def finish(tenant, operation_id, lease, state, *, reply='', provider_id='', erro
                payload=COALESCE(?,payload),lease='',lease_until=0,updated=?,version=version+1
                WHERE tenant=? AND id=? AND lease=? AND lease_until>?""",
             (state, reply, provider_id, error_code, encoded, time.time(), tenant, operation_id, lease, time.time()))
-        return result.rowcount == 1
+        saved = result.rowcount == 1
+        if saved and provider_id:
+            from service.channel_delivery import bind_email
+            bind_email(db,tenant,operation_id,provider_id)
+        return saved
 
 
 def _encoded_payload(payload):

@@ -87,3 +87,28 @@ def test_activity_receipts_use_forced_tenant_scope(pg_runtime):
     for role in ('anon','authenticated','service_role'):
         assert not pg_runtime['admin'].execute(
             "SELECT has_table_privilege(%s,'v7_private.channel_activity','SELECT')", (role,)).fetchone()[0]
+
+
+def test_feedback_rules_and_retries_preserve_tenant_scope(pg_runtime):
+    from service import channel_delivery as delivery, channel_activity as activity
+    tenant, other=pg_runtime['tenant'],pg_runtime['other']
+    address='fixture@example.net'
+    delivery.preference(tenant,'whatsapp','447700900001')
+    assert not delivery.held(other,'whatsapp','447700900001')
+    activity.receipt(tenant,'email','opaque','complained')
+    job,_=operations.enqueue(tenant,'email','one','email:one',address,{'recipient':'test@example.net'})
+    claim=operations.claim(tenant)
+    assert operations.finish(tenant,job['id'],claim['lease'],'completed',provider_id='opaque')
+    activity.record(tenant,'email',job['id'],'accepted',provider='opaque')
+    assert delivery.held(tenant,'email',address)=='complained'
+    assert not delivery.held(other,'email',address)
+    assert activity.listing(tenant, status='complained')
+    with session_store.postgres_connection(other) as db:
+        for table in ('channel_address_rules','channel_feedback'):
+            assert not db.execute(f'SELECT 1 FROM v7_private.{table} WHERE tenant=%s',(tenant,)).fetchone()
+            for role in ('anon','authenticated','service_role'):
+                assert not pg_runtime['admin'].execute(
+                    "SELECT has_table_privilege(%s,%s,'SELECT')",(role,'v7_private.'+table)).fetchone()[0]
+    operations.enqueue(tenant,'email','two','email:two',address,{'recipient':'test@example.net'})
+    assert operations.retry_email(operations.claim(tenant))
+    assert not operations.claim(tenant)

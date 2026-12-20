@@ -105,7 +105,8 @@ def test_cloud_delivery_retry_reuses_answer_without_another_paid_turn(client, ap
     def deliver(event, reply, **kwargs):
         attempts.append(reply)
         if len(attempts) == 1:
-            raise RuntimeError('simulated provider failure')
+            from connectors.whatsapp import DeliveryError
+            raise DeliveryError('provider_rate_limited',retry=True)
 
     monkeypatch.setattr(app.container.for_tenant('EXAMPLE').handler, 'handle', generate)
     monkeypatch.setattr('routes.whatsapp_routes.send_reply', deliver)

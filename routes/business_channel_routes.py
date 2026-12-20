@@ -129,7 +129,8 @@ def email_webhook():
     if not isinstance(event, dict):
         abort(400)
     data = event.get('data')
-    if event.get('type') in ('email.delivered', 'email.bounced', 'email.failed') and isinstance(data, dict):
+    if event.get('type') in ('email.delivered', 'email.bounced', 'email.failed',
+                             'email.complained', 'email.suppressed', 'email.sent') and isinstance(data, dict):
         try:
             sender = business_email._mailbox(data.get('from'))
         except business_email.EmailTransportError:

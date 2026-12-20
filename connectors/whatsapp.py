@@ -25,6 +25,14 @@ logger = logging.getLogger("WhatsAppConnector")
 _SAFE_PHONE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z", re.ASCII)
 
 
+class DeliveryError(RuntimeError):
+    """Distinguish known pre-acceptance failures from ambiguous submissions."""
+
+    def __init__(self, code, *, retry=False, uncertain=False, delay=0):
+        super().__init__('WhatsApp provider rejected the send' if not uncertain else 'WhatsApp outcome unknown')
+        self.code, self.retry, self.uncertain, self.delay = code, retry, uncertain, delay
+
+
 def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
     Parse inbound WhatsApp webhook payload into a flat list of events.
@@ -75,7 +83,8 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 audio = {"url": form.get("MediaUrl0"), "mime_type": media_type,
                          "account_sid": form.get("AccountSid"), "message_sid": form.get("MessageSid")}
 
-        if (body or audio) and wa_id:
+        unsupported = not body and not audio and (form.get('NumMedia') or '0') != '0'
+        if (body or audio or unsupported) and wa_id:
             events.append(
                 {
                     "from": wa_id,
@@ -83,6 +92,7 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "tenant": None,
                     "text": body,
                     "audio": audio,
+                    "unsupported": unsupported,
                     "raw": form,
                     "metadata": {
                         "twilio_message_sid": form.get("MessageSid"),
@@ -111,6 +121,8 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
         for change in entry.get("changes", []):
             if not isinstance(change, dict):
                 raise ValueError("Invalid Meta change")
+            if change.get('field','messages') != 'messages':
+                continue
             value = change.get("value", {})
             if not isinstance(value, dict):
                 raise ValueError("Invalid Meta value")
@@ -122,7 +134,10 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
             for msg in messages:
                 if not isinstance(msg, dict) or not isinstance(msg.get("type"), str):
                     raise ValueError("Invalid Meta message")
-                if msg.get("type") not in {"text", "audio"}:
+                if msg.get('from_me') or msg.get('is_echo'):
+                    continue
+                unsupported = msg['type'] in {'image','document','video','sticker','location','contacts'}
+                if not unsupported and msg.get("type") not in {"text", "audio"}:
                     continue
 
                 wa_id = msg.get("from")
@@ -142,7 +157,10 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                     audio = {"id": item.get("id"), "mime_type": item.get("mime_type"),
                              "phone_number_id": metadata.get("phone_number_id")}
 
-                if not wa_id or not (text.strip() or audio):
+                display = re.sub(r'\D','',str(metadata.get('display_phone_number') or ''))
+                if display and wa_id.lstrip('+') == display:
+                    continue
+                if not wa_id or not (text.strip() or audio or unsupported):
                     raise ValueError("Invalid Meta message fields")
 
                 events.append(
@@ -152,6 +170,7 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                         "tenant": None,
                         "text": text,
                         "audio": audio,
+                        "unsupported": unsupported,
                         "raw": msg,
                         "metadata": {
                             "phone_number_id": metadata.get("phone_number_id"),
@@ -218,12 +237,19 @@ def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> str 
 
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=8, allow_redirects=False)
+    except requests.ConnectTimeout:
+        raise DeliveryError('provider_timeout', retry=True,delay=2) from None
     except requests.RequestException:
-        logger.warning("WA stage=provider_send source=cloud outcome=transport_failed")
-        raise
+        raise DeliveryError('provider_unknown',uncertain=True) from None
     if not 200 <= resp.status_code < 300:
         logger.warning("WA stage=provider_send source=cloud outcome=rejected status=%d", resp.status_code)
-        raise RuntimeError("WhatsApp provider rejected the send")
+        if resp.status_code==429:
+            delay = str(getattr(resp,'headers',{}).get('Retry-After',''))
+            seconds = int(delay) if delay.isascii() and delay.isdigit() and len(delay)<=5 else 5
+            raise DeliveryError('provider_rate_limited',retry=True,delay=max(1,seconds))
+        if resp.status_code>=500 or resp.status_code==408:
+            raise DeliveryError('provider_unknown',uncertain=True)
+        raise DeliveryError('credentials_rejected' if resp.status_code in (401,403) else 'provider_rejected')
     logger.info("WA stage=provider_send source=cloud outcome=accepted status=%d", resp.status_code)
     try:
         reference = resp.json()['messages'][0]['id']
