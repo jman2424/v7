@@ -1913,10 +1913,10 @@
       {#if section === 'billing-overview'}{#key tenant}{#await import('./BillingOverview.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBillingOverview}<svelte:component this={loadedBillingOverview.default} {tenant} {canViewCosts} {canViewSubscriptions} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'spending' && canViewCosts}{#key tenant}{#await import('./AIBudget.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAIBudget}<svelte:component this={loadedAIBudget.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} {canViewCosts} canManageBilling={isPlatform||isOwner} presentation="history" apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'cookies'}<section class="surface"><div class="surface-body"><h2>Make this workspace yours</h2><p>Essential cookies keep sign-in and security working. You choose whether to save language preferences and allow optional analytics.</p><button class="primary" on:click={(event)=>cookiePreferences?.showPreferences(event.currentTarget)}>Manage cookie preferences</button><p><a href="/cookies">Read the cookie policy</a></p></div></section>{/if}
-      {#if isOwner && !isPlatform && (section==='phone'||section==='email'||section==='whatsapp-qr'||isWidgetSection(section))}
+      {#if (isOwner && !isPlatform && (section==='phone'||section==='email'||section==='whatsapp-qr'||isWidgetSection(section))) || (isPlatform && section==='phone')}
         {#key tenant+section}
           {#await import('./ChannelTools.svelte') then tools}
-            <svelte:component this={tools.default} {tenant} {csrf} channel={isWidgetSection(section)?'web':section==='whatsapp-qr'?'whatsapp':section} apiPrefix={import.meta.env.DEV?'/api':''}/>
+            <svelte:component this={tools.default} {tenant} {csrf} showControls={isOwner && !isPlatform} channel={isWidgetSection(section)?'web':section==='whatsapp-qr'?'whatsapp':section} apiPrefix={import.meta.env.DEV?'/api':''}/>
           {/await}
         {/key}
       {/if}
