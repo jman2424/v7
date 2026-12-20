@@ -415,7 +415,8 @@ class MessageHandlerV7:
             )
             platform_terms = public_plan_context(self.tenant_key)
             platform_history = sess.get('conversation_history')
-            buyer_match = automatic_buyer_response(user_text, platform_terms, platform_history)
+            buyer_match = automatic_buyer_response(
+                user_text, platform_terms, platform_history, track_selection=channel in {'whatsapp', 'phone'})
             if buyer_match:
                 plan_answer, target_dest_id = buyer_match
                 if channel in {'web', 'test'} and target_dest_id == 'platform_plans':

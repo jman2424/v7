@@ -60,7 +60,26 @@ def wants_application(question, prior):
     return False
 
 
-def short_buyer_answer(question, plans, prior, money):
+def _plan_selection(prior, names):
+    """Carry a selection through dependent turns only while the plan topic is active."""
+    active = False
+    selected = set()
+    references = _DETAILS | {'where', 'get', 'buy', 'purchase', 'link', 'url', 'send', 'again', 'in', 'with'}
+    for turn in prior:
+        tokens = _words(turn)
+        topic = _topic(tokens)
+        if topic:
+            active = topic == 'plans'
+            selected = tokens & names if active else set()
+        elif active and tokens & names and not tokens - (names | _FILLER | _DETAILS | _BROWSE):
+            selected = tokens & names
+        elif not tokens & references or tokens - (_FILLER | references) or tokens & {'each', 'all'}:
+            active = False
+            selected = set()
+    return selected
+
+
+def short_buyer_answer(question, plans, prior, money, *, track_selection=False):
     """Only handle simple, single-topic requests. Preserve the detailed quote and fit paths."""
     words = _words(question)
     last = _words(prior[-1]) if prior else set()
@@ -75,6 +94,10 @@ def short_buyer_answer(question, plans, prior, money):
         if previous or not tokens & followup or tokens - (_FILLER | followup):
             break
     names = {p['name'].casefold() for p in plans}
+    if track_selection:
+        selection = _plan_selection(prior, names)
+        if selection:
+            previous, last = 'plans', selection
     topic = _topic(words)
     browse = bool(words & _BROWSE or {'show', 'plans'} <= words
                   or 'get' in words and words & _PLAN_WORDS and 'what' not in words)

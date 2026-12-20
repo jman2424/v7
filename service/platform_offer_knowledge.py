@@ -409,9 +409,10 @@ _WEBSITE_ONLY = re.compile(
 )
 
 
-def _recent_buyer_questions(history) -> list[str]:
+def _recent_buyer_questions(history, *, full_session=False) -> list[str]:
+    rows = history or []
     return [
-        row['content'] for row in (history or [])[-6:]
+        row['content'] for row in (rows if full_session else rows[-6:])
         if isinstance(row, dict) and row.get('role') == 'user' and isinstance(row.get('content'), str)
     ]
 
@@ -638,7 +639,8 @@ def automatic_offer_answer(question, knowledge):
             'Sign in to Account & security or Subscription to share or accept a referral.')
 
 
-def automatic_buyer_response(question: str, knowledge: dict | None, history=None) -> tuple[str, str] | None:
+def automatic_buyer_response(question: str, knowledge: dict | None, history=None, *,
+                             track_selection=False) -> tuple[str, str] | None:
     """Return (reply, destination_id) from authoritative live V7 platform terms."""
     if not knowledge or re.search(r'\b(?:referr?al|refer|discount\w*|coupon\w*|promo(?:tion)?\w*|codes?)\b',
                                   question, re.I):
@@ -647,7 +649,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     from service.ai_budget import customer_pack_options
     plans = public_plans()
     from service.buyer_scope import short_buyer_answer
-    scoped = short_buyer_answer(question, plans, _recent_buyer_questions(history), _money)
+    scoped = short_buyer_answer(question, plans, _recent_buyer_questions(history, full_session=track_selection), _money,
+                                track_selection=track_selection)
     if scoped:
         return scoped
     packs = customer_pack_options()
