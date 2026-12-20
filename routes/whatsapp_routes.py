@@ -6,7 +6,7 @@ import hmac
 import json
 import logging
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from flask import Blueprint, Response, abort, jsonify, request
 from twilio.request_validator import RequestValidator
@@ -118,7 +118,14 @@ def webhook_verify():
     return request.args.get("hub.challenge", ""), 200, {"Content-Type": "text/plain"}
 
 
-def _reply(c, event, source, audit):
+@dataclass(frozen=True)
+class _Draft:
+    text: str
+    audit: dict
+
+
+def _reply(c, event, source) -> _Draft | str:
+    """Return a generated draft with metrics or a plain service notice."""
     text, sender = _validate_event(event, source)
     tenant = c.settings.BUSINESS_KEY
     import time
@@ -171,7 +178,7 @@ def _reply(c, event, source, audit):
         record(tenant, 'whatsapp', mid, 'handoff')
     reply = whatsapp_text(result, c.storage, tenant, question=text)
     drafted_at = time.monotonic()
-    audit.update(intent=str(result.get("intent", "unknown")),
+    audit = dict(intent=str(result.get("intent", "unknown")),
                 fallback=any(result.get(key) is True for key in ('fallback','is_fallback','did_fallback')) or result.get('intent') in {'system_no_results','system_clarify','unknown','fallback','default','clarify','needs_clarification','no_match','system_fallback'},
                 products=matched_products(result),
                 offers=shown_offers(result))
@@ -183,7 +190,7 @@ def _reply(c, event, source, audit):
                 category, intent if intent in ('faq','grounded_answer','store_info','greeting') else 'other',
                 'link' if 'https://' in reply else 'none', activity_trace_key(tenant, 'whatsapp', mid),
                 (generated_at-saved_at)*1000, (drafted_at-generated_at)*1000, (time.monotonic()-drafted_at)*1000)
-    return reply
+    return _Draft(reply, audit)
 
 
 def _process(c, event, source):
@@ -283,7 +290,11 @@ def _process(c, event, source):
         elif event.get('unsupported'):
             reply = message_reply("I can't open that attachment here. Please send your question as text.")
         else:
-            reply = _reply(c, event, source, audit)
+            draft = _reply(c, event, source)
+            if isinstance(draft, _Draft):
+                reply, audit = draft.text, draft.audit
+            else:
+                reply, audit = draft, {}
             check('processing', {**base, 'reply': reply, 'audit': audit, 'attempt': attempt})
             _TRACE.info('WA stage=draft_saved source=%s trace_id=%s', source, trace_id)
             note('drafted', started=started)
