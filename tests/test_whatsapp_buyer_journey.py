@@ -345,3 +345,57 @@ def test_heating_page_corrections_and_repeats(heating, app):
     root.storage.write_json('HEATING', 'website_destinations.json', pages)
     root.invalidate_tenant('HEATING')
     assert 'https://' not in heating('Send the link again')
+
+
+@pytest.mark.parametrize('question', [
+    'Which subscription should I get?', 'What package would suit us?', 'Which tier would you go for?',
+])
+def test_whatsapp_recommends_from_prior_buyer_requirements(buyer, question):
+    buyer('We have 3 branches and 4 staff.')
+    buyer('We get 600 inbound messages a month and need WhatsApp.')
+    result = buyer(question)
+    assert all(fact in result for fact in ['Business', '£199', '3 location', '4 staff', 'AI credit']), result
+    assert '£99' not in result and '£349' not in result and APPLY not in result, result
+
+
+def test_whatsapp_uses_buyer_corrections_and_handles_no_fit(buyer):
+    buyer('We have 4 branches and 4 staff.')
+    buyer('Actually 18 branches, not 4.')
+    result = buyer('What subscription would fit us?')
+    assert all(value in result for value in ['None', 'Scale', '15 locations', 'team']), result
+    assert APPLY not in result and '/contact' in result, result
+
+
+def test_whatsapp_fit_does_not_invent_requirements(buyer):
+    result = buyer('Which subscription should I choose?')
+    assert 'Which channels' in result and '£99' not in result and APPLY not in result, result
+    result = buyer('Compare the plans instead')
+    assert '£99' in result and '£199' in result and '#pricing' in result, result
+
+
+@pytest.mark.parametrize('question', [
+    'What is the annual rate for the Business subscription?',
+    'Which subscription should I get on a £100 budget?',
+    'What subscription should I get for the first month upfront?',
+    'How do I cancel my subscription?',
+    'Can I speak to someone about support?',
+])
+def test_whatsapp_fit_preserves_specialized_and_support_intents(question):
+    from service.platform_offer_knowledge import _whatsapp_offer_purpose
+
+    assert _whatsapp_offer_purpose(question, ['Compare the plans']) != 'fit'
+
+
+@pytest.mark.parametrize(('profile', 'expected'), [
+    ('We need website chat only, 1 location and 2 staff.', 'Starter'),
+    ('We have 3 locations and 2 staff.', 'Business'),
+    ('We have 2 locations and 8 staff.', 'Scale'),
+    ('We have 20 branches and 4 staff.', 'None'),
+    ('We need 17 staff accounts across 2 locations.', 'None'),
+])
+def test_whatsapp_fit_uses_catalogue_limits(buyer, profile, expected):
+    buyer(profile)
+    result = buyer('Which subscription should we choose?')
+    assert expected in result and APPLY not in result, result
+    if expected == 'None':
+        assert 'Scale' in result and '/contact' in result, result
