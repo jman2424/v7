@@ -416,16 +416,28 @@ class MessageHandlerV7:
             platform_terms = public_plan_context(self.tenant_key)
             platform_history = sess.get('conversation_history')
             consultation = None
+            spoken_answer = None
             use_adviser = False
             if platform_terms and channel in {'whatsapp', 'phone'}:
                 from service.channel_sales import describes_problem
                 from service.platform_offer_knowledge import channel_consultation, current_promotion_history
                 platform_history = current_promotion_history(self.tenant_key, platform_history)
                 depth = (sess.get('sales_agent') or {}).get('advice_turns', 0)
-                consultation = channel_consultation(user_text, platform_history, depth)
+                if channel == 'phone':
+                    from service.phone_general_question import consultation_turn, platform_turn
+                    prior = (getattr(ctx, 'metadata', None) or {}).get('phone_prior')
+                    if (sess.get('_memory_settings') or {}).get('enabled') is False:
+                        prior = {}
+                    consultation = consultation_turn(user_text, platform_history, depth, prior)
+                    if not consultation:
+                        spoken_answer = platform_turn(self.tenant_key, user_text, prior, platform_history, platform_terms)
+                else:
+                    consultation = channel_consultation(user_text, platform_history, depth)
                 use_adviser = describes_problem(user_text, sess.get('sales_agent') or {})
-            buyer_match = consultation or (not use_adviser and automatic_buyer_response(
-                user_text, platform_terms, platform_history, track_selection=channel in {'whatsapp', 'phone'}))
+            buyer_match = (spoken_answer, '') if spoken_answer else consultation
+            if not buyer_match and not use_adviser:
+                buyer_match = automatic_buyer_response(user_text, platform_terms, platform_history,
+                                                       track_selection=channel in {'whatsapp', 'phone'})
             if use_adviser:
                 plan_answer = None
             elif buyer_match:
@@ -492,7 +504,14 @@ class MessageHandlerV7:
                     intent='faq', plan=None, facts={'source':'owner_faq'}, entities={}, items=[])
             if channel in {'phone', 'whatsapp'} and not platform_terms:
                 from service.phone_general_question import public_page, priced_service
-                service = priced_service(self, user_text, session_snapshot.get('last_intent'))
+                if channel == 'phone':
+                    from service.phone_general_question import owner_turn
+                    spoken_answer, details, service = owner_turn(self, user_text, sess)
+                    if spoken_answer:
+                        return self._wrap_reply(request_id=request_id, t0=t0, reply=spoken_answer,
+                            intent='faq', plan=None, facts={'source': 'phone_public_info', **details}, entities={}, items=[])
+                else:
+                    service = priced_service(self, user_text, session_snapshot.get('last_intent'))
                 if service:
                     price = self.renderer._format_item_line(service, self._catalog_currency())
                     return self._wrap_reply(request_id=request_id, t0=t0, reply=price, intent='price_check',
