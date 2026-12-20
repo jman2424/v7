@@ -179,6 +179,7 @@ def _answer(container, job, text, *, phone_preview=False):
                 'preview_channel': channel if preview else None}
     if channel == 'phone' and not preview and 'created' in job:
         metadata['phone_created'] = job['created']
+        metadata['phone_prior'] = (job.get('payload') or {}).get('phone_prior', {})
     result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'],
                                     channel='test' if preview else channel, metadata=metadata)
 
@@ -196,6 +197,10 @@ def _answer(container, job, text, *, phone_preview=False):
         result = {**result, '_validated_channel_answer': True}
     elif channel == 'phone' and _is_current_platform_plan_answer(result):
         result = {**result, '_validated_channel_answer': True}
+        if 'phone_prior' in metadata and 'payload' in job:
+            from service.phone_general_question import plan_scope
+            # Only process_one's completed, verified reply commits this context.
+            job['payload']['phone_scope'] = plan_scope(result['reply'], metadata['phone_prior'])
 
     public_direction = False
     if (channel == 'phone' and isinstance(result, dict) and result.get('_validated_channel_answer') is True
@@ -220,7 +225,8 @@ def _answer(container, job, text, *, phone_preview=False):
         sensitive = not is_general_policy_question(text) and (quote_request or re.search(
             r"\b(?:refunds?|chargebacks?|invoices?|bespoke|payment details|card details|"
             r"(?:my|our) (?:monthly )?(?:plan|price|pricing|charges?|bill|billing|subscription|payments?|account)|"
-            r"cancel|upgrade|downgrade|(?:book|reserve|change|update|switch|pay) (?:me|it|my|our|the|a|an)|"
+            r"cancel|upgrade|downgrade|sign (?:me|us) up|subscribe (?:me|us)|"
+            r"(?:book|reserve|change|update|switch|pay) (?:me|us|it|my|our|the|a|an|that|this)|"
             r"(?:am i|are we) (?:paying|charged)|(?:do i|do we) (?:pay|owe))\b",
             text, re.I))
         return answer, (routine and not sensitive and not result.get('_phone_needs_human')
@@ -418,6 +424,7 @@ def process_one(container, tenant, *, lane='all'):
                                        'public_inbox_reply': bool(payload.get('inbox_id'))} if automatic else None)
         else:
             timed_out = time.time() - job['created'] >= operations.PHONE_REPLY_WINDOW
+            payload.pop('phone_prior', None)
             state = 'completed' if automatic and not timed_out and len(answer) <= 1400 else 'needs_review'
             error = 'call_reply_timed_out' if timed_out else 'call_followup_required'
             finish(tenant, identifier, lease, state, reply=answer,

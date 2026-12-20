@@ -88,29 +88,21 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
     reply = ''
     if (allow_public_answer and channel == 'phone' and payload.get('mode_at_intake') == 'automatic'
             and not payload.get('transcript_needs_review') and payload.get('language','').startswith('en')):
-        from service.public_faq_content import public_phone_answer
-        question = payload['text']
-        plan_context = False
-        # The instant tariff list has no access to a worker's conversation.
-        # Keep pronoun pricing with the worker after a contextual recommendation.
-        dependent_price = bool(re.search(r'\b(?:it|that|this)\b', question, re.I)
-                               and re.search(r'\b(?:cost|much|price)\b', question, re.I))
-        worker_followup = False
-        if (payload.get('turn', 1) > 1 and (dependent_price or
-                any(word in question.lower().split() for word in ('included','each','they','get')))):
+        from service import subscriptions
+        from service.phone_general_question import instant_turn
+        previous = {}
+        if payload.get('turn', 1) > 1 and subscriptions.internal_business(tenant):
             prior = hashlib.sha256(f"phone\0{payload['call']}:{payload['turn']-1}".encode()).hexdigest()
             with connection(tenant) as db:
                 row = db.execute("SELECT payload FROM business_operations WHERE tenant=? AND channel='phone' "
-                                 "AND event_key=? AND conversation_id=? AND state='completed'",
-                                 (tenant,prior,conversation_id)).fetchone()
-            previous = json.loads(row['payload']) if row else {}
-            plan_context = bool(previous.get('public_plan_context'))
-            worker_followup = dependent_price and previous.get('phone_reply_verified') is True and 'public_plan_context' not in previous
-        if not worker_followup:
-            reply = public_phone_answer(tenant, question, plan_context=plan_context)
-        if reply:
-            payload = {**payload, 'phone_reply_verified':True,
-                       'public_plan_context':reply.startswith('Per month,') or ' includes ' in reply}
+                                 "AND event_key=? AND conversation_id=? AND source_address=? "
+                                 "AND state='completed' AND error_code=''",
+                                 (tenant, prior, conversation_id, source_address)).fetchone()
+            if row:
+                saved = json.loads(row['payload'])
+                if saved.get('phone_reply_verified') is True and saved.get('recipient') == payload.get('recipient'):
+                    previous = saved
+        reply, payload = instant_turn(tenant, payload, previous)
     encoded = json.dumps(payload, allow_nan=False, separators=(',', ':'))
     if len(encoded.encode()) > 20000:
         raise ValueError('operation_too_large')

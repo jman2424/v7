@@ -314,13 +314,16 @@ class MessageHandler:
                       and not reply.get('agent') and not reply.get('actions')
                       and (reply.get('intent'), (reply.get('facts') or {}).get('source')) in {
                           ('price_check', 'phone_service_price'), ('price_check', 'channel_catalogue_price'),
-                          ('faq', 'phone_public_page'),
+                          ('faq', 'phone_public_page'), ('faq', 'phone_public_info'),
                           ('vehicle_model_clarify', 'vehicle_model_question')} else None)
         contact_detail = (reply.get('reply') if dispatch_mode == 'v7' and reply.get('intent') == 'store_info'
                           and (reply.get('facts') or {}).get('source') == 'public_contact_detail' else None)
-        from service.channel_sales import phone_discovery
-        discovery = (dispatch_ctx.channel == 'phone' and validated_text
-                     and phone_discovery(validated_text, reply['agent']) and not reply.get('actions'))
+        discovery = None
+        if dispatch_ctx.channel == 'phone' and validated_text and not reply.get('actions'):
+            from service.phone_general_question import discovery_question
+            discovery = discovery_question(validated_text, reply['agent'], sess.get('conversation_history'))
+            if discovery:
+                reply['reply'] = validated_text = discovery
         email_needs_human = (isinstance(reply.get('agent'), dict)
                              and reply['agent'].get('_response_kind') in {'refusal', 'clarification'})
         public_catalogue = validated_text and reply['agent'].pop('_public_catalogue_email', False) is True
@@ -338,6 +341,11 @@ class MessageHandler:
             reply[key] = clean.get(key, [] if isinstance(value, list) else {})
         from service.reply_formatting import readable_reply, consultation_estimate
         reply['reply'] = readable_reply(consultation_estimate(str(reply.get('reply') or '')))
+        if phone_fact and reply.get('reply') == phone_fact and not reply.get('actions'):
+            options = reply['facts'].get('phone_service_options')
+            if options:
+                reply['agent'].update(last_offering_ids=options, selected_offering_id=None,
+                                      phone_service_options=True)
         self._remember_turn(ctx, sess, user_text, reply)
         self._save_session(ctx, sess, reply)
         try:
@@ -601,6 +609,7 @@ class MessageHandler:
                         'intent', 'offering_ids', 'last_offering_ids', 'selected_offering_id',
                         'requirements', 'retired_requirements', 'navigation_ids',
                         'qualification_answers', 'qualification_declined', 'qualification_paused',
+                        'phone_service_options',
                     ) if key in agent},
                 },
                 ttl,
