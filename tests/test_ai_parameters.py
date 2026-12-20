@@ -17,7 +17,7 @@ def test_parameters_are_owner_scoped_csrf_checked_and_optimistically_locked(clie
     assert client.get(_PATH).status_code == 401
     owner(client)
     initial = client.get(_PATH)
-    assert initial.status_code == 200 and initial.json['effective']['api'] == 'chat'
+    assert initial.status_code == 200 and initial.json['effective']['api'] == 'responses'
     assert client.get(_PATH + '?tenant=OTHER').status_code == 403
     assert client.put(_PATH, json={'parameters': {}, 'revision': initial.json['revision']},
                       headers={'X-CSRF-Token': 'wrong'}).status_code == 403
