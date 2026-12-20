@@ -4,6 +4,7 @@
   export let channel: string;
   export let csrf: string;
   export let apiPrefix = '';
+  export let showControls = true;
   type State = {mode:string; email?:string; revision:string};
   type Turn = {question:string; reply:string; html?:string; outcome?:string; trace:string; version:string;
     warning?:string; source?:string; elapsed_ms:number; import_status:string; refreshed?:string; pages:number;
@@ -32,7 +33,7 @@
     } catch(e) {notice=e instanceof Error?e.message:'Could not load delivery controls.'}
     finally {saving=false}
   }
-  onMount(()=>{void update()});
+  onMount(()=>{if(showControls) void update()});
   async function send(){
     const message=starting?'start':question.trim();
     if(!message||busy||ended)return;
@@ -49,7 +50,7 @@
 </script>
 
 <section aria-label="Channel controls">
-  {#if state}
+  {#if showControls && state}
     <details>
       <summary>{widget?'Widget availability':'Connection controls'} · {state.mode==='temporary'?'Temporarily down':state.mode==='shutdown'?'Shut down':state.mode==='enabled'?'Enabled in V7':'Disconnected'}</summary>
       {#if widget}
@@ -66,7 +67,7 @@
   {/if}
   <span role="status">{notice}</span>
   {#if !widget}
-    <details>
+    <details open={channel==='phone'}>
       <summary>Test Assistant · {channel==='whatsapp'?'WhatsApp':channel==='phone'?'Phone':'Email'}</summary>
       <p>Private simulation using saved knowledge. Model usage may apply. No sends, customer records or calls. {channel==='phone'?'Automatic mode preview. Type a transcript, 0 for help or 9 to end. No audio is tested.':''}</p>
       <div role="log" aria-live="polite">
