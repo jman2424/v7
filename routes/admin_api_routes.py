@@ -493,8 +493,11 @@ def api_test_agent():
             started = time.monotonic()
             try:
                 from service.public_faq_content import public_phone_answer
-                reply = public_phone_answer(tenant, message.strip(), plan_context=identity.get('plans',False)) if language.startswith('en') else ''
-                identity['plans'] = reply.startswith('Per month,') or ' includes ' in reply
+                from service.phone_general_question import simple_calculation
+                reply = simple_calculation(message) if language.startswith('en') else ''
+                if not reply:
+                    reply = public_phone_answer(tenant, message.strip(), plan_context=identity.get('plans',False)) if language.startswith('en') else ''
+                    identity['plans'] = reply.startswith('Per month,') or ' includes ' in reply
                 routine = bool(reply)
                 if not routine:
                     reply, routine = channel_worker._answer(get_container(), {'tenant':tenant, 'channel':'phone',
