@@ -36,6 +36,10 @@ def plan_message_parts(text: str, *, target: int = 420, limit: int = 1200, minim
 
 def plan_delivery_parts(text: str) -> tuple[str, ...]:
     """Keep ordinary turns intact and cap long responses at four messages."""
+    # Keep readable comparisons and their linked next step together.
+    # Use the smaller target only once a reply needs splitting.
+    if len(text) <= 1200:
+        return (text,) if text.strip() else ()
     try:
         parts = plan_message_parts(text, target=600, limit=1600, minimum_boundary=240)
     except ValueError:
