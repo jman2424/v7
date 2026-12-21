@@ -53,6 +53,26 @@ def test_control_ordinary_followup_is_unchanged(client, app, configured, monkeyp
     assert 'starting price' in body and 'saved for the team' not in body
 
 
+@pytest.mark.parametrize(('phrase', 'expected'), [
+    ('What is 17 plus 26?', '43.'),
+    ("What's one plus one?", '2.'),
+])
+def test_automatic_phone_arithmetic_answers_without_worker(client, app, configured, monkeypatch, phrase, expected):
+    def unexpected(*args, **kwargs):
+        raise AssertionError('standalone arithmetic must not reach the worker')
+
+    monkeypatch.setattr(channel_worker, 'process_one', unexpected)
+    assert expected in _turn(client, app, configured, phrase, 'a')
+
+
+def test_automatic_phone_arithmetic_preserves_verified_plan_scope():
+    previous = {'public_plan_context': True, 'phone_scope': {'selected': 'Business'}}
+    reply, payload = general.instant_turn('EXAMPLE', {'text': '17 plus 26'}, previous)
+    assert reply == '43.'
+    assert payload['public_plan_context'] and payload['phone_reply_verified']
+    assert payload['phone_scope'] == previous['phone_scope']
+
+
 @pytest.fixture
 def service_owner(configured, monkeypatch):
     monkeypatch.delenv('OPENAI_API_KEY', raising=False)

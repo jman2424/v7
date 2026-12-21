@@ -50,12 +50,36 @@ def plan_scope(answer, prior):
     return {'options': ids} if ids else {}
 
 
+def simple_calculation(question):
+    """Answer a standalone, bounded integer question without AI or business data."""
+    numerals = dict(zip(
+        ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'),
+        range(11),
+    ))
+    operand = r"[0-9]{1,4}|" + "|".join(numerals)
+    match = re.fullmatch(
+        rf"(?:what(?:'s| is) )?({operand})\s*(plus|minus|[+-])\s*({operand})[?.!]?",
+        question.casefold().replace('’', "'").strip(),
+    )
+    if not match:
+        return ''
+    left, op, right = match.groups()
+    a = int(left) if left.isdecimal() else numerals[left]
+    b = int(right) if right.isdecimal() else numerals[right]
+    return f"{a + b if op in ('plus', '+') else a - b}."
+
+
 def instant_turn(tenant, payload, previous):
     """Keep contextual pricing on the worker and bridge instant lists to it."""
     from service.public_faq_content import public_phone_answer
 
     question = payload['text']
     prior = previous.get('phone_scope', {})
+    calculated = simple_calculation(question)
+    if calculated:
+        return calculated, {**payload, 'phone_reply_verified': True,
+                            'public_plan_context': bool(previous.get('public_plan_context')),
+                            'phone_scope': prior}
     dependent = re.search(r'\b(?:it|that|this)\b', question, re.I) and re.search(
         r'\b(?:cost|much|price)\b', question, re.I)
     worker = previous and 'public_plan_context' not in previous

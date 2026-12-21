@@ -127,3 +127,28 @@ def test_queued_email_held_when_disconnected(client,app,configured):
     assert job['state']=='needs_review' and job['error_code']=='channel_disabled'
     assert change(client,'email','enabled').status_code==200
     assert business_operations.get('EXAMPLE',job['id'])['state']=='needs_review'
+
+
+def test_phone_preview_answers_bounded_arithmetic_without_worker(client, monkeypatch):
+    from service import channel_worker
+
+    owner(client)
+    def unexpected(*args, **kwargs):
+        raise AssertionError('standalone arithmetic must not reach the worker')
+
+    monkeypatch.setattr(channel_worker, '_answer', unexpected)
+    token = preview(client, 'phone', 'start')['conversation_token']
+    for phrase, expected in (('What is 17 plus 26?', '43.'), ("What's one plus one?", '2.')):
+        result = preview(client, 'phone', phrase, token)
+        assert result['reply'].startswith(expected)
+        assert result['preview_only'] and result['actions'] == []
+        token = result['conversation_token']
+
+
+def test_phone_simple_calculation_does_not_infer_billing_or_follow_another_request():
+    from service.phone_general_question import simple_calculation
+
+    assert simple_calculation('What is 17 plus 26 and how much is my invoice?') == ''
+    assert simple_calculation('How much will my next invoice be?') == ''
+    assert simple_calculation('What is £17 plus £26?') == ''
+    assert simple_calculation('What is 123456 plus 234567?') == ''
