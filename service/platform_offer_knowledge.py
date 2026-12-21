@@ -735,8 +735,62 @@ def automatic_offer_answer(question, knowledge):
             'Sign in to Account & security or Subscription to share or accept a referral.')
 
 
+_FIT_PLAN = frozenset("plan plans subscription subscriptions tier tiers package packages membership memberships".split())
+_FIT_CHOICE = frozenset("fit fits fitting choose pick recommend recommended suggest best right suit suits suitable enough".split())
+_FIT_QUESTION = frozenset("which what should would could".split())
+_FIT_OTHER = frozenset("apply signup cancel refund invoice receipt manage upgrade downgrade annual yearly upfront".split())
+_FIT_VOLUME = re.compile(r"\b[\d,]+\s+(?:inbound\s+)?(?:messages?|enquir(?:y|ies)|inquir(?:y|ies)|chats?)\b", re.I)
+
+
+def _whatsapp_offer_purpose(question: str, prior: list[str]) -> str:
+    """Classify the latest goal; a catalogue noun by itself is not a recommendation."""
+    words = set(re.findall(r"[a-z]+", question.casefold()))
+    if words & _FIT_OTHER or re.search(r'\b(?:first\s+month|all[- ]in|budget|afford|under\s+£)\b', question, re.I):
+        return 'other'
+    if words & {'compare', 'comparison', 'versus', 'vs', 'differences'}:
+        return 'compare'
+    explicit = bool(words & _FIT_PLAN)
+    referenced = bool(words & {'one', 'ones', 'option', 'options'}) and any(
+        set(re.findall(r"[a-z]+", turn.casefold())) & _FIT_PLAN for turn in prior[-2:])
+    decision = bool(words & _FIT_CHOICE or (
+        words & _FIT_QUESTION and words & {'need', 'get', 'go', 'take', 'buy'}))
+    if (explicit or referenced) and decision and (
+            words & _FIT_QUESTION or words & {'recommend', 'suggest', 'best', 'enough', 'fits', 'suits'}):
+        return 'fit'
+    return 'catalogue' if explicit else 'other'
+
+
+def _whatsapp_fit_reply(question: str, history, plans, packs):
+    profile = _extract_buyer_profile(question, history)
+    wants_channel = profile.wants_phone or profile.wants_whatsapp or profile.wants_email
+    if not (profile.staff_count or profile.location_count or wants_channel or _WEBSITE_ONLY.search(question)):
+        return 'Which channels do you need: just website chat, or also WhatsApp, email or phone?', ''
+    chosen, _, _ = _evaluate_plan_fit(profile, plans, packs)
+    if chosen is None or not chosen['purchasable']:
+        top = plans[-1]
+        return (f"None of the standard plans open for new subscriptions covers what you listed. "
+                f"{top['name']} supports up to {top['locations']} locations and {top['staff_accounts']} staff accounts. "
+                f"Talk to the team about {top['name']} and whether they can support your setup.", 'platform_contact')
+    requirements = []
+    if profile.location_count:
+        requirements.append(f'{profile.location_count} location' + ('s' if profile.location_count != 1 else ''))
+    if profile.staff_count:
+        requirements.append(f'{profile.staff_count} staff account' + ('s' if profile.staff_count != 1 else ''))
+    requirements += [label for enabled, label in (
+        (profile.wants_whatsapp, 'WhatsApp'), (profile.wants_email, 'email'),
+        (profile.wants_phone, 'experimental phone calling')) if enabled]
+    requirements_summary = ', '.join(requirements) or 'website chat'
+    reply = (f"Based on {requirements_summary}, I’d start with {chosen['name']} "
+             f"({_money(chosen['monthly_pence'])}/month).")
+    if any(_FIT_VOLUME.search(turn) for turn in [*_recent_buyer_questions(history), question]):
+        reply += ' Your message volume affects how much prepaid AI credit you may need; it doesn’t decide the subscription tier.'
+    if chosen['id'] != 'scale' and not profile.wants_phone:
+        reply += ' Do you also need the assistant to answer phone calls?'
+    return reply, ''
+
+
 def automatic_buyer_response(question: str, knowledge: dict | None, history=None, *,
-                             track_selection=False) -> tuple[str, str] | None:
+                             track_selection=False, whatsapp_buyer_fit=False) -> tuple[str, str] | None:
     """Return (reply, destination_id) from authoritative live V7 platform terms."""
     if not knowledge or re.search(r'\b(?:referr?al|refer|discount\w*|coupon\w*|promo(?:tion)?\w*|codes?)\b',
                                   question, re.I):
@@ -744,6 +798,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     from service.ai_budget import customer_pack_options
     plans = public_plans()
+    if whatsapp_buyer_fit and _whatsapp_offer_purpose(question, _recent_buyer_questions(history)) == 'fit':
+        return _whatsapp_fit_reply(question, history, plans, customer_pack_options())
     from service.buyer_scope import short_buyer_answer
     scoped = short_buyer_answer(question, plans, _recent_buyer_questions(history, full_session=track_selection), _money,
                                 track_selection=track_selection)

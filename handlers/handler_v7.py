@@ -437,7 +437,8 @@ class MessageHandlerV7:
             buyer_match = (spoken_answer, '') if spoken_answer else consultation
             if not buyer_match and not use_adviser:
                 buyer_match = automatic_buyer_response(user_text, platform_terms, platform_history,
-                                                       track_selection=channel in {'whatsapp', 'phone'})
+                                                       track_selection=channel in {'whatsapp', 'phone'},
+                                                       whatsapp_buyer_fit=channel == 'whatsapp')
             if use_adviser:
                 plan_answer = None
             elif buyer_match:
