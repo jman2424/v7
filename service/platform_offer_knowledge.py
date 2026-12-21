@@ -779,8 +779,8 @@ def _whatsapp_fit_reply(question: str, history, plans, packs):
     requirements += [label for enabled, label in (
         (profile.wants_whatsapp, 'WhatsApp'), (profile.wants_email, 'email'),
         (profile.wants_phone, 'experimental phone calling')) if enabled]
-    requirements = ', '.join(requirements) or 'website chat'
-    reply = (f"Based on {requirements}, I’d start with {chosen['name']} "
+    requirements_summary = ', '.join(requirements) or 'website chat'
+    reply = (f"Based on {requirements_summary}, I’d start with {chosen['name']} "
              f"({_money(chosen['monthly_pence'])}/month).")
     if any(_FIT_VOLUME.search(turn) for turn in [*_recent_buyer_questions(history), question]):
         reply += ' Your message volume affects how much prepaid AI credit you may need; it doesn’t decide the subscription tier.'
