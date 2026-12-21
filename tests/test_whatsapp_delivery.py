@@ -300,3 +300,47 @@ def test_stop_during_generation_prevents_send(wa, app, monkeypatch):
     assert wa.post(question(1)).status_code == 200
     assert wa.post(question(1)).status_code == 200
     assert not wa.attempts
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+def test_multipart_resumes_only_definitely_unsent_part(wa, app, monkeypatch, ambiguous):
+    parts = ["First " + "one " * 105 + "done.",
+             "Second " + "two " * 105 + "done.",
+             "Third " + "three " * 85 + "done."]
+    handler = app.container.for_tenant("EXAMPLE").handler
+
+    def generate(text, **kwargs):
+        wa.calls.append(text)
+        return {"reply": "\n\n".join(parts), "intent": "store_info"}
+
+    monkeypatch.setattr(handler, "handle", generate)
+
+    def send(url, **kwargs):
+        wa.attempts.append(kwargs["json"]["text"]["body"])
+        n = len(wa.attempts)
+        if n == 2:
+            if ambiguous:
+                raise requests.ReadTimeout()
+            return SimpleNamespace(status_code=429, headers={"Retry-After": "1"})
+        return SimpleNamespace(status_code=200, json=lambda: {"messages": [{"id": f"out-{n}"}]})
+
+    monkeypatch.setattr(whatsapp.requests, "post", send)
+    assert wa.post(question(1)).status_code == (200 if ambiguous else 503)
+    assert len(wa.attempts) == 2 and len(wa.calls) == 1
+    assert wa.attempts[0].endswith(parts[0]) and wa.attempts[1] == parts[1]
+    if not ambiguous:
+        with ops.connection("EXAMPLE") as db:
+            row = db.execute("SELECT reply FROM webhook_inbox").fetchone()
+            import json
+            data = json.loads(row["reply"])
+            assert data["next_part"] == 1
+            data["retry_at"] = 0
+            db.execute("UPDATE webhook_inbox SET reply=?", (json.dumps(data),))
+    assert wa.post(question(1)).status_code == 200
+    assert wa.post(question(1)).status_code == 200
+    assert len(wa.calls) == 1
+    if ambiguous:
+        assert len(wa.attempts) == 2
+        assert activity.listing("EXAMPLE", status="uncertain")
+    else:
+        assert wa.attempts[1:] == [parts[1], parts[1], parts[2]]
+        assert analytics_db.get_kpis(tenant="EXAMPLE")["outbound"] == 1

@@ -208,6 +208,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/website_destinations.py` | Tenant-owned navigation targets; models select IDs, never invent URLs. |
 | `service/website_knowledge.py` | Bounded, same-site public HTML import for owner supplied business websites. |
 | `service/whatsapp_configuration.py` | Server-only WhatsApp routing and safe management setup diagnostics. |
+| `service/whatsapp_message_layout.py` | Plan compact WhatsApp chunks without sending or altering delivery state. |
 | `service/whatsapp_qr.py` | Generate a standard WhatsApp click-to-chat QR locally, without a tracking service. |
 
 ## `retrieval/`

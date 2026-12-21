@@ -13,3 +13,18 @@
 - The webhook duplicate window is seven days. Feedback bindings last 14 days. Contact preferences persist separately. A WhatsApp START cannot lift an email suppression. Email opt-out questions go to review. Review cannot bypass an active hold.
 - The email worker can retry a definitely unavailable fetch or send twice, after 15 and 90 seconds. The existing draft and idempotency key are retained. Unknown send outcomes require review.
 - For rollback, pause affected processing first. Retain both tables and the webhook inbox. Reconcile in-flight and uncertain attempts and preserve all holds before resuming any older consumer. Do not assume that a stored draft or provider acceptance proves delivery.
+
+## Multipart WhatsApp replies
+
+Meta Cloud API uses one message for ordinary replies. Longer replies are laid out
+at natural boundaries without splitting URLs or tokens; up to four parts are
+submitted in sequence. The existing inbox record stores the plan and next
+unsent part; no schema change is needed. Delivery receipts attach to individual
+parts and do not confirm delivery of the whole reply. One inbound enquiry
+still counts as one reply in V7 analytics after every part is accepted.
+
+A definite temporary rejection can retry the current part, using the same
+saved text. An unknown provider result holds that part and skips the remainder.
+Check cloud provider records before manual intervention; do not reset the inbox
+record to resend it. STOP, entitlement, route and message-window checks still
+apply between parts. Twilio's single-message TwiML path is unchanged.
