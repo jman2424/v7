@@ -319,30 +319,60 @@ def _process(c, event, source):
         abort(503, description='whatsapp_processing_failed')
 
     if source == 'cloud':
-        # A lost acknowledgement must never make a potentially accepted POST retryable.
-        check('dispatching', base)
-        _TRACE.info("WA stage=send_attempt source=cloud trace_id=%s", trace_id)
-        sent_at = time.time()
-        try:
-            provider = send_reply(event, reply, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
-        except Exception as error:
-            retry = isinstance(error, DeliveryError) and error.retry and attempt < 3
-            uncertain = not isinstance(error, DeliveryError) or error.uncertain
-            data = {**base, 'attempt': attempt, 'reply': reply, 'audit': audit,
-                    'retry_at': time.time() + error.delay} if retry else base
-            check('failed' if retry else 'uncertain' if uncertain else 'done', data, dispatched=True)
-            note('retry_scheduled' if retry else 'uncertain' if uncertain else 'failed', reason='provider_send')
-            trace_event('whatsapp', 'failed', 'error', source=source, trace_id=trace_id, reason='provider_send')
-            log_error(tenant=tenant, channel='whatsapp', session_id='provider',
-                      error_code='wa_processing_failure', error_type=type(error).__name__)
-            if retry:
-                abort(503, description='whatsapp_processing_failed')
-            return ''
-        check('done', base, dispatched=True)
-        note('accepted', provider=provider, started=sent_at)
-        trace_event('whatsapp', 'sent', 'accepted', source=source, trace_id=trace_id,
-                    reason='retry_reused_reply' if pending.get('reply') else '',
-                    elapsed_ms=(time.time() - sent_at) * 1000)
+        from service.whatsapp_message_layout import plan_delivery_parts
+
+        # Keep a single persistent plan under the inbound binding. Never
+        # reformat it during replay, or replay an accepted earlier part.
+        parts = pending.get('parts') or plan_delivery_parts(reply)
+        cursor = pending.get('next_part', 0)
+        if not 0 <= cursor < len(parts) or not parts:
+            return stop('delivery_layout_invalid')
+        data = {**base, 'attempt': attempt, 'reply': reply, 'audit': audit,
+                'parts': parts, 'next_part': cursor}
+        check('processing', data)
+        for index in range(cursor, len(parts)):
+            if time.time() - stamp >= 86400:
+                return stop('delivery_window_closed')
+            if not connected():
+                return stop('channel_disabled')
+            if not unavailable and (not available() or not whatsapp_enabled(tenant)):
+                return stop('channel_not_entitled')
+            if policy.held(tenant, 'whatsapp', sender):
+                return stop('opt_out')
+            if len(parts) > 1 and not _current_links(c, reply):
+                return stop('channel_route_changed')
+
+            # Once dispatching, only an explicit provider rejection can
+            # make this ordinal retryable. A lost acknowledgement stops all
+            # subsequent parts to avoid repeating or skipping text.
+            check('dispatching', data)
+            _TRACE.info("WA stage=send_attempt source=cloud trace_id=%s", trace_id)
+            sent_at = time.time()
+            try:
+                provider = send_reply(event, parts[index], settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
+            except Exception as error:
+                uncertain = not isinstance(error, DeliveryError) or error.uncertain
+                retry = not uncertain and isinstance(error, DeliveryError) and error.retry and attempt < 3
+                retry_data = {**data, 'retry_at': time.time() + error.delay} if retry else base
+                check('failed' if retry else 'uncertain' if uncertain else 'done', retry_data, dispatched=True)
+                note('retry_scheduled' if retry else 'uncertain' if uncertain else 'failed', reason='provider_send')
+                trace_event('whatsapp', 'failed', 'error', source=source, trace_id=trace_id, reason='provider_send')
+                log_error(tenant=tenant, channel='whatsapp', session_id='provider',
+                          error_code='wa_processing_failure', error_type=type(error).__name__)
+                if retry:
+                    abort(503, description='whatsapp_processing_failed')
+                return ''
+            # Give each provider receipt its own activity record so delivery
+            # of one part cannot be mistaken for delivery of the entire reply.
+            part_note = note if index == 0 else partial(
+                record, tenant, 'whatsapp', f'{mid}:part:{index + 1}', account=phone_id or source)
+            part_note('accepted', provider=provider, started=sent_at)
+            data = {**data, 'next_part': index + 1}
+            last = index + 1 == len(parts)
+            check('done' if last else 'processing', base if last else data, dispatched=True)
+            trace_event('whatsapp', 'sent', 'accepted', source=source, trace_id=trace_id,
+                        reason='retry_reused_reply' if pending.get('reply') else '',
+                        elapsed_ms=(time.time() - sent_at) * 1000)
     else:
         check('done', {**base, 'reply': reply})
         trace_event('whatsapp', 'sent', 'twiml_returned', source=source, trace_id=trace_id)
