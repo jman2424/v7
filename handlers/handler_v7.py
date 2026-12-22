@@ -340,6 +340,12 @@ class MessageHandlerV7:
                     reply=f"I can answer questions about {self._business_label()}, but I can't carry out unrelated tasks here.",
                     intent='out_of_scope', plan=None, facts={}, entities={}, items=[])
             from service.conversation_turns import reply as conversational_reply
+            if channel == 'whatsapp':
+                from service.conversation_turns import whatsapp_reply
+                answer = whatsapp_reply(user_text, sess, self.tenant_key)
+                if answer:
+                    return self._wrap_reply(request_id=request_id, t0=t0, reply=answer,
+                        intent='conversation', plan=None, facts={}, entities={}, items=[])
             casual = conversational_reply(user_text, sess.get('conversation_history'), sess.get('_memory_settings'),
                                           sess.setdefault('conversation_facts', {}),
                                           first_message=sess.get('conversation_first_message'))
@@ -1567,6 +1573,9 @@ class MessageHandlerV7:
         if channel == 'whatsapp':
             from service.channel_intelligence import append_message_links
             agent = response.get('agent')
+            if response.get('intent') == 'conversation' and isinstance(agent, dict):
+                # Acknowledgements are not requests to repeat the last destination.
+                agent['navigation_ids'] = []
             selected = agent.get('navigation_ids') if isinstance(agent, dict) else []
             selected = list(selected) if isinstance(selected, list) else []
             action_urls = {action['url'] for action in (response.get('actions') or [])

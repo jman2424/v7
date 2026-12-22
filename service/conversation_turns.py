@@ -81,3 +81,87 @@ def reply(text, history, settings=None, facts=None, first_message=None):
             r'\b(?:did i tell you|have i told you|did i mention|have i mentioned)\b', normalized):
         return "I don't have that detail available in this conversation. Could you tell me again?"
     return None
+
+_WA_YES = re.compile(r'(?:yes|yeah|yh|yep|yup|yea|sure|yes please|yeah please)[.! ]*', re.I)
+_MAIN_TRADE = 'Is selling alcohol your main business?'
+_ACTIVITY = re.compile(r"\b(?:sell(?:s|ing)?|stock|serve|retail(?:er)?|shop|store|merchant|business|"
+                       r"licen[cs]e|pub|brewery|distillery|winery|bar|dealer|distributor)\b")
+_MIXED = re.compile(r'\b(?:also|mixed|alongside|grocer\w*|restaurant|cafe|supermarket|convenience|'
+                    r'food|part of|some|side(?:line)?|occasionally|as well|minority)\b')
+
+
+def _trade_context(value, previous, applications):
+    """Track the buyer's description, never an approval or rejection."""
+    # Remove only the exempt product, not another activity in the same sentence.
+    trade = re.sub(r"\b(?:alcohol[- ]?free|non[- ]?alcoholic|zero[- ]?alcohol|0% alcohol)"
+                   r"(?: (?:wine|beer|spirits|cider|gin|liquor))?\b|"
+                   r"\b(?:don't|do not|never|no longer) (?:sell|serve|stock) (?:any )?alcohol\b",
+                   ' ', value)
+    if (_ACTIVITY.search(trade) and not re.search(r'\b(?:discuss|mention|write about|cleaning|sanitiser)\b', trade)
+            and 'alcohol' in applications.screen_application({'description': trade})['flags']):
+        if _MIXED.search(value) or re.search(r'\b(?:and|plus|too|not (?:our |my )?(?:main|primary))\b', value):
+            return 'mixed'
+        if re.search(r'\b(?:mainly|primarily|only|speciali[sz]e|off[- ]?licen[cs]e|brewery|winery|distillery|pub|'
+                     r'(?:alcohol|wine|beer|liquor|spirits|bottle) (?:shop|store|retailer|merchant|bar))\b', trade):
+            return 'primary'
+        return 'unclear'
+    if trade != value:
+        return None
+    if previous and re.search(r"\b(?:actually|instead|correction|i meant|no[, ])", value):
+        if re.search(r"\b(?:i|we) (?:own|run|operate|sell|provide)\b|\b(?:my|our) business is\b", value):
+            return None
+    return previous
+
+
+def whatsapp_reply(text, session, tenant):
+    """Handle short turns before retail routing. Keep sales policy scoped to V7 itself."""
+    from service import business_applications as applications, subscriptions
+
+    value = ' '.join(text.casefold().replace('’', "'").split()).rstrip('?.!')
+    history = session.get('conversation_history') or []
+    last = history[-1]['content'] if history and history[-1].get('role') == 'assistant' else ''
+    yes = bool(_WA_YES.fullmatch(value))
+    if subscriptions.internal_business(tenant):
+        previous = (session.get('sales_agent') or {}).get('wa_activity') if history else None
+        activity = previous
+        pending = previous == 'unclear' and last.endswith(_MAIN_TRADE)
+        if pending and (yes or value in {'no', 'nope', 'nah'}):
+            activity = 'primary' if yes else 'mixed'
+        else:
+            activity = _trade_context(value, previous, applications)
+
+        if activity:
+            session['_wa_activity'] = activity
+        scope = re.search(r'\b(?:all|any|every|which|what(?: types? of)?) (?:businesses|business|companies|company|industries|sectors)\b', value)
+        followup = yes or re.search(r'\b(?:eligible|eligibility|support|apply|accept|work with|use v7|'
+                                    r'pricing|price|plans?|packages?|subscriptions?|recommend|sign up|how much)\b', value)
+        if activity and (activity != previous or followup or scope or _ACTIVITY.search(value)):
+            # Explain published guidance only. Screening flags never decide an application.
+            policy = applications.settings(public=True)['policy']
+            if policy != applications.DEFAULT_POLICY:
+                return 'The team reviews business activities under the current application policy. I can’t confirm eligibility here.'
+            if activity == 'primary':
+                return 'Businesses mainly selling alcohol fall outside Vertex Seven’s service policy. The team reviews mixed businesses individually.'
+            if activity == 'mixed':
+                return 'The team reviews mixed businesses individually, including what the assistant would handle. I can’t promise approval.'
+            return 'Vertex Seven reviews mixed businesses individually. ' + _MAIN_TRADE
+        if not activity and (previous or re.search(r'\b(?:alcohol[- ]?free|non[- ]?alcoholic|zero[- ]?alcohol)\b', value)):
+            return 'Thanks for clarifying. The team reviews what your business sells and how you’d use the assistant.'
+        if scope and re.search(r'\b(?:provide|serve|support|accept|work|eligible|use|cover)\b', value):
+            return 'Vertex Seven reviews each business and how it would use the assistant. What does your company sell or provide?'
+        if re.search(r'\b(?:deliver(?:y|ies)?|ship(?:ping)?)\b', value) and not re.search(
+                r'\b(?:webhook|message|email|whatsapp|notification|sms|receipt|failed)\w*\b', value):
+            return ('Vertex Seven provides AI software. We don’t deliver goods. '
+                    'Your assistant can answer customer questions using your own delivery policy.')
+        if re.fullmatch(r'[a-z]\d', value) and value != 'v7' and 'postcode' not in last.lower():
+            return 'Did you mean yes, or was that a typo?'
+    if yes:
+        # A direct answer belongs to the pending task and the existing action checks.
+        agent = session.get('sales_agent') or {}
+        if last.endswith('Did you mean yes, or was that a typo?'):
+            return 'Thanks for clarifying.'
+        if ('?' in last or agent.get('qualification_pending') or
+                agent.get('next_action') not in (None, 'await_customer_question')):
+            return None
+        return 'Got it.'
+    return None
