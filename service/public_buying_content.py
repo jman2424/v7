@@ -1,15 +1,31 @@
 """Public buying guidance grounded in V7's configured product and price catalogue."""
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, SETUP_ASSISTANCE_PENCE, public_plans
 from service.public_brand_content import _prepaid_processing
 from service.public_site_content import Solution
 
 
+def _pricing_quick_answer() -> str:
+    plans = ', '.join(
+        f"{plan['name']} (£{plan['monthly_pence'] // 100}/month, {plan['channel_summary'].lower()})"
+        for plan in public_plans()
+    )
+    min_topup = min(PUBLIC_AI_TOPUP_PENCE) // 100
+    setup_gbp = SETUP_ASSISTANCE_PENCE // 100
+    return (
+        f"V7 Agents monthly plans are {plans}. "
+        f"No AI credit is included in the monthly subscription; prepaid AI top-ups start from £{min_topup}, "
+        f"and optional one-time setup assistance is £{setup_gbp}."
+    )
+
+
 def public_pricing() -> Solution:
     return {
-        'title': 'V7 Agents Pricing: Plans, Assistance & AI Costs | Vertex Seven',
-        'description': 'Compare V7 Agents Starter, Business and Scale plans, optional one-time assistance fees, separate AI credit and WhatsApp costs. Choose a website chatbot plan for your business.',
+        'title': 'V7 Agents Pricing: Plans & Prepaid AI Credit | Vertex Seven',
+        'description': 'Compare V7 Agents Starter, Business and Scale plans in GBP, optional one-time setup help, separate prepaid AI credit and WhatsApp provider costs.',
         'label': 'Pricing',
         'h1': 'V7 Agents pricing, with every cost explained',
         'intro': 'Compare the platform subscription, optional one-time assistance and separate AI processing costs before choosing a plan. Every plan includes the website agent. Business adds email and WhatsApp. Scale adds experimental phone calling. The plans also differ in locations, team size and service level.',
+        'quick_answer': _pricing_quick_answer(),
         'audience': 'GBP pricing for businesses choosing an AI sales assistant. No AI credit is included in the subscription.',
         'sections': [
             {'heading': 'Which plan should you choose?', 'paragraphs': [
@@ -40,11 +56,12 @@ def public_pricing() -> Solution:
 
 
 BUYING_GUIDE: Solution = {
-    'title': 'How to Choose a Website Chatbot: Buyer Checklist | Vertex Seven',
-    'description': 'Compare website chatbots with a practical checklist for business knowledge, conversation memory, AI costs, integrations and handoff. Includes example test questions.',
+    'title': 'How to Choose a Website Chatbot: Buyer Guide | Vertex Seven',
+    'description': 'Evaluate website chatbots with a practical buyer checklist covering business knowledge, session memory, token costs, integrations and handoff.',
     'label': 'Website chatbot buying guide',
     'h1': 'How to choose a website chatbot for your business',
     'intro': 'A useful comparison starts with your customer questions and the work your team needs to finish. Use this checklist to evaluate a website chatbot with your own business information, rather than judging only a polished demo.',
+    'quick_answer': 'Choose a website chatbot by testing every candidate with your own prices, policy exceptions, and follow-up questions rather than a sales demo. Verify how unknown questions are handled, whether actions are links or live integrations, and what happens when AI usage credit runs out.',
     'audience': 'For business owners comparing AI chatbots for retail, online stores and service enquiries. The example questions below are a test plan, not customer results.',
     'sections': [
         {'heading': '1. Pick one customer job to test', 'paragraphs': [

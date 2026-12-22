@@ -1,5 +1,36 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Budget usage rates and payment terms | Vertex Seven</title><meta name="description" content="Published V7 AI processing rates, prepaid balances, optional automatic recharge and spending controls."><link rel="canonical" href="{{ site_origin }}/ai-usage-pricing">{% include 'platform_favicons.html' %}<link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261210dark3') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261210dark3') }}">
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>V7 AI Budget Usage Rates &amp; Payment Terms | Vertex Seven</title>
+  <meta name="description" content="Published Vertex Seven GBP AI processing rates per million tokens, prepaid credit packs, optional automatic recharge limits and refund terms.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#12352a">
+  <link rel="canonical" href="{{ site_origin }}/ai-usage-pricing">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/hanken-grotesk-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Vertex Seven">
+  <meta property="og:title" content="V7 AI Budget Usage Rates &amp; Payment Terms | Vertex Seven">
+  <meta property="og:description" content="Published Vertex Seven GBP AI processing rates per million tokens, prepaid credit packs, optional automatic recharge limits and refund terms.">
+  <meta property="og:url" content="{{ site_origin }}/ai-usage-pricing">
+  <meta property="og:image" content="{{ site_origin }}{{ url_for('static', filename='img/vertex-seven-banner.png') }}">
+  <meta property="og:image:width" content="1672">
+  <meta property="og:image:height" content="941">
+  <meta property="og:image:alt" content="Vertex Seven — V7 Agents AI Budget usage rates">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="V7 AI Budget Usage Rates &amp; Payment Terms | Vertex Seven">
+  <meta name="twitter:description" content="Published Vertex Seven GBP AI processing rates per million tokens, prepaid credit packs, optional automatic recharge limits and refund terms.">
+  <meta name="twitter:image" content="{{ site_origin }}{{ url_for('static', filename='img/vertex-seven-banner.png') }}">
+  <meta name="twitter:image:alt" content="Vertex Seven — V7 Agents AI Budget usage rates">
+  {% include 'platform_favicons.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261221') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261221') }}">
+  <script defer src="{{ url_for('static', filename='js/theme-toggle.js', v='20261209') }}"></script>
   <script defer src="{{ url_for('static', filename='js/page-navigation.js', v='20261102') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/webmcp.js') }}" nonce="{{ g.csp_nonce }}"></script>
   <script type="application/ld+json" nonce="{{ g.csp_nonce }}">{{ {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
@@ -13,6 +44,65 @@
       {'@type': 'ListItem', 'position': 3, 'name': 'AI Budget', 'item': site_origin ~ '/ai-usage-pricing'}
     ]}
   } | tojson }}</script>
-</head><body><a class="skip" href="#main">Skip to content</a>
-<header class="policy-header">{% include 'platform_brand.html' %}<nav aria-label="Policy navigation"><a href="/pricing">Plans and assistance</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/console/">Workspace</a></nav></header>
-<main id="main" class="policy"><h1>AI Budget: usage rates and payment terms</h1><p>Your balance buys Vertex Seven AI processing services. It is separate from your subscription and assistance fee, and is not an OpenAI account balance. No AI allowance is included.</p><h2>Adding funds and controlling payments</h2><p>Choose {% for pack in public_ai_topup_pence %}{% if not loop.first %}{{ ' or ' if loop.last else ', ' }}{% endif %}£{{ '%.0f' | format(pack / 100) }}{% endfor %} of V7 AI balance. Your balance increases by the full advertised amount after verified payment; payment fees are not deducted from it. Any applicable VAT and total payable are shown before payment. Existing unused balances carry forward.</p><p>Optional automatic recharge adds £5 when your settled balance falls below £2. The £5 payment includes any applicable VAT. It is off until you explicitly authorise a saved card and a £25, £50 or £100 monthly automatic purchase limit. It is available only after platform activation. Limits reset each calendar month in UTC and cover automatic purchases only; subscriptions, optional monthly scheduled AI credit (£10, £25 or £50/month) and manual top-ups are separate. You can change or cancel a monthly scheduled AI credit payment at any time in AI Budget.</p><p>Disable future recharges in AI Budget at any time. A payment already started may complete and will be recorded. A failed or uncertain payment pauses further automatic purchases for confirmation or review. Low-balance alerts are independent of automatic recharge.</p><h2>How usage is charged</h2><p>Requests use your selected model and may include business instructions, retrieved knowledge, conversation history and tool results. Longer inputs and replies cost more. A customer message can require several billable model calls. V7 deducts the cost of each paid reply from your balance at the applicable V7 rates. These are V7 service rates, not the AI provider’s direct prices.</p><p>We reserve a safe amount before sending chargeable work, then settle using actual reported usage. Unknown outcomes remain held for review; a confirmed rejection before inference releases the reservation. If a verified final cost exceeds its reservation, service pauses for reconciliation. Further unpaid usage is prevented. We do not make automatic overage charges.</p>{% if rates.available %}<p>GBP conversion reference date: {{ rates.rate_date }}. Rates use the same server pricing snapshot as metering; the conversion rate is saved for each request. No additional exchange-rate deduction is taken from purchased funds.</p><h2>Text processing — GBP per million tokens</h2><div class="table-scroll"><table><caption>V7 model usage rates</caption><thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Cached input</th><th scope="col">Output</th><th scope="col">Cache write</th></tr></thead><tbody>{% for model in rates.models %}<tr><th scope="row">{{ model.model }}{% if model.long_context %} *{% endif %}</th><td>£{{ model.input }}</td><td>£{{ model.cached }}</td><td>£{{ model.output }}</td><td>£{{ model.cache_write }}</td></tr>{% endfor %}</tbody></table></div><p>* For supported long-context models with an input limit above 272,000 tokens, input prices double and output prices increase by 50%. Cached usage and cache writes follow the applicable model's metering rules. Missing or unrecognised usage is held for reconciliation.</p>{% if rates.audio %}<h2>Audio transcription — GBP per minute</h2><ul>{% for row in rates.audio %}<li>{{ row.model }}: £{{ row.per_minute }} per minute, prorated using verified duration. A conservative reservation is released after settlement.</li>{% endfor %}</ul>{% endif %}{% else %}<p>Current GBP usage rates are temporarily unavailable. We do not run paid requests without a verified rate. Check AI Budget in your workspace, and wait for rates to be available before adding credit.</p>{% endif %}<h2>Other charges, refunds and help</h2><p>Paid AI replies share your business’s balance across its enabled channels. External provider charges are separate. WhatsApp is included from the Business plan and experimental phone calling is included in Scale. Browser speech playback does not create a V7 model-processing charge.</p><p>Unused AI credit is non-transferable, is not redeemable for cash and is not refunded at our discretion, including following cancellation, suspension or termination. Refunds and remedies required by applicable law, and corrections of duplicate, erroneous or unauthorised charges, remain available. Refunds, disputes and payment reversals are reconciled against the original purchase. Already consumed services may require a balance review. Your statutory rights are unaffected. Contact <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a> about unused funds, billing questions or a disputed charge. See our <a href="/terms">terms</a> and <a href="/privacy">privacy notice</a>.</p><p><a href="/console/budget">Open AI Budget</a></p></main></body></html>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="policy-header">
+    {% include 'platform_brand.html' %}
+    <nav aria-label="Policy navigation">
+      <a href="/pricing">Plans and assistance</a>
+      <a href="/terms">Terms</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/console/">Workspace</a>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch colour theme" aria-pressed="false"><svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+    </nav>
+  </header>
+  <main id="main-content" class="policy">
+    <h1>AI Budget: usage rates and payment terms</h1>
+    <p>Your balance buys Vertex Seven AI processing services. It is separate from your subscription and assistance fee, and is not an OpenAI account balance. No AI allowance is included.</p>
+    <aside class="quick-answer" aria-label="Quick answer">
+      <strong class="quick-answer-label">Quick answer</strong>
+      <p>V7 Agents bills AI model processing from a separate prepaid GBP balance shared across your enabled channels. Paid replies pause automatically when credit is too low, with zero automatic overage charges and optional opt-in recharge caps.</p>
+    </aside>
+    <h2>Adding funds and controlling payments</h2>
+    <p>Choose {% for pack in public_ai_topup_pence %}{% if not loop.first %}{{ ' or ' if loop.last else ', ' }}{% endif %}£{{ '%.0f' | format(pack / 100) }}{% endfor %} of V7 AI balance. Your balance increases by the full advertised amount after verified payment; payment fees are not deducted from it. Any applicable VAT and total payable are shown before payment. Existing unused balances carry forward.</p>
+    <p>Optional automatic recharge adds £5 when your settled balance falls below £2. The £5 payment includes any applicable VAT. It is off until you explicitly authorise a saved card and a £25, £50 or £100 monthly automatic purchase limit. It is available only after platform activation. Limits reset each calendar month in UTC and cover automatic purchases only; subscriptions, optional monthly scheduled AI credit (£10, £25 or £50/month) and manual top-ups are separate. You can change or cancel a monthly scheduled AI credit payment at any time in AI Budget.</p>
+    <p>Disable future recharges in AI Budget at any time. A payment already started may complete and will be recorded. A failed or uncertain payment pauses further automatic purchases for confirmation or review. Low-balance alerts are independent of automatic recharge.</p>
+    <h2>How usage is charged</h2>
+    <p>Requests use your selected model and may include business instructions, retrieved knowledge, conversation history and tool results. Longer inputs and replies cost more. A customer message can require several billable model calls. V7 deducts the cost of each paid reply from your balance at the applicable V7 rates. These are V7 service rates, not the AI provider’s direct prices.</p>
+    <p>We reserve a safe amount before sending chargeable work, then settle using actual reported usage. Unknown outcomes remain held for review; a confirmed rejection before inference releases the reservation. If a verified final cost exceeds its reservation, service pauses for reconciliation. Further unpaid usage is prevented. We do not make automatic overage charges.</p>
+    {% if rates.available %}
+    <p>GBP conversion reference date: {{ rates.rate_date }}. Rates use the same server pricing snapshot as metering; the conversion rate is saved for each request. No additional exchange-rate deduction is taken from purchased funds.</p>
+    <h2>Text processing — GBP per million tokens</h2>
+    <div class="table-scroll">
+      <table>
+        <caption>V7 model usage rates</caption>
+        <thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Cached input</th><th scope="col">Output</th><th scope="col">Cache write</th></tr></thead>
+        <tbody>{% for model in rates.models %}<tr><th scope="row">{{ model.model }}{% if model.long_context %} *{% endif %}</th><td>£{{ model.input }}</td><td>£{{ model.cached }}</td><td>£{{ model.output }}</td><td>£{{ model.cache_write }}</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    <p>* For supported long-context models with an input limit above 272,000 tokens, input prices double and output prices increase by 50%. Cached usage and cache writes follow the applicable model's metering rules. Missing or unrecognised usage is held for reconciliation.</p>
+    {% if rates.audio %}
+    <h2>Audio transcription — GBP per minute</h2>
+    <ul>{% for row in rates.audio %}<li>{{ row.model }}: £{{ row.per_minute }} per minute, prorated using verified duration. A conservative reservation is released after settlement.</li>{% endfor %}</ul>
+    {% endif %}
+    {% else %}
+    <p>Current GBP usage rates are temporarily unavailable. We do not run paid requests without a verified rate. Check AI Budget in your workspace, and wait for rates to be available before adding credit.</p>
+    {% endif %}
+    <h2>Other charges, refunds and help</h2>
+    <p>Paid AI replies share your business’s balance across its enabled channels. External provider charges are separate. WhatsApp is included from the Business plan and experimental phone calling is included in Scale. Browser speech playback does not create a V7 model-processing charge.</p>
+    <p>Unused AI credit is non-transferable, is not redeemable for cash and is not refunded at our discretion, including following cancellation, suspension or termination. Refunds and remedies required by applicable law, and corrections of duplicate, erroneous or unauthorised charges, remain available. Refunds, disputes and payment reversals are reconciled against the original purchase. Already consumed services may require a balance review. Your statutory rights are unaffected. Contact <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a> about unused funds, billing questions or a disputed charge. See our <a href="/terms">terms</a> and <a href="/privacy">privacy notice</a>.</p>
+    <p><a href="/console/budget">Open AI Budget</a></p>
+  </main>
+  <footer class="policy-footer">
+    <a href="/">Vertex Seven</a>
+    <div class="policy-footer-links">
+      <a href="/pricing">Pricing</a>
+      <a href="/terms">Terms of service</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/cookies">Cookies</a>
+      <a href="/contact">Contact</a>
+    </div>
+  </footer>
+</body>
+</html>

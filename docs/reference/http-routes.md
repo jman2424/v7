@@ -10,12 +10,15 @@ tenant checks live in the handler named in the last column and in `service/secur
 | Path | Methods | Handler |
 |---|---|---|
 | `/` | GET | `app/app_factory.py` · `root` |
+| `/.well-known/security.txt` | GET | `routes/public_seo_routes.py` · `security_txt` |
+| `/<string:filename>.txt` | GET | `routes/public_seo_routes.py` · `indexnow_key_file` |
 | `/about` | GET | `routes/public_seo_routes.py` · `about_page` |
 | `/acceptable-use` | GET | `routes/public_seo_routes.py` · `acceptable_use_page` |
 | `/admin/api/privacy` | GET | `routes/privacy_routes.py` · `privacy_get` |
 | `/admin/api/privacy` | PUT | `routes/privacy_routes.py` · `privacy_put` |
 | `/ai-usage-pricing` | GET | `routes/public_seo_routes.py` · `ai_usage_pricing_page` |
 | `/auth/privacy/export` | GET | `routes/privacy_routes.py` · `own_account_export` |
+| `/compare/<slug>` | GET | `routes/public_seo_routes.py` · `comparison_page` |
 | `/contact` | GET, POST | `routes/public_seo_routes.py` · `contact_page` |
 | `/cookies` | GET | `routes/privacy_routes.py` · `cookies_page` |
 | `/faqs` | GET | `routes/public_seo_routes.py` · `faq_page` |
@@ -25,6 +28,8 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/guides/choosing-a-website-chatbot` | GET | `routes/public_seo_routes.py` · `buying_guide` |
 | `/guides/getting-started` | GET | `routes/public_seo_routes.py` · `setup_guide` |
 | `/integrations` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/llms-full.txt` | GET | `routes/public_seo_routes.py` · `llms_full_txt` |
+| `/llms.txt` | GET | `routes/public_seo_routes.py` · `llms_txt` |
 | `/marketing/attribution` | POST | `routes/public_seo_routes.py` · `campaign_attribution` |
 | `/pricing` | GET | `routes/public_seo_routes.py` · `pricing_page` |
 | `/privacy` | GET | `routes/privacy_routes.py` · `privacy_page` |

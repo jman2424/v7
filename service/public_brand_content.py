@@ -31,11 +31,12 @@ def _prepaid_processing() -> str:
 
 
 SETUP_GUIDE: Solution = {
-    "title": "V7 Agents Setup Guide | Vertex Seven",
-    "description": "Prepare business knowledge, test customer enquiries and launch a branded website chatbot with this practical V7 Agents setup guide.",
+    "title": "V7 Agents Setup Guide: Prepare, Test & Launch | Vertex Seven",
+    "description": "Prepare business knowledge, run realistic enquiry tests and launch a branded website chatbot with this step-by-step V7 Agents setup guide.",
     "label": "Setup guide",
     "h1": "From business knowledge to a useful customer conversation",
     "intro": "A practical guide to preparing and testing V7 Agents for your business website. The examples below are fictional demonstrations, not customer testimonials or measured results.",
+    "quick_answer": "Setting up V7 Agents follows three steps: enter your products, FAQs, branch hours, and policies in the business workspace; test known, missing, and out-of-scope questions with prepaid AI credit; then embed the generated widget snippet on your approved HTTPS website.",
     "audience": "For online retailers, service businesses and teams managing multiple branches.",
     "sections": [
         {"heading": "Start with facts your team can maintain", "paragraphs": [
@@ -83,6 +84,7 @@ ABOUT: Solution = {
     "label": "About Vertex Seven",
     "h1": "Vertex Seven, the brand behind V7 Agents",
     "intro": "Vertex Seven provides V7 Agents: an AI sales assistant platform for business websites. Vertex Seven is the brand and V7 Agents is the product. Our official website is vertex-seven.com. We operate online and serve businesses across the United Kingdom, without in-person customer appointments.",
+    "quick_answer": "Vertex Seven is a UK online software brand providing V7 Agents, a configurable AI sales and support assistant platform for business websites. Plans cover website chat, email, WhatsApp from Business, and experimental phone on Scale, with GBP monthly pricing and separate prepaid AI credit.",
     "audience": "For retailers, online stores, service businesses and companies with multiple branches.",
     "sections": [
         {"heading": "What does V7 Agents do?", "paragraphs": [

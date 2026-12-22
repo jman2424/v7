@@ -320,14 +320,22 @@ def test_ai_rates_structured_data_uses_the_canonical_pricing_path(seo_client):
 
 
 def test_sitemap_lists_only_known_public_pages(seo_client):
+    from service.public_comparison_content import COMPARISON_PAGES
+
     response = seo_client.get("/sitemap.xml?tenant=EXAMPLE", base_url="https://untrusted.example")
     assert response.status_code == 200
     assert response.mimetype == "application/xml"
     tree = ElementTree.fromstring(response.data)
     locations = [element.text for element in tree.findall("{*}url/{*}loc")]
     assert set(SOLUTIONS) == SOLUTION_SLUGS
-    assert locations == [ORIGIN + "/", ORIGIN + "/about", ORIGIN + "/faqs", ORIGIN + "/guides/getting-started", ORIGIN + "/pricing", ORIGIN + "/ai-usage-pricing", ORIGIN + "/guides/choosing-a-website-chatbot"] + [ORIGIN + "/solutions/" + slug for slug in SOLUTIONS] + [ORIGIN + path for path in RESOURCE_PAGES]
-    assert len(locations) == 19
+    assert locations == (
+        [ORIGIN + "/", ORIGIN + "/about", ORIGIN + "/faqs", ORIGIN + "/guides/getting-started",
+         ORIGIN + "/pricing", ORIGIN + "/ai-usage-pricing", ORIGIN + "/guides/choosing-a-website-chatbot"]
+        + [ORIGIN + "/solutions/" + slug for slug in SOLUTIONS]
+        + [ORIGIN + path for path in RESOURCE_PAGES]
+        + [ORIGIN + path for path in COMPARISON_PAGES]
+    )
+    assert len(locations) == 22
     assert all("?" not in location for location in locations)
     assert "EXAMPLE" not in response.text
     assert "untrusted.example" not in response.text

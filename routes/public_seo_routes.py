@@ -1,9 +1,20 @@
 """Search discovery for public marketing pages only."""
+import hmac
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request, send_from_directory, session, redirect
 
 from app.middleware import NON_INDEXABLE_PREFIXES
+from service.public_agentic import (
+    active_indexnow_key,
+    build_contact_prefill,
+    build_llms_full_txt,
+    build_llms_txt,
+    build_robots_txt,
+    build_security_txt,
+    get_comparison_pages,
+    sitemap_entries,
+)
 from service.public_site_content import SOLUTIONS
 from service.public_brand_content import ABOUT, SETUP_GUIDE
 from service.public_faq_content import public_faq
@@ -46,7 +57,17 @@ def contact_page():
             except ValueError:
                 error = 'Your request could not be saved. Check your details or email info@vertex-seven.com.'
     reference = session.get('enquiry_receipt') if request.args.get('sent') == '1' else None
-    response = current_app.make_response(render_template('public_contact.html', available=available, error=error, reference=reference))
+    prefill_message = '' if request.form.get('message') else build_contact_prefill(
+        request.args.get('topic'), request.args.get('plan')
+    )
+    response = current_app.make_response(render_template(
+        'public_contact.html',
+        available=available,
+        error=error,
+        reference=reference,
+        prefill_message=prefill_message,
+        site_origin=_site_origin(),
+    ))
     response.headers['X-Robots-Tag'] = 'noindex, nofollow'
     return response, 400 if error else 200
 
@@ -108,10 +129,31 @@ def solution_page(slug):
 
 @bp.get("/robots.txt")
 def robots():
-    lines = ["User-agent: *", "Allow: /", "Allow: /static/"]
-    lines.extend("Disallow: " + path for path in NON_INDEXABLE_PREFIXES)
-    lines.extend(["Disallow: /privacy?tenant=", "", "Sitemap: " + _site_origin() + "/sitemap.xml", ""])
-    return Response("\n".join(lines), mimetype="text/plain")
+    return Response(build_robots_txt(_site_origin(), NON_INDEXABLE_PREFIXES),
+                    mimetype="text/plain; charset=utf-8")
+
+
+@bp.get("/llms.txt")
+def llms_txt():
+    return Response(build_llms_txt(_site_origin()), mimetype="text/plain; charset=utf-8")
+
+
+@bp.get("/llms-full.txt")
+def llms_full_txt():
+    return Response(build_llms_full_txt(_site_origin()), mimetype="text/plain; charset=utf-8")
+
+
+@bp.get("/.well-known/security.txt")
+def security_txt():
+    return Response(build_security_txt(_site_origin()), mimetype="text/plain; charset=utf-8")
+
+
+@bp.get("/<string:filename>.txt")
+def indexnow_key_file(filename):
+    key = active_indexnow_key(_site_origin())
+    if not key or not hmac.compare_digest(filename, key):
+        abort(404)
+    return Response(key, mimetype="text/plain; charset=utf-8")
 
 
 @bp.get("/about")
@@ -125,11 +167,10 @@ def about_page():
 @bp.get("/sitemap.xml")
 def sitemap():
     urlset = Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
-    paths = ["/", "/about", "/faqs", "/guides/getting-started", "/pricing", "/ai-usage-pricing", "/guides/choosing-a-website-chatbot"] + ["/solutions/" + slug for slug in SOLUTIONS] + list(RESOURCE_PAGES)
-    origin = _site_origin()
-    for path in paths:
+    for entry in sitemap_entries(_site_origin()):
         url = SubElement(urlset, "url")
-        SubElement(url, "loc").text = origin + path
+        SubElement(url, "loc").text = entry["loc"]
+        SubElement(url, "lastmod").text = entry["lastmod"]
     return Response(tostring(urlset, encoding="utf-8", xml_declaration=True),
                     mimetype="application/xml")
 
@@ -185,3 +226,24 @@ def resource_page():
                            solutions=SOLUTIONS, slug=None, brand_page=True,
                            resource_page=True, site_origin=site_origin,
                            canonical_url=site_origin + request.path)
+
+
+@bp.get("/compare/<slug>")
+def comparison_page(slug):
+    pages = get_comparison_pages()
+    path = "/compare/" + slug
+    if path not in pages:
+        abort(404)
+    site_origin = _site_origin()
+    return render_template(
+        "solution.html",
+        solution=pages[path],
+        solutions=SOLUTIONS,
+        comparison_pages=pages,
+        slug=None,
+        comparison_slug=slug,
+        brand_page=True,
+        comparison_page=True,
+        site_origin=site_origin,
+        canonical_url=site_origin + path,
+    )

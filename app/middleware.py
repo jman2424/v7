@@ -14,6 +14,7 @@ from flask import abort, g, request, session
 from werkzeug.wsgi import get_host
 
 from app.public_analytics import measurement_id_for_request
+from service.public_agentic import CONTENT_SIGNAL_VALUE, LLMS_LINK_HEADER
 
 
 # Operational routes and tenant conversations are not public search content.
@@ -111,8 +112,25 @@ def install_request_id(app):
         elif request.path == "/chat_ui":
             origins = g.get("chat_origins", [])
             response.headers["Content-Security-Policy"] += "; frame-ancestors 'self' " + " ".join(origins)
+        elif response.mimetype == "text/html":
+            response.headers["Content-Security-Policy"] += "; frame-ancestors 'self'"
         if g.get("console_immutable_asset") and response.status_code in {200, 304}:
             response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        if (request.path.startswith("/static/")
+                and response.status_code in {200, 304}
+                and "Set-Cookie" not in response.headers):
+            if request.args.get("v") or request.path.endswith((".woff2", ".woff")):
+                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            else:
+                response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+        if (response.status_code == 200
+                and response.mimetype == "text/html"
+                and not private
+                and request.path != "/chat_ui"
+                and "X-Robots-Tag" not in response.headers):
+            response.headers.setdefault("Content-Signal", CONTENT_SIGNAL_VALUE)
+            if not any("/llms.txt" in item for item in response.headers.getlist("Link")):
+                response.headers.add("Link", LLMS_LINK_HEADER)
         if app.config["SESSION_COOKIE_SECURE"]:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
@@ -219,6 +237,8 @@ def install_csrf(app, settings):
             return  # Verified with the data source's own signing secret.
         # Webhooks and chat have separate authentication.
         if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint == 'vertex_api':
+            return
+        if request.method in {"GET", "HEAD"} and request.path.startswith("/static/"):
             return
         if "_csrf" not in session:
             session["_csrf"] = secrets.token_urlsafe(32)

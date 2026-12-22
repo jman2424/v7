@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page Not Found (404) | Vertex Seven</title>
+  <meta name="description" content="The page you requested could not be found on Vertex Seven. Return to V7 Agents home, pricing, solutions or contact.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#12352a">
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/hanken-grotesk-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+  {% include 'platform_favicons.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css', v='20261221') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/site.css', v='20261221') }}">
+  <script defer src="{{ url_for('static', filename='js/theme-toggle.js', v='20261209') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/page-navigation.js', v='20261102') }}"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header wrap">
+    {% include 'platform_brand.html' %}
+    <nav aria-label="Main navigation">
+      <a href="/">Home</a>
+      <a href="/#solutions">Solutions</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/faqs">FAQs</a>
+      <a href="/contact">Contact</a>
+    </nav>
+    <div class="header-actions">
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch colour theme" aria-pressed="false">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <a class="button button-small button-dark" href="/console/"><span>Sign in</span> <span aria-hidden="true">↗</span></a>
+    </div>
+    {% include 'platform_mobile_menu.html' %}
+  </header>
+  <main id="main-content" class="wrap error-shell">
+    <span class="error-code">404</span>
+    <h1>This page could not be found.</h1>
+    <p class="error-lead">The link may be out of date or the address may have been typed incorrectly. Use one of the pages below to continue exploring V7 Agents.</p>
+    <div class="actions">
+      <a class="button button-dark" href="/">Back to Home <span aria-hidden="true">→</span></a>
+      <a class="button button-secondary" href="/contact">Contact Vertex Seven</a>
+    </div>
+    <nav class="error-links" aria-label="Helpful destinations">
+      <a href="/pricing">
+        <strong>Pricing &amp; plans</strong>
+        <span>Compare Starter, Business and Scale plans, optional setup assistance and prepaid AI credit.</span>
+      </a>
+      <a href="/#solutions">
+        <strong>Solutions</strong>
+        <span>Explore website chat, sales guidance, customer support and lead capture workflows.</span>
+      </a>
+      <a href="/guides/getting-started">
+        <strong>Setup guide</strong>
+        <span>See how to prepare your business knowledge, test responses and publish your widget.</span>
+      </a>
+      <a href="/faqs">
+        <strong>V7 Agents FAQs</strong>
+        <span>Answers on plans, WhatsApp numbers, AI Budget controls and workspace access.</span>
+      </a>
+    </nav>
+  </main>
+  <footer class="site-footer wrap">
+    {% include 'platform_brand.html' %}
+    <p>V7 Agents. Business knowledge, in conversation.</p>
+    <div class="footer-links">
+      <a href="/">Home</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/about">About Vertex Seven</a>
+      <a href="/contact">Contact</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms of service</a>
+    </div>
+  </footer>
+</body>
+</html>

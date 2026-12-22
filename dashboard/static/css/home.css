@@ -14,6 +14,7 @@
 .hero h1 > span { display: block; }
 .hero-accent { color: var(--v7-mint); }
 .hero-description { max-width: 34rem; margin-block-start: var(--v7-space-5); font-size: var(--v7-text-lg); line-height: 1.6; color: var(--v7-on-brand-muted); }
+.hero-copy > .actions + p { margin-block-start: var(--v7-space-3); font-size: var(--v7-text-sm); color: var(--v7-on-brand-muted); }
 .hero .button-dark { background: var(--v7-signal); border-color: var(--v7-signal); color: var(--v7-on-signal); }
 .hero .button-dark:hover { background: var(--v7-signal-hover); border-color: var(--v7-signal-hover); }
 .hero .button-secondary { background: transparent; border-color: var(--v7-brand-line); color: var(--v7-on-brand); }
@@ -129,6 +130,10 @@
   display: flex; flex-direction: column; min-width: 0; padding: var(--v7-space-6);
   border: 1px solid var(--v7-line); border-radius: var(--v7-radius-field); background: var(--v7-surface);
 }
+@media (prefers-reduced-motion: no-preference) {
+  .pricing-plans .feature { transition: transform 0.22s var(--v7-ease-out), border-color 0.2s var(--v7-ease-out); }
+  .pricing-plans .feature:hover { transform: translateY(-2px); border-color: var(--v7-accent); }
+}
 .pricing-plans .card-number { font-size: var(--v7-text-sm); font-weight: 600; color: var(--v7-muted); }
 .pricing-plans .plan-name { margin-block-start: var(--v7-space-2); font-size: var(--v7-text-2xl); letter-spacing: -0.025em; }
 .plan-price { margin-block-start: var(--v7-space-5); font-family: var(--v7-font-display); font-size: 3.25rem; font-weight: 600; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
@@ -234,6 +239,8 @@
   .pricing-plans { grid-template-columns: minmax(0, 1fr); }
   .buying-resource-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.home-summary { padding-block-start: clamp(2rem, 4vw, 3rem); }
+.home-summary .quick-answer { margin-block: 0; }
 @media (max-width: 720px) {
   .hero-description { font-size: var(--v7-text-md); }
   .hero .actions .button { flex: 1 1 100%; }
@@ -242,6 +249,9 @@
   .workflow ol, .steps { gap: var(--v7-space-5); }
   #platform .feature { grid-template-columns: minmax(0, 1fr); gap: var(--v7-space-3); padding-block: var(--v7-space-5); }
   .mini-tags { grid-column: auto; }
+  .pricing-plans .feature { padding: var(--v7-space-5); }
+  .referral-offer { padding: var(--v7-space-4) var(--v7-space-5); }
+  .referral-offer > div { flex: 1 1 auto; }
   .plan-price { font-size: 2.75rem; }
   .closing > div:last-child { width: 100%; }
   .closing .button { align-self: stretch; }

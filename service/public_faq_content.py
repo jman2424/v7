@@ -1,8 +1,10 @@
 """Public buying questions built from the same price catalogue as checkout."""
+from service.plan_catalog import public_plans
 from service.public_brand_content import _plan_prices, _prepaid_processing
+from service.public_site_content import Solution
 
 
-def public_faq():
+def public_faq() -> Solution:
     sections = [
         ("What is V7 Agents and who provides it?", "V7 Agents is the configurable AI sales assistant platform provided by Vertex Seven. Vertex Seven is the brand; V7 Agents is the product. Our official website is vertex-seven.com. We operate online and serve businesses across the United Kingdom without in-person customer appointments."),
         ("Which businesses can use V7 Agents?", "Retailers, online stores, service businesses and multi-branch companies can configure V7 with their own products or services, prices, FAQs, policies, opening hours and contact paths. A service business can explain its quote process; a retailer can help visitors compare supplied products. Suitability depends on the knowledge and integrations your business configures."),
@@ -18,11 +20,20 @@ def public_faq():
         ("Will the assistant book appointments or take payments automatically?", "Knowledge configuration alone does not connect booking, checkout, stock or payment systems. Those actions need the relevant working integration. A consultation enquiry is not a confirmed booking. Configure a contact path your team monitors for human follow-up."),
         ("Are AI replies always accurate, and is 24/7 uptime guaranteed?", "AI replies can be incorrect. Maintain current business facts and test known, missing and out-of-scope questions. Replies depend on provider configuration, available credit and service availability; this website does not promise uninterrupted uptime or guaranteed sales results."),
     ]
+    plan_summary = ", ".join(
+        f"{plan['name']} £{plan['monthly_pence'] // 100}/month"
+        for plan in public_plans()
+    )
     return {
         "title": "V7 Agents FAQs: Pricing, AI Credit & WhatsApp | Vertex Seven",
         "description": "Answers about Vertex Seven's V7 Agents: monthly pricing, separate AI tokens, model choice, WhatsApp fees, website embedding and business customisation.",
         "label": "V7 Agents FAQs", "h1": "V7 Agents: questions before you get started",
         "intro": "Clear answers about Vertex Seven's website sales assistant, what you pay for and what your business needs to configure.",
+        "quick_answer": (
+            f"V7 Agents subscriptions cover the business workspace and channels ({plan_summary}), "
+            "while AI processing uses a separate prepaid GBP balance with no fixed message cap. "
+            "WhatsApp numbers and Meta or Twilio messaging fees are billed separately by your provider."
+        ),
         "audience": "For UK businesses comparing website chat assistants and preparing their first agent.",
         "sections": [{"heading": question, "paragraphs": [answer]} for question, answer in sections],
         "steps": [

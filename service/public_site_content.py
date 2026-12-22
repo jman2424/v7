@@ -21,6 +21,7 @@ class Solution(TypedDict):
     label: str
     h1: str
     intro: str
+    quick_answer: str
     audience: str
     sections: list[SolutionSection]
     steps: list[SolutionStep]
@@ -29,11 +30,12 @@ class Solution(TypedDict):
 
 SOLUTIONS: dict[str, Solution] = {
     "website-chatbot": {
-        "title": "Website Chatbot for Business | Vertex Seven",
-        "description": "Add a website chatbot with your business knowledge, branding and contact paths. V7 Agents helps visitors explore products, policies and their next step.",
+        "title": "Website Chatbot Built on Your Business Data | Vertex Seven",
+        "description": "Add a branded website chatbot powered by your catalogue, FAQs and policies. V7 Agents answers visitor questions and routes enquiries cleanly.",
         "label": "Website chatbot",
         "h1": "A website chatbot built around your business",
         "intro": "A visitor should not need to search several pages to ask a straightforward question. V7 Agents brings your catalog, FAQs, branch details and delivery information into website chat. Customers can describe what they need, ask follow-up questions and find a practical next step, while your team manages the information behind the answers.",
+        "quick_answer": "V7 Agents is a configurable website chatbot from Vertex Seven that answers visitor questions using your catalogue, FAQs, branch hours, and policies. It embeds on an approved website origin, opens enabled quote or callback forms, and hands complex requests to your team.",
         "audience": "For businesses that want useful conversations on their existing website.",
         "sections": [
             {"heading": "Help visitors navigate real business information", "paragraphs": [
@@ -56,11 +58,12 @@ SOLUTIONS: dict[str, Solution] = {
         "caution": "AI responses can be incorrect. Website chat needs a configured company and a working deployment; it does not automatically connect to every shop system or replace staff decisions. Keep the assistant's knowledge current and provide a clear human contact path for requests it cannot resolve.",
     },
     "ai-chatbot-software": {
-        "title": "AI Chatbot Software for Businesses | Vertex Seven",
-        "description": "Configure V7 AI chatbot software with your catalog, FAQs, tone and sales playbook. Manage knowledge, test replies and review conversations in one workspace.",
+        "title": "AI Chatbot Software for UK Businesses | Vertex Seven",
+        "description": "Manage your business catalogue, FAQs, tone and sales playbook in one AI chatbot workspace. Test replies, control prepaid credit and review leads.",
         "label": "AI chatbot software",
         "h1": "AI chatbot software your business can tailor",
         "intro": "A useful assistant needs more than a general instruction to be helpful. V7 Agents is AI chatbot software with a business workspace for the information, conversation goals and presentation your company controls. Configure products or services, shape the tone, test questions and review customer conversations as your business changes.",
+        "quick_answer": "V7 Agents is multi-tenant AI chatbot software from Vertex Seven that lets businesses manage facts, conversation goals, and widget branding without editing code. Owners test replies against live business knowledge before publishing to website chat, email, or WhatsApp.",
         "audience": "For owners and teams who need to manage an assistant without editing shared platform code.",
         "sections": [
             {"heading": "Separate business facts from conversation style", "paragraphs": [
@@ -81,11 +84,12 @@ SOLUTIONS: dict[str, Solution] = {
         "caution": "AI chatbot software is not a guarantee of correct answers or higher sales. V7 requires onboarding and provider configuration. WhatsApp is included from the Business plan and experimental phone calling is included in Scale; both require a separate configured Meta or Twilio provider connection and your own business phone number. Phone numbers, number rental and provider charges are separate from V7 and prepaid AI credit. People remain responsible for maintaining business facts, checking important replies and handling commitments that need human approval.",
     },
     "sales-chatbot": {
-        "title": "Sales Chatbot with Your Business Playbook | Vertex Seven",
-        "description": "Give your sales chatbot a goal, product knowledge and qualification questions. V7 supports discovery, quotes, callbacks and team follow-up when configured.",
+        "title": "AI Sales Chatbot with Your Business Playbook | Vertex Seven",
+        "description": "Use V7 Agents as an AI sales chatbot with your product facts, playbook goals and qualification questions. Guide discovery to quotes or checkout.",
         "label": "Sales chatbot",
         "h1": "A sales chatbot with a practical next step",
         "intro": "Not every sales enquiry starts with a product name. A customer may have a budget, a problem to solve or a project that needs a conversation. V7 Agents uses your business knowledge and sales playbook to support discovery, explain relevant options and point customers toward an action your company can actually fulfil.",
+        "quick_answer": "V7 Agents works as an AI sales chatbot configured with your product catalogue, service scope, and sales playbook. It asks tailored qualification questions, links visitors to approved product or checkout pages, and opens enabled quote or callback forms for staff follow-up.",
         "audience": "For product sellers and service businesses with different sales journeys.",
         "sections": [
             {"heading": "Start with the customer and the offering", "paragraphs": [
@@ -109,10 +113,11 @@ SOLUTIONS: dict[str, Solution] = {
     },
     "customer-support-chatbot": {
         "title": "AI Customer Service Software | Customer Support Chatbot — V7",
-        "description": "V7 AI customer service software: a customer support chatbot for FAQs, opening hours and delivery policies, with clear limits and team handoff.",
+        "description": "Handle repeat FAQs, opening hours and delivery policies with V7 customer support chatbot software. Set clear policy limits and clean human handoffs.",
         "label": "Customer support chatbot",
         "h1": "A customer support chatbot for everyday enquiries",
         "intro": "Customers often need the same practical information before or after they choose a product: opening hours, delivery areas, collection arrangements or how to reach the right person. V7 Agents can use your FAQs and business policies to support those everyday enquiries, with a clear contact path when the answer needs your team.",
+        "quick_answer": "V7 Agents provides customer support chatbot software that answers recurring questions about opening hours, delivery rules, and business policies from managed records. For private orders, refunds, or complaints, it routes visitors directly to your configured human support path.",
         "audience": "For businesses with recurring customer questions and a team handling exceptions.",
         "sections": [
             {"heading": "AI customer service software for everyday answers", "paragraphs": [
@@ -134,10 +139,11 @@ SOLUTIONS: dict[str, Solution] = {
     },
     "ai-lead-generation-software": {
         "title": "AI Lead Generation Software for Enquiries | Vertex Seven",
-        "description": "Use V7 AI lead generation software to support inbound enquiries, ask configured qualification questions and collect enabled quote or callback requests.",
+        "description": "Qualify inbound website enquiries with V7 AI lead generation software. Ask tailored questions, capture quote or callback requests and review context.",
         "label": "AI lead generation software",
         "h1": "AI lead generation software for inbound enquiries",
         "intro": "A visitor asking about a service is already expressing an interest. V7 Agents helps your business understand that enquiry and offer a suitable next step. Configure a lead-capture goal, qualification questions and customer actions so your team receives requests with context, rather than a disconnected list of contact details.",
+        "quick_answer": "V7 Agents is inbound AI lead generation software that turns website enquiries into structured quote, callback, or consultation requests. Your team sets the qualification questions and enabled enquiry forms, then reviews each submitted lead alongside its conversation context.",
         "audience": "For businesses that turn website enquiries into quotes, consultations or callbacks.",
         "sections": [
             {"heading": "Qualify through a useful conversation", "paragraphs": [
@@ -159,10 +165,11 @@ SOLUTIONS: dict[str, Solution] = {
     },
     "conversational-ai-platform": {
         "title": "Conversational AI Platform for Business | Vertex Seven",
-        "description": "Configure a V7 conversational AI platform for products, services and mixed businesses. Manage company knowledge, sales goals, branding and conversations.",
+        "description": "Configure a multi-tenant conversational AI platform for retail, service or multi-branch teams. Manage knowledge, branding and channels in one place.",
         "label": "Conversational AI platform",
         "h1": "A conversational AI platform for different business models",
         "intro": "A retailer, a consultancy and a business taking project enquiries need different conversations. V7 Agents separates the shared platform from each company's knowledge and playbook. The business configures what it offers, who it serves and how customers take the next step, while the platform provides the workspace and customer chat experience.",
+        "quick_answer": "V7 Agents is a multi-tenant conversational AI platform from Vertex Seven built for retail, service, and multi-branch companies. Each tenant controls its own catalogue, tone, and channels—website chat on all plans, email and WhatsApp from Business, and experimental phone on Scale.",
         "audience": "For businesses and platform operators managing company-specific assistants.",
         "sections": [
             {"heading": "Describe how your company operates", "paragraphs": [
@@ -183,11 +190,12 @@ SOLUTIONS: dict[str, Solution] = {
         "caution": "AI assistance does not make every business process automatic. Specialised workflows and private systems may need a separate integration. V7 cannot guarantee correct responses, so keep company information current, test changes and use your team for decisions or commitments requiring human judgement.",
     },
     "branded-website-chat-widget": {
-        "title": "Branded Website Chat Widget | Vertex Seven",
-        "description": "Style a branded website chat widget with your logo, colours, greeting and layout. Preview V7 chat, test answers and embed it on approved business websites.",
+        "title": "Branded Website Chat Widget for Your Site | Vertex Seven",
+        "description": "Style a branded website chat widget with your logo, hex colours, greeting and layout. Preview replies in V7 and embed on approved business sites.",
         "label": "Branded website chat widget",
         "h1": "A branded website chat widget that fits your site",
         "intro": "Chat should feel like part of your business website. V7 Agents lets you choose the name, welcome message, images, colours and layout customers see. Preview the appearance in your workspace, test the assistant's replies and publish the widget through the supplied website embed snippet when the experience is ready.",
+        "quick_answer": "The V7 Agents branded website chat widget matches your site using ten visual layouts, custom six-digit hex colours, your logo or avatar, and a tailored greeting. Businesses preview appearance and test live knowledge replies before embedding the snippet on an approved origin.",
         "audience": "For businesses that need their own visual identity and a manageable website integration.",
         "sections": [
             {"heading": "Control the identity customers see", "paragraphs": [
@@ -208,11 +216,12 @@ SOLUTIONS: dict[str, Solution] = {
         "caution": "The widget preview does not prove that a live integration is configured. Website security policies, browser permissions and the platform deployment can affect availability. Keep branding assets reachable, test after site changes and maintain a clear contact path when chat or optional browser features are unavailable.",
     },
     "ai-product-recommendation-chatbot": {
-        "title": "AI Product Recommendation Chatbot | Vertex Seven",
-        "description": "Help customers explore your catalog with a V7 AI product recommendation chatbot. Use product facts, customer questions and clear delivery or team handoff paths.",
+        "title": "AI Product Recommendation Chatbot for Retail | Vertex Seven",
+        "description": "Help shoppers compare items with a V7 AI product recommendation chatbot. Use catalogue specs, clarifying questions and direct product page links.",
         "label": "AI product recommendation chatbot",
         "h1": "An AI product recommendation chatbot with your catalog",
         "intro": "Customers often know what they want to achieve before they know which product to choose. V7 Agents supports a conversation about those needs using the catalog and business information you provide. The assistant can help visitors explore relevant options, ask a useful follow-up question and understand what to do next.",
+        "quick_answer": "V7 Agents acts as an AI product recommendation chatbot grounded in your catalogue descriptions, prices, and stock notes. It asks clarifying questions about intended use or budget, compares suitable options, and directs shoppers to approved product or checkout links.",
         "audience": "For retailers and product businesses helping shoppers compare suitable options.",
         "sections": [
             {"heading": "Build recommendations on product facts", "paragraphs": [

@@ -164,8 +164,10 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/privacy_settings.py` | Validated business-provided privacy information; never a deletion schedule. |
 | `service/product_metrics.py` | Catalogue-backed interest, owner-recorded sales and inventory history. |
 | `service/provider_http.py` | Bounded HTTP reuse and content-free timing for one owned provider client. |
+| `service/public_agentic.py` | Technical SEO, agentic discovery, Schema.org @graph, and contact prefill helpers. |
 | `service/public_brand_content.py` | Public brand facts; no account, tenant or provider-login information. |
 | `service/public_buying_content.py` | Public buying guidance grounded in V7's configured product and price catalogue. |
+| `service/public_comparison_content.py` | Factual comparison pages contrasting V7 Agents with alternative website enquiry workflows. |
 | `service/public_faq_content.py` | Public buying questions built from the same price catalogue as checkout. |
 | `service/public_resource_content.py` | Public setup resources describing implemented capabilities and their boundaries. |
 | `service/public_site_content.py` | Public product explanations, independent of tenant records and settings. |
@@ -262,6 +264,7 @@ Operator tools run from the command line. Never imported by the app.
 | `scripts/seed_example_data.py` | Seed the EXAMPLE tenant data (idempotent). |
 | `scripts/snapshot_backup.py` | Create a versioned tar.gz snapshot of a tenant's business data. |
 | `scripts/snapshot_paths.py` | Path boundaries shared by the offline, single-tenant snapshot tools. |
+| `scripts/submit_indexnow.py` | Submit public Vertex Seven sitemap URLs to IndexNow after deployment. |
 | `scripts/validate_catalog.py` | Validate a tenant catalog against JSON Schema and business rules. |
 
 ## `evals/`

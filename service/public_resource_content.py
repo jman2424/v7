@@ -4,11 +4,12 @@ from service.public_site_content import Solution
 
 RESOURCE_PAGES: dict[str, Solution] = {
     '/integrations': {
-        'title': 'V7 Connections: Website Chat and Enquiry Forms | Vertex Seven',
-        'description': 'Understand V7 website chat, enquiry forms, bookings and the setup needed for additional connections. Check what needs configuration before connecting a business system.',
+        'title': 'V7 Integrations: Website Chat & Enquiry Forms | Vertex Seven',
+        'description': 'See how V7 connects website chat, enquiry forms, native consultation slots and WhatsApp provider setups, plus clear boundaries for external apps.',
         'label': 'Integrations',
         'h1': 'Connect V7 to your business workflows',
         'intro': 'Start with the channel your customers use and the task you want to finish. V7 provides website chat, configurable enquiry flows and authorised management access. Each connection has its own setup and permissions; adding a website address does not connect every system your business uses.',
+        'quick_answer': 'V7 Agents connects via an embeddable website chat widget, approved destination buttons, native quote, callback, and consultation forms, and optional Meta or Twilio setups for WhatsApp (Business+) or experimental phone (Scale). It does not currently complete payments, refunds, order changes, or external calendar changes.',
         'audience': 'For business owners checking integration requirements before setup or purchase.',
         'sections': [
             {'heading': 'Website chat and approved destinations', 'paragraphs': [
@@ -41,10 +42,11 @@ RESOURCE_PAGES: dict[str, Solution] = {
     },
     '/guides/business-knowledge': {
         'title': 'Business Knowledge & Website Import Guide | Vertex Seven',
-        'description': 'Prepare V7 agent knowledge from products, services, FAQs and public website pages. Learn import limits, refresh steps, conversation memory controls and practical checks.',
+        'description': 'Prepare V7 agent knowledge from catalogues, FAQs and up to 20 public HTTPS pages. Learn refresh steps, session memory controls and launch checks.',
         'label': 'Business knowledge guide',
         'h1': 'Give your AI agent accurate business knowledge',
         'intro': 'Useful answers begin with clear source information. Put the facts that determine a customer decision into managed business records, then use public website imports to add supporting detail. Review the resulting answers whenever your prices, services or policies change.',
+        'quick_answer': 'V7 Agents answers customer enquiries using managed catalogue items, FAQs, branch records, and delivery policies, optionally supplemented by importing up to 20 public HTTPS pages from your saved website. Keep core prices and policies in managed screens and refresh imports after site updates.',
         'audience': 'For owners and authorised staff preparing and maintaining a V7 business workspace.',
         'sections': [
             {'heading': 'Start with the facts customers need', 'paragraphs': [
@@ -76,11 +78,12 @@ RESOURCE_PAGES: dict[str, Solution] = {
         'caution': 'AI answers can be wrong even when source information is available. Keep private customer data out of public website content and involve your team when an enquiry needs verification or judgement.',
     },
     '/security': {
-        'title': 'V7 Access, Conversation Memory & Data Handling | Vertex Seven',
-        'description': 'Understand V7 business account permissions, tenant boundaries, session memory, provider processing and retention responsibilities before launching your website agent.',
+        'title': 'V7 Security: Access, Memory & Data Handling | Vertex Seven',
+        'description': 'Review V7 business account roles, tenant isolation, active session memory, AI provider processing and data retention boundaries before launching.',
         'label': 'Security and data handling',
         'h1': 'Understand access and data handling in V7',
         'intro': 'A customer conversation, a business workspace and a management integration have different access needs. This overview explains the implemented boundaries and the questions your business should resolve before launch. It complements the privacy notice and does not replace your business’s own policies.',
+        'quick_answer': 'V7 Agents separates each business behind authenticated workspace roles and tenant boundaries so public website chat never inherits owner privileges. Active session memory is configurable per company, while retained conversation, enquiry, and audit records are managed separately.',
         'audience': 'For business owners reviewing how customer information and management access are used.',
         'sections': [
             {'heading': 'Business accounts and tenant boundaries', 'paragraphs': [
@@ -113,10 +116,11 @@ RESOURCE_PAGES: dict[str, Solution] = {
     },
     '/guides/business-use-cases': {
         'title': 'AI Chatbot Workflows for Retail & Services | Vertex Seven',
-        'description': 'Plan practical V7 chatbot workflows for retail, service enquiries and multi-location businesses, with required knowledge, customer next steps and checks before launch.',
+        'description': 'Plan practical V7 chatbot workflows for retail, service enquiries, consultations and multi-branch teams, with required facts and launch checks.',
         'label': 'Business use cases',
         'h1': 'Choose a useful chatbot workflow for your business',
         'intro': 'Start with a recurring customer question and a clear next step your team can support. A retailer may need product comparisons; a service business may need a complete enquiry; a multi-location company may need accurate branch guidance. Configure the knowledge and action around that job.',
+        'quick_answer': 'Businesses deploy V7 Agents across four core workflows: guiding retail product comparisons, capturing structured service quote or callback requests, booking configured native consultation slots, and routing multi-branch opening-hour or coverage enquiries to the right location.',
         'audience': 'Planning guidance for retail and service businesses. These are workflow suggestions, not customer case studies or measured results.',
         'sections': [
             {'heading': 'Retail: help a shopper compare options', 'paragraphs': [

@@ -13,5 +13,10 @@
     ] %}
       {% if canonical_url != site_origin ~ path %}<a href="{{ path }}"><strong>{{ title }} <span aria-hidden="true">→</span></strong><span>{{ detail }}</span></a>{% endif %}
     {% endfor %}
+    {% if comparison_pages is defined and comparison_pages %}
+      {% for cmp_path, cmp_page in comparison_pages.items() %}
+        {% if canonical_url != site_origin ~ cmp_path %}<a href="{{ cmp_path }}"><strong>{{ cmp_page.label }} <span aria-hidden="true">→</span></strong><span>{{ cmp_page.audience }}</span></a>{% endif %}
+      {% endfor %}
+    {% endif %}
   </div>
 </section>

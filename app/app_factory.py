@@ -1,12 +1,13 @@
 """Flask application factory: settings, middleware, blueprints, error handlers and security headers."""
 from __future__ import annotations
 
+import mimetypes
 import os
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from flask import Flask, jsonify, render_template, request, session
+from flask import Flask, jsonify, redirect, render_template, request, session
 from markupsafe import escape
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -20,12 +21,19 @@ from app.public_widget import widget_tenant_for_request
 from app import middleware
 
 from service.analytics_db import init_db as init_analytics_db
+from service.public_agentic import (
+    get_comparison_pages,
+    public_canonical_redirect_paths,
+    v7_build_page_graph,
+)
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DASHBOARD_DIR = REPO_ROOT / "dashboard"
 TEMPLATES_DIR = DASHBOARD_DIR / "templates"
 STATIC_DIR = DASHBOARD_DIR / "static"
+
+mimetypes.add_type("font/woff2", ".woff2")
 
 
 # ---------------------------------------------------------------------
@@ -159,6 +167,13 @@ def _install_error_handlers(app: Flask) -> None:
         if reason:
             return (f"<h1>Sign-in required</h1><p>{escape(login_messages[reason])}</p>"
                     '<a href="/console/">Open console sign-in</a>', err.code)
+        if err.code == 404 and (TEMPLATES_DIR / "404.html").is_file():
+            resp = app.make_response(render_template(
+                "404.html",
+                site_origin=app.container.settings.BASE_URL.rstrip("/"),  # type: ignore[attr-defined]
+            ))
+            resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+            return resp, 404
         return (
             f"<h1>{err.code} {escape(err.name)}</h1>"
             f"<p>{escape(err.description)}</p>",
@@ -241,12 +256,15 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
     def _public_widget_context():
         return {"public_widget_tenant": widget_tenant_for_request()}
 
+    app.jinja_env.globals["v7_build_page_graph"] = v7_build_page_graph
+
     @app.context_processor
     def _public_promotion_context():
         if request.endpoint == 'root' or request.blueprint == 'public_seo':
             from service.platform_promotions import public_flags
             return {'setup_offer_enabled': public_flags()['setup_enabled'],
-                    'setup_assistance_available': public_flags()['assistance_enabled']}
+                    'setup_assistance_available': public_flags()['assistance_enabled'],
+                    'comparison_pages': get_comparison_pages()}
         return {}
 
     from service.login_limiter import LoginAttemptLimiter
@@ -263,6 +281,20 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
     middleware.install_rate_limit(app, settings)
     middleware.install_csrf(app, settings)
     middleware.install_timing_metrics(app, container)
+
+    @app.before_request
+    def _canonical_public_trailing_slash():
+        if request.method not in {"GET", "HEAD"}:
+            return None
+        path = request.path
+        if path == "/" or not path.endswith("/"):
+            return None
+        stripped = path.rstrip("/")
+        if stripped not in public_canonical_redirect_paths():
+            return None
+        query = request.query_string.decode("utf-8", errors="ignore")
+        target = f"{stripped}?{query}" if query else stripped
+        return redirect(target, code=301)
 
     # Routes + errors
     _register_blueprints(app)
