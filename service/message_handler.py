@@ -244,6 +244,13 @@ class MessageHandler:
         )
 
         guarded = self._guard_input(user_text, sess=sess)
+        if (guarded and mode == 'v7' and (channel == 'whatsapp' or
+                (channel == 'test' and ctx.metadata.get('preview_channel') == 'whatsapp'))):
+            from service.conversation_turns import _WA_YES
+            history = sess.get('conversation_history') or []
+            if _WA_YES.fullmatch(user_text) or (user_text.lower().rstrip('!.') == 'no'
+                    and history and history[-1].get('role') == 'assistant' and '?' in history[-1]['content']):
+                guarded = None
         if guarded is not None:
             guarded = self.sales_agent.guide(guarded, user_text=user_text, session=sess)
             from service.reply_formatting import readable_reply
@@ -598,6 +605,7 @@ class MessageHandler:
                 ctx.session_id,
                 "sales_agent",
                 {
+                    **({'wa_activity': sess['_wa_activity']} if sess.get('_wa_activity') else {}),
                     **({'advice_turns': sess['_advice_turns']} if sess.get('_advice_turns') else {}),
                     "stage": agent.get("stage"),
                     "objective": agent.get("objective"),
