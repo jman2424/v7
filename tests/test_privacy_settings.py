@@ -78,7 +78,7 @@ def test_completed_platform_policy_is_separate_from_tenant_notices(privacy_app, 
     client = privacy_app.test_client()
     page = client.get("/privacy")
     assert page.status_code == 200
-    assert "Privacy policy | Vertex Seven" in page.text
+    assert "Privacy Policy &amp; UK GDPR Data Handling | Vertex Seven" in page.text
     assert "Synthetic Sole Trader trading as Platform" in page.text
     assert "Business address: 1 Example Street, Exampletown, AB1 2CD &lt;Suite A&gt;" in page.text
     assert "<Suite A>" not in page.text
