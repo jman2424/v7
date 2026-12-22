@@ -328,11 +328,22 @@ def decide(tenant, operation_id, version, decision, *, reply=None):
     return get(tenant, operation_id)
 
 
-def listing(tenant, limit=50):
+def listing(tenant, limit=50, *, review=None):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError('invalid_operation_limit')
+    if review not in (None, 'email', 'phone'):
+        raise ValueError('invalid_review_channel')
+    query = ("SELECT * FROM business_operations WHERE tenant=? AND state!='expired' "
+             "AND conversation_id!='platform-support'")
+    params: tuple[str | int, ...]
+    if review:
+        query += " AND channel=? ORDER BY CASE WHEN state='needs_review' THEN 0 ELSE 1 END, created DESC LIMIT ?"
+        params = (tenant, review, limit)
+    else:
+        query += " ORDER BY created DESC LIMIT ?"
+        params = (tenant, limit)
     with connection(tenant) as db:
-        return [_decode(row) for row in db.execute("SELECT * FROM business_operations WHERE tenant=? AND state!='expired' AND conversation_id!='platform-support' ORDER BY created DESC LIMIT ?", (tenant, limit)).fetchall()]
+        return [_decode(row) for row in db.execute(query, params).fetchall()]
 
 
 def support_requests(tenant):

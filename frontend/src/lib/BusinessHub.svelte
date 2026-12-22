@@ -18,7 +18,8 @@
   export let presentation:'all'|'activity'='all';
   export let showRules=true;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
-  let activitySearch='',activityState='';
+  export let initialReview = false;
+  let activitySearch='',activityState=initialReview?'needs_review':'';
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
@@ -61,7 +62,10 @@
     action_outcome_unknown:'The action outcome needs checking. Refresh activity and check existing requests before doing anything again.',
     action_outcome_needs_reconciliation:'Check existing requests before taking further action. Refresh activity for its status.',
     consent_required:'Confirm the customer’s consent before submitting.',invalid_operation_reply:'Enter a reply of up to 6,000 characters.'};
-  function url(path:string) {return `${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}`;}
+  function url(path:string) {
+    const review=path==='business-operations'&&channel?'&review='+encodeURIComponent(channel):'';
+    return `${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}${review}`;
+  }
   function filterOperations(rows:Operation[],search:string,state:string) {
     const query=search.trim().toLocaleLowerCase();
     return rows.filter(row=>(!state||row.state===state)&&(!query||[row.source_address,row.payload.subject||'',row.payload.text||''].some(value=>value.toLocaleLowerCase().includes(query))));

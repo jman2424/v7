@@ -84,6 +84,13 @@
 
 <div class="home-layout">
  <div class="home-main">
+  {#if may('business_settings.read') && may('customers.read')}
+   <section class="home-panel tasks" aria-label={$t('Review enquiries')}>
+    <header><h3>{$t('Review enquiries')}</h3></header>
+    <a href={workspaceHref(base,'channels','email',tenant,'review')}>{$t('Review email enquiries')}</a>
+    <a href={workspaceHref(base,'channels','phone',tenant,'review')}>{$t('Review phone enquiries')}</a>
+   </section>
+  {/if}
   {#if analytics&&!activityReady}<section class="home-panel"><h3>{$t(activityLoading?'Loading activity…':'Activity is not available')}</h3><p>{$t('Recorded activity will appear when the report is available. Unavailable totals are not shown as zero.')}</p>{#if !activityLoading}<button type="button" on:click={refreshActivity}>{$t('Refresh')}</button>{/if}</section>{/if}
   {#if analytics && activityReady}<section class="overview-metrics" aria-label={$t('Activity in the last 7 days')}><div><span>{$t('Customer messages')}</span><strong>{insights.kpis.inbound}</strong><small>{$t('Last 7 days')}</small></div><div><span>{$t('Active leads')}</span><strong>{insights.sales_funnel.active}</strong><small>{$t('Current pipeline')}</small></div><div><span>{$t('Won leads')}</span><strong>{insights.sales_funnel.won}</strong><small>{$t('Recorded outcomes')}</small></div></section>{/if}
   {#if analytics && activityReady}
