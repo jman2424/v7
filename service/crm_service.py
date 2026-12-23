@@ -174,6 +174,7 @@ class CRMService:
         elif index_session in self._session_index:
             key_id = self._session_index[index_session]
 
+        created = False
         if key_id and key_id in self._leads:
             lead = self._leads[key_id]
             # update mutable fields
@@ -188,6 +189,7 @@ class CRMService:
                 lead.email = email
             lead.updated_at = _now_iso()
         else:
+            created = True
             lead_id = str(uuid.uuid4())
             lead = Lead(
                 id=lead_id,
@@ -212,7 +214,9 @@ class CRMService:
         lead.conversations.extend(_conversation_entries(messages))
         # snapshot occasionally (cheap write-through)
         self._maybe_snapshot()
-        return self._to_dict(lead)
+        payload = self._to_dict(lead)
+        payload["created"] = created
+        return payload
 
     def append_conversation(self, tenant: str, lead_id: str, message: Dict[str, Any]) -> None:
         if _using_postgres():
@@ -316,6 +320,41 @@ class CRMService:
         self._maybe_snapshot()
         return True
 
+    def delete_lead(self, tenant: str, lead_id: str) -> bool:
+        if _using_postgres():
+            tenant_key = _pg_tenant(tenant)
+            with session_store.postgres_connection(tenant_key) as con:
+                row = con.execute(
+                    "DELETE FROM v7_private.crm_records WHERE tenant=%s AND id=%s RETURNING id",
+                    (tenant_key, lead_id),
+                ).fetchone()
+            return row is not None
+        lead = self._leads.get(lead_id)
+        if not lead or lead.tenant != tenant:
+            return False
+        self._leads.pop(lead_id, None)
+        if lead.phone:
+            self._phone_index.pop(self._phone_key(tenant, lead.phone), None)
+        if lead.session_id:
+            self._session_index.pop(self._session_key(tenant, lead.session_id), None)
+        self._maybe_snapshot()
+        return True
+
+    def find_by_session(self, tenant: str, session_id: str) -> Optional[Dict[str, Any]]:
+        if not session_id:
+            return None
+        if _using_postgres():
+            tenant_key = _pg_tenant(tenant)
+            with session_store.postgres_connection(tenant_key) as con:
+                row = con.execute(
+                    "SELECT id, payload FROM v7_private.crm_records "
+                    "WHERE tenant=%s AND payload->>'session_id'=%s LIMIT 1",
+                    (tenant_key, session_id),
+                ).fetchone()
+            return _pg_payload(row, tenant_key)
+        lead_id = self._session_index.get(self._session_key(tenant, session_id))
+        return self.get_lead(tenant, lead_id) if lead_id else None
+
     # -------- internal helpers --------
 
     @staticmethod
@@ -362,6 +401,7 @@ class CRMService:
                     (tenant_key, session_id),
                 ).fetchone()
             lead = _pg_payload(row, tenant_key)
+            created = lead is None
             if lead is None:
                 now = _now_iso()
                 lead = {
@@ -382,6 +422,8 @@ class CRMService:
                 lead["updated_at"] = _now_iso()
             lead["conversations"] = [*(lead.get("conversations") or []), *_conversation_entries(messages)]
             _pg_save(con, tenant_key, lead)
+        lead = dict(lead)
+        lead["created"] = created
         return lead
 
     def _maybe_snapshot(self) -> None:

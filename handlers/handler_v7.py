@@ -221,11 +221,12 @@ class MessageHandlerV7:
                 self.website_knowledge = current_website_knowledge(knowledge, self.business_profile.get('website'))
             except (FileNotFoundError, ValueError):
                 pass
-            from service.conversion_actions import ActionError, load_actions
+            from service.conversion_actions import ActionError, attach_booking_destination, load_actions
             try:
                 self.sales_actions = load_actions(storage, storage.tenant_key)
             except ActionError:
                 pass
+            self.website_destinations = attach_booking_destination(self.website_destinations, self.sales_actions)
         if storage is not None:
             try:
                 storage.read_json(storage.tenant_key, 'business_core.json')
@@ -295,9 +296,10 @@ class MessageHandlerV7:
             lambda: load(storage, self.tenant_key), [])
         # Action enablement is deliberately not cached. Its loader validates
         # current configuration; malformed/revoked actions fail closed.
-        from service.conversion_actions import load_actions
+        from service.conversion_actions import attach_booking_destination, load_actions
         local.sales_actions = self._optional_source('action_snapshot',
             lambda: load_actions(storage, self.tenant_key), {})
+        local.website_destinations = attach_booking_destination(local.website_destinations, local.sales_actions)
         return local
 
     def handle(self, user_text: str, ctx: Any, sess: Dict[str, Any]) -> Dict[str, Any]:

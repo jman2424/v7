@@ -1056,6 +1056,40 @@
     if(isCurrentWorkspace(result.activeLoad))activityStatus=refreshed?'Lead updated.':'Lead status was saved. Refresh sales activity to load the latest totals.';
   }
 
+  async function exportLead(leadId: string) {
+    activityStatus = 'Preparing customer export...';
+    const response = await fetch(`/admin/api/leads/${encodeURIComponent(leadId)}/export?tenant=${encodeURIComponent(tenant)}`, {credentials:'same-origin'});
+    const data = await response.json();
+    if (!response.ok) {
+      activityStatus = data.error || 'Could not export this customer.';
+      return;
+    }
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `customer-${leadId}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    activityStatus = 'Customer export downloaded.';
+  }
+
+  async function eraseLead(leadId: string) {
+    if (!confirm('Erase this customer’s saved conversation and lead records for this business? This cannot be undone.')) return;
+    activityStatus = 'Erasing customer records...';
+    const result = await mutateWorkspace(`/admin/api/leads/${encodeURIComponent(leadId)}?tenant=${encodeURIComponent(tenant)}`, {
+      method: 'DELETE', headers: { 'X-CSRF-Token': csrf }, credentials: 'same-origin'
+    }, message => { activityStatus = message; });
+    if (!result || !isCurrentWorkspace(result.activeLoad)) return;
+    const { response, data } = result;
+    if (!response.ok) {
+      activityStatus = data.error || 'Could not erase this customer.';
+      return;
+    }
+    insights = { ...insights, leads: insights.leads.filter((lead) => lead.lead_id !== leadId) };
+    activityStatus = 'Customer records erased.';
+  }
+
   async function restoreSession() {
     const requestedTenant = new URLSearchParams(window.location.search).get('tenant');
     const validRequestedTenant = requestedTenant && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(requestedTenant) ? requestedTenant : null;
@@ -2026,7 +2060,7 @@
             <div class="workspace-toolbar"><a class="secondary" href={(import.meta.env.DEV?'/api':'')+'/analytics/export.csv?tenant='+encodeURIComponent(tenant)}>Export leads</a><label>Find a customer<input type="search" bind:value={salesQuery} placeholder="Name or phone…"/></label><label>Stage<select bind:value={salesStage}><option value="all">All stages</option>{#each leadStatuses as status}<option value={status}>{status}</option>{/each}</select></label></div>
             <div class="list-heading"><h3>Customer follow-ups</h3><span>{insights.sales_funnel.contacts_captured} contacts shared in 7d</span></div>
             {#each insights.leads as lead}
-              {#if (salesStage==='all'||lead.status===salesStage)&&matches(salesQuery,lead.name,lead.phone)}<div class="lead-row" id={recordAnchor('pipeline',lead.lead_id)}><div><strong>{lead.name || lead.phone || 'Contact details not supplied'}</strong><span>{lead.name && lead.phone ? lead.phone : 'Customer enquiry'}</span></div><div><select value={lead.status} disabled={insightsBusy||!user.permissions?.includes('customers.read')} aria-label={`Status for ${lead.name || lead.phone || 'lead'}`} on:change={(event) => updateLeadStatus(lead.lead_id, event.currentTarget.value as LeadStatus)}>{#each leadStatuses as status}<option value={status}>{status}</option>{/each}</select><time datetime={lead.updated_utc}>{formatActivityDate(lead.updated_utc)}</time></div></div>{/if}
+              {#if (salesStage==='all'||lead.status===salesStage)&&matches(salesQuery,lead.name,lead.phone)}<div class="lead-row" id={recordAnchor('pipeline',lead.lead_id)}><div><strong>{lead.name || lead.phone || 'Contact details not supplied'}</strong><span>{lead.name && lead.phone ? lead.phone : 'Customer enquiry'}</span></div><div><select value={lead.status} disabled={insightsBusy||!user.permissions?.includes('customers.read')} aria-label={`Status for ${lead.name || lead.phone || 'lead'}`} on:change={(event) => updateLeadStatus(lead.lead_id, event.currentTarget.value as LeadStatus)}>{#each leadStatuses as status}<option value={status}>{status}</option>{/each}</select><button type="button" class="secondary" disabled={insightsBusy||!user.permissions?.includes('customers.read')} on:click={() => exportLead(lead.lead_id)}>Export</button><button type="button" class="secondary" disabled={insightsBusy||!user.permissions?.includes('customers.read')} on:click={() => eraseLead(lead.lead_id)}>Erase</button><time datetime={lead.updated_utc}>{formatActivityDate(lead.updated_utc)}</time></div></div>{/if}
             {:else}
               <p class="empty-state">New customer conversations will appear here.</p>
             {/each}

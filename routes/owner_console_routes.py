@@ -69,9 +69,9 @@ def _authorize_section(section):
     try:
         user = management_user()
     except Unauthorized:
-        if tenant is None:
-            tenant = container.storage.canonical_tenant_key(Storage.validate_tenant_key(container.settings.BUSINESS_KEY))
-        destination = {'next': requested_section, 'tenant': tenant}
+        destination = {'next': requested_section}
+        if tenant is not None:
+            destination['tenant'] = tenant
         for key in ('view','panel'):
             if request.args.get(key):
                 destination[key]=request.args[key]

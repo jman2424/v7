@@ -13,7 +13,7 @@ RESOURCE_PAGES: dict[str, Solution] = {
         'audience': 'For business owners checking integration requirements before setup or purchase.',
         'sections': [
             {'heading': 'Website chat and approved destinations', 'paragraphs': [
-                'The workspace provides the embed snippet and guidance; optional one-time assistance is a paid add-on. Your team or website developer adds it to a website you control and approves its origin. Website editing and custom development are separate. Configure the widget name, branding, greeting and business knowledge. Test on the actual website, including a phone, before sharing it with visitors.',
+                'The workspace provides the embed snippet and owner install guides for WordPress, Shopify, Wix and Squarespace. Optional one-time assistance is a paid add-on. Many owners can paste the snippet themselves on a website they control and approve its origin. Website editing and custom development are separate. Configure the widget name, branding, greeting and business knowledge. Test on the actual website, including a phone, before sharing it with visitors.',
                 'Approved destinations let the assistant offer a button to a relevant product, checkout, booking or support page. A visitor clicking a button opens that destination; it does not prove that an order, payment or booking was completed there.',
             ]},
             {'heading': 'WhatsApp needs a provider connection', 'paragraphs': [
@@ -152,6 +152,102 @@ RESOURCE_PAGES: dict[str, Solution] = {
         'caution': 'Results depend on your information, configuration and team follow-up. V7 does not guarantee sales, staff savings or successful outcomes, and additional business-system operations need an implemented connection.',
     },
 }
+
+def _install_guide(platform: str, title: str, steps: list[str], fallback: str) -> Solution:
+    return {
+        'title': f'Install V7 Chat on {platform} | Vertex Seven',
+        'description': f'Owner steps to add the V7 website chat to a {platform} site without writing code.',
+        'label': f'{platform} install',
+        'h1': f'Add V7 chat to your {platform} website',
+        'intro': f'These steps are for a business owner using {platform}. Copy the snippet from your V7 workspace after you approve the published website address.',
+        'quick_answer': f'Approve your {platform} website in the V7 workspace, copy the floating chat script, paste it using the {platform} site-wide code tool, publish, and send a test message on the live site.',
+        'audience': f'For {platform} owners installing V7 website chat.',
+        'sections': [
+            {'heading': 'Before you start', 'paragraphs': [
+                'Sign in to the V7 console, open Website widget, and save the exact published website address. Copy the floating chat script. The code contains a public company identifier, never an API key.',
+                fallback,
+            ]},
+            {'heading': f'{platform} steps', 'paragraphs': steps},
+            {'heading': 'Check the live website', 'paragraphs': [
+                'Open the published site on a phone, start a chat and confirm the conversation appears in Conversations. If the chat does not appear, check the approved address, republish, and use the Implementation troubleshooting steps in the workspace.',
+            ]},
+        ],
+        'steps': [
+            {'title': 'Approve the website', 'description': 'Save the exact live address in Website widget settings.'},
+            {'title': 'Paste the snippet', 'description': f'Add the copied script with the {platform} site-wide code tool.'},
+            {'title': 'Test on the live site', 'description': 'Publish, send a test message and confirm it appears in the workspace.'},
+        ],
+        'caution': 'V7 does not log into your website builder or install the chat for you. Optional setup assistance does not include website installation.',
+    }
+
+
+RESOURCE_PAGES.update({
+    '/guides/install-website-chat': {
+        'title': 'Install V7 Chat on Your Website | Vertex Seven',
+        'description': 'Owner install guides for adding V7 website chat to WordPress, Shopify, Wix and Squarespace.',
+        'label': 'Website install',
+        'h1': 'Install V7 chat on the website you already use',
+        'intro': 'Most owners can add the chat themselves. Approve the live website address in the V7 workspace, copy the snippet, then follow the guide for your site builder.',
+        'quick_answer': 'Approve your published website in the V7 workspace, copy the floating chat script, paste it with your site builder’s site-wide code tool, publish, and send a test message. Guides are available for WordPress, Shopify, Wix and Squarespace.',
+        'audience': 'For business owners installing website chat without a developer.',
+        'sections': [
+            {'heading': 'Choose your website builder', 'paragraphs': [
+                'Use the WordPress guide if your site is on WordPress.com or a WordPress host. Use the Shopify guide for a Shopify storefront. Use the Wix or Squarespace guides for those builders.',
+                'If your plan cannot run custom scripts, copy the direct chat link from the workspace and add it as a normal website button.',
+            ]},
+            {'heading': 'What you need from V7', 'paragraphs': [
+                'Open Website widget or Implementation in the console. Save the exact live address, including https and www if customers use that form. Copy the floating script, embedded panel or direct chat link.',
+                'Optional one-time assistance can help with setup. It does not include installing the widget on your website.',
+            ]},
+        ],
+        'steps': [
+            {'title': 'Approve the website', 'description': 'Save the live address in the V7 workspace.'},
+            {'title': 'Follow your builder guide', 'description': 'Paste the snippet using WordPress, Shopify, Wix or Squarespace.'},
+            {'title': 'Test a live conversation', 'description': 'Publish, send a message and confirm it appears in Conversations.'},
+        ],
+        'caution': 'These guides describe the current V7 embed. Website-builder menus can change; if a menu name differs, use the builder’s site-wide custom-code or footer setting.',
+    },
+    '/guides/install-wordpress': _install_guide(
+        'WordPress',
+        'WordPress',
+        [
+            'Open the WordPress dashboard for the live site. Use the site-wide header or footer code tool, or add the script once in the theme footer.',
+            'WordPress.com needs a plugin-enabled plan for JavaScript. If the plan strips the code, use the direct chat link instead.',
+            'Publish, then open the live site and send a test message.',
+        ],
+        'If you cannot add scripts, copy the direct chat link from the workspace and add it as a normal button.',
+    ),
+    '/guides/install-shopify': _install_guide(
+        'Shopify',
+        'Shopify',
+        [
+            'In Shopify admin, open Online Store, then Themes. Duplicate the current theme before editing code.',
+            'Open Edit code, then layout/theme.liquid. Paste the floating script once, just before the closing body tag, and save.',
+            'Preview, publish, and test the storefront. Checkout pages do not use this theme file.',
+        ],
+        'Duplicate the theme first so you can restore the previous version if needed.',
+    ),
+    '/guides/install-wix': _install_guide(
+        'Wix',
+        'Wix',
+        [
+            'In the Wix dashboard, open Settings, then Custom Code. Add the floating script to all pages at Body – end.',
+            'Custom code depends on the Wix plan and site setup. If it is unavailable, add a button that opens the direct chat link.',
+            'Publish and test the live site, not only the editor preview.',
+        ],
+        'Approve the exact published Wix domain in Website widget settings, including www if customers use it.',
+    ),
+    '/guides/install-squarespace': _install_guide(
+        'Squarespace',
+        'Squarespace',
+        [
+            'Open Website, Pages, Custom Code, then Code Injection. Paste the floating script in the Footer field and save.',
+            'Code Injection depends on the Squarespace plan. If it is unavailable, add a button that opens the direct chat link.',
+            'Open the published site outside the editor and send a test message.',
+        ],
+        'If Code Injection is not on your plan, use the direct chat link as a normal website button.',
+    ),
+})
 
 # Illustrations use fictional enquiries and do not imply a completed integration.
 RESOURCE_PAGES['/guides/business-use-cases']['sections'].extend([

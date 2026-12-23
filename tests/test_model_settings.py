@@ -75,6 +75,10 @@ def test_reply_model_defaults_and_supported_choices(monkeypatch):
         assert model_settings.completion_options({'model': 'gpt-4o'}, purpose='rewriting',
             configuration={'model': model})['model'] == model
     assert model_settings.resolve_model('gpt-4o-mini-transcribe') == 'gpt-4o-mini-transcribe'
+    monkeypatch.setenv('OPENAI_MODEL', 'gpt-4.1-mini-2025-04-14')
+    assert model_settings.default_model() == model_settings.DEFAULT_MODEL
+    monkeypatch.setenv('OPENAI_MODEL', 'gpt-4o-2024-11-20')
+    assert model_settings.default_model() == 'gpt-6-luna'
     storage = Mock()
     storage.read_json.return_value = {'model': 'unknown'}
     with pytest.raises(ValueError, match='invalid_model_configuration'):

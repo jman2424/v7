@@ -11,7 +11,7 @@ def test_setup_scope_and_codes_override_old_installation_promises_for_platform_o
     assert platform_offer_knowledge.public_setup_policy('OTHER') is None
     policy = platform_offer_knowledge.public_setup_policy('VERTEX')
     assert policy['answer_complete'] is True
-    assert 'your team or website developer' in policy['answer']
+    assert 'owner install guides' in policy['answer']
     assert 'not included as a done-for-you implementation service' in policy['answer']
     assert 'SETUP' not in policy['answer'] and 'MHIGHSTREET' not in policy['answer']
     assert 'do not stack or cover AI credit' in policy['answer']
@@ -251,7 +251,7 @@ def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client,
         assert 'Business is £199/month' in also and '£224' in also
         assert 'Scale is £349/month' in ask('How much to pay for Scale in the first month?')
         setup = ask('Does your setup assistance install the widget for me?')
-        assert '£100' in setup and 'your team or website developer' in setup
+        assert '£100' in setup and 'owner install guides' in setup
         assert platform_offer_knowledge.automatic_buyer_answer('Is WhatsApp included?', None) is None
         assert not platform_offer_knowledge.automatic_buyer_answer(
             'How do I connect WhatsApp?', platform_offer_knowledge.public_plan_context('VERTEX'))

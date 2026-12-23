@@ -27,6 +27,11 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/guides/business-use-cases` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/guides/choosing-a-website-chatbot` | GET | `routes/public_seo_routes.py` · `buying_guide` |
 | `/guides/getting-started` | GET | `routes/public_seo_routes.py` · `setup_guide` |
+| `/guides/install-shopify` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/guides/install-squarespace` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/guides/install-website-chat` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/guides/install-wix` | GET | `routes/public_seo_routes.py` · `resource_page` |
+| `/guides/install-wordpress` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/integrations` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/llms-full.txt` | GET | `routes/public_seo_routes.py` · `llms_full_txt` |
 | `/llms.txt` | GET | `routes/public_seo_routes.py` · `llms_txt` |
@@ -173,7 +178,9 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/knowledge-review` | GET | `routes/admin_api_routes.py` · `api_knowledge_review` |
 | `/admin/api/kpis` | GET | `routes/admin_api_routes.py` · `api_kpis` |
 | `/admin/api/leads` | GET | `routes/admin_api_routes.py` · `api_leads` |
+| `/admin/api/leads/<string:lead_id>` | DELETE | `routes/admin_api_routes.py` · `api_lead_erase` |
 | `/admin/api/leads/<string:lead_id>` | PUT | `routes/admin_api_routes.py` · `api_lead_status_put` |
+| `/admin/api/leads/<string:lead_id>/export` | GET | `routes/admin_api_routes.py` · `api_lead_export` |
 | `/admin/api/message-limits` | GET | `routes/admin_platform_api.py` · `api_message_limits_get` |
 | `/admin/api/message-limits` | PUT | `routes/admin_platform_api.py` · `api_message_limits_put` |
 | `/admin/api/mode` | POST | `routes/admin_api_routes.py` · `api_mode_set` |

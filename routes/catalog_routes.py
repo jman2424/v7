@@ -18,7 +18,7 @@ from service import webhook_inbox
 bp = Blueprint("catalog", __name__)
 
 
-def _verify_catalog_signature(raw):
+def _verify_catalog_signature(raw, tenant=None):
     secret = os.getenv("CATALOG_WEBHOOK_SECRET", "")
     if not secret:
         return False
@@ -35,7 +35,10 @@ def _verify_catalog_signature(raw):
             return False
     except (ValueError, KeyError):
         return False
-    expected = hmac.new(secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
+    signed = timestamp.encode() + b"." + raw
+    if tenant:
+        signed = timestamp.encode() + b"." + tenant.encode() + b"." + raw
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected.encode(), supplied.encode())
 
 
@@ -51,10 +54,16 @@ def catalog_webhook():
     if request.method == "GET":
         require_permission("offerings.read")
         return jsonify(_read(authorized_tenant(request.args.get("tenant"))))
-    if not _verify_catalog_signature(request.get_data()):
-        abort(403)
+    raw = request.get_data()
+    tenant_arg = None
     if request.args:
-        abort(400)
+        if set(request.args) != {"tenant"}:
+            abort(400)
+        tenant_arg = request.args.get("tenant") or ""
+        if not tenant_arg:
+            abort(400)
+    if not _verify_catalog_signature(raw, tenant_arg):
+        abort(403)
     payload = request.get_json(silent=True)
     if (not isinstance(payload, dict) or set(payload) != {"rows"}
             or not isinstance(payload["rows"], list) or not 1 <= len(payload["rows"]) <= 10000):
@@ -71,9 +80,15 @@ def catalog_webhook():
         categories.setdefault(row["category"].strip(), []).append(
             {key: row.get(key, "").strip() for key in ("name", "price_str", "subcategory", "stock")})
     c = get_container()
-    tenant = c.settings.BUSINESS_KEY
+    tenant = tenant_arg or c.settings.BUSINESS_KEY
+    try:
+        tenant = c.storage.validate_tenant_key(tenant)
+    except ValueError:
+        abort(400)
+    if not c.storage.tenant_exists(tenant):
+        abort(404)
     signature_parts = dict(part.strip().split("=", 1) for part in request.headers["X-Catalog-Signature"].split(","))
-    delivery = hashlib.sha256(signature_parts["t"].encode() + b"." + request.get_data()).hexdigest()
+    delivery = hashlib.sha256(signature_parts["t"].encode() + b"." + raw).hexdigest()
     state, cached = webhook_inbox.claim(tenant, "catalog", delivery)
     if state == "done":
         return jsonify(json.loads(cached))

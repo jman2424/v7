@@ -169,6 +169,7 @@ table { font-variant-numeric: tabular-nums; }
   background: var(--v7-surface); color: var(--v7-ink); box-shadow: var(--v7-shadow-float);
 }
 .site-cookie-banner[hidden] { display: none; }
+body:has(#site-cookie-banner:not([hidden])) { padding-block-end: 18rem; }
 #public-site-widget > div { z-index: 900 !important; }
 #public-site-widget[hidden] { display: none; }
 .site-cookie-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--v7-space-3); }
@@ -323,6 +324,7 @@ table { font-variant-numeric: tabular-nums; }
 .policy form[action="/contact"] button[type="submit"]:hover { background: var(--v7-accent); border-color: var(--v7-accent); }
 .table-wrap, .table-scroll { max-width: 100%; overflow-x: auto; }
 .policy table { width: 100%; border-collapse: collapse; font-size: var(--v7-text-sm); text-align: start; }
+.policy caption { caption-side: top; padding: 0 0.75rem 0.5rem; font-weight: 700; text-align: start; }
 .policy th, .policy td { padding: 0.625rem 0.75rem; border-block-end: 1px solid var(--v7-line); text-align: start; vertical-align: top; }
 .page-contents { margin-block: var(--v7-space-5); padding: var(--v7-space-5); border-radius: var(--v7-radius-panel); background: var(--v7-canvas); }
 .page-contents strong { font-size: var(--v7-text-sm); font-weight: 700; }
@@ -368,7 +370,9 @@ table { font-variant-numeric: tabular-nums; }
   .quick-answer { padding: var(--v7-space-4) var(--v7-space-5); }
   .error-links { grid-template-columns: minmax(0, 1fr); }
   .site-footer { padding-block: var(--v7-space-6); }
-  .site-cookie-banner { inset-inline: 0.75rem; inset-block-end: max(0.75rem, env(safe-area-inset-bottom)); width: auto; max-height: calc(100dvh - 1.5rem); padding: var(--v7-space-4); }
+  .site-cookie-banner { inset-inline: 0.75rem; inset-block-end: max(0.75rem, env(safe-area-inset-bottom)); width: auto; max-height: min(42dvh, 18rem); padding: var(--v7-space-3); gap: var(--v7-space-2); }
+  .site-cookie-banner .site-cookie-options p { display: none; }
+  body:has(#site-cookie-banner:not([hidden])) { padding-block-end: 14rem; }
 }
 @media (max-width: 400px) {
   .site-header, .site-header .header-actions { gap: 0.25rem; }

@@ -1,5 +1,6 @@
 """Public search metadata must never enumerate tenant or management content."""
 import json
+import re
 import struct
 from decimal import Decimal
 from html.parser import HTMLParser
@@ -334,8 +335,9 @@ def test_sitemap_lists_only_known_public_pages(seo_client):
         + [ORIGIN + "/solutions/" + slug for slug in SOLUTIONS]
         + [ORIGIN + path for path in RESOURCE_PAGES]
         + [ORIGIN + path for path in COMPARISON_PAGES]
+        + [ORIGIN + "/privacy", ORIGIN + "/terms", ORIGIN + "/cookies", ORIGIN + "/acceptable-use"]
     )
-    assert len(locations) == 22
+    assert len(locations) == 31
     assert all("?" not in location for location in locations)
     assert "EXAMPLE" not in response.text
     assert "untrusted.example" not in response.text
@@ -416,7 +418,11 @@ def test_resource_pages_are_public_linked_and_describe_distinct_workflows(seo_cl
 def test_resource_pages_are_discoverable_from_home_and_keep_capability_boundaries(seo_client):
     home = PublicAnchors()
     home.feed(seo_client.get('/').text)
-    assert set(RESOURCE_PAGES) == {'/integrations', '/security', '/guides/business-knowledge', '/guides/business-use-cases'}
+    assert set(RESOURCE_PAGES) == {
+        '/integrations', '/security', '/guides/business-knowledge', '/guides/business-use-cases',
+        '/guides/install-website-chat', '/guides/install-wordpress', '/guides/install-shopify',
+        '/guides/install-wix', '/guides/install-squarespace',
+    }
     assert all(any(link['href'] == path for link in home.links) for path in RESOURCE_PAGES)
     pages = {path: seo_client.get(path).text for path in RESOURCE_PAGES}
     assert 'does not currently complete payments, refunds, order changes or external calendar changes' in pages['/integrations']
@@ -428,7 +434,7 @@ def test_resource_pages_are_discoverable_from_home_and_keep_capability_boundarie
     policy_links.feed(pages['/security'])
     assert any(link['href'] == '/privacy' for link in policy_links.links)
     assert any(link['href'] == '/cookies' for link in policy_links.links)
-    assert len({page['title'] for page in RESOURCE_PAGES.values()}) == 4
+    assert len({page['title'] for page in RESOURCE_PAGES.values()}) == 9
     assert seo_client.get('/guides/not-a-public-resource').status_code == 404
     assert seo_client.get('/integrations/EXAMPLE').status_code == 404
 
@@ -677,3 +683,45 @@ def test_public_usage_rates_do_not_show_unverified_rates(seo_client, monkeypatch
     assert 'Current GBP usage rates are temporarily unavailable' in body
     assert 'wait for rates to be available before adding credit' in body
     assert 'Text processing' not in body
+
+
+def test_public_copy_uses_uk_catalogue_whatsapp_and_named_referral(seo_client):
+    pages = {
+        path: seo_client.get(path).text
+        for path in ['/', '/about', '/pricing', '/solutions/website-chatbot',
+                     '/solutions/ai-chatbot-software', '/solutions/sales-chatbot',
+                     '/solutions/conversational-ai-platform',
+                     '/solutions/ai-product-recommendation-chatbot']
+    }
+    for path, html in pages.items():
+        assert re.search(r'\bcatalog\b', html, re.I) is None, path
+    pricing = pages['/pricing']
+    quick = pricing.split('Quick answer', 1)[1].split('</aside>', 1)[0]
+    assert 'WhatsApp' in quick
+    assert 'whatsapp' not in quick
+    assert 'phone (experimental)' not in quick
+    assert 'experimental phone calling' in quick
+    home = pages['/']
+    assert "the referred business's first successful subscription payment" in home
+    assert 'after its first successful subscription payment' not in home
+
+
+def test_desktop_marketing_navigation_matches_across_public_pages(seo_client):
+    home = seo_client.get('/').text
+    pricing = seo_client.get('/pricing').text
+    for label in ('Platform', 'Solutions', 'How it works', 'Pricing', 'FAQs'):
+        assert f'>{label}</a>' in home
+        assert f'>{label}</a>' in pricing
+    assert 'Buying guide' not in pricing.split('</header>', 1)[0]
+
+
+def test_pricing_page_includes_plan_offer_structured_data(seo_client):
+    page = HomeStructuredData()
+    page.feed(seo_client.get('/pricing').text)
+    products = [json.loads(script['text']) for script in page.scripts
+                if json.loads(script['text']).get('@type') == 'Product']
+    assert len(products) == 1
+    assert products[0]['url'] == ORIGIN + '/pricing'
+    assert {offer['name'] for offer in products[0]['offers']} == {
+        'V7 Agents Starter', 'V7 Agents Business', 'V7 Agents Scale'
+    }

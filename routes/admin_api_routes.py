@@ -58,6 +58,7 @@ _PUBLIC_ACTION_ERRORS = (
     'Invalid consultation slot time', 'Invalid consultation slot label',
     'Invalid quote settings', 'Invalid callback settings',
     'Enter a public HTTPS team support link without query parameters.',
+    'Enter a public HTTPS booking page link.',
 )
 
 
@@ -91,7 +92,8 @@ def _require_admin_session() -> None:
         "api_platform_promotions_get": "offers.read", "api_platform_promotions_put": "offers.write",
         "api_errors": "errors.read", "api_questions": "conversations.read",
         "api_conversations": "conversations.read", "api_leads": "customers.read",
-        "api_lead_status_put": "customers.read", "api_action_requests_get": "customers.read",
+        "api_lead_status_put": "customers.read", "api_lead_export": "customers.read",
+        "api_lead_erase": "customers.read", "api_action_requests_get": "customers.read",
         "api_accounts_get": "users.read", "api_integrations": "integrations.read",
         "api_whatsapp_qr": "integrations.read", "api_platform": "platform.read",
         "api_business_channels_get": "integrations.read", "api_business_email_setup_get": "integrations.read",
@@ -1616,6 +1618,30 @@ def api_lead_status_put(lead_id: str):
         return jsonify({"error": "lead_not_found"}), 404
     _audit("lead.status", f"{tenant}/lead-status", after={"status": status})
     return jsonify({"ok": True, "status": status})
+
+
+@bp.get("/leads/<string:lead_id>/export")
+def api_lead_export(lead_id: str):
+    if not lead_id or len(lead_id) > 256:
+        return jsonify({"error": "invalid_lead_id"}), 400
+    from service.customer_privacy import export_customer
+    payload = export_customer(get_container().for_tenant(_tenant()), _tenant(), lead_id)
+    if payload is None:
+        return jsonify({"error": "lead_not_found"}), 404
+    _audit("lead.export", f"{_tenant()}/lead-export", after={"lead_id": lead_id})
+    return jsonify(payload)
+
+
+@bp.delete("/leads/<string:lead_id>")
+def api_lead_erase(lead_id: str):
+    if not lead_id or len(lead_id) > 256:
+        return jsonify({"error": "invalid_lead_id"}), 400
+    from service.customer_privacy import erase_customer
+    tenant = _tenant()
+    if not erase_customer(get_container().for_tenant(tenant), tenant, lead_id):
+        return jsonify({"error": "lead_not_found"}), 404
+    _audit("lead.erase", f"{tenant}/lead-erase", after={"lead_id": lead_id})
+    return jsonify({"ok": True})
 
 @bp.get("/conversations")
 def api_conversations():

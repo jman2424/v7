@@ -186,10 +186,10 @@ def test_14_and_15_wordpress_plain_english_without_repetition(client, monkeypatc
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, "I don't know how to edit WordPress. How do I add this to my website?")
         reply = res['reply']
-        assert reply.startswith('You’ll need whoever manages your website (or a web developer)')
+        assert reply.startswith('You can paste one short chat script from your V7 workspace into WordPress')
         assert 'approved-origin' not in reply.lower()
         assert 'embed snippet' not in reply.lower()
-        assert reply.lower().count('developer') == 1
+        assert 'owner guides' in reply.lower()
         assert res['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
 
 

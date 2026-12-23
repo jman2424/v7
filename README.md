@@ -67,12 +67,20 @@ gunicorn -c gunicorn.conf.py 'app:create_app()'
 ### Render
 
 `render.yaml` deploys the Flask web service with the existing `EXAMPLE` tenant,
-binds Gunicorn to Render's `PORT`, and performs liveness checks at `/health`.
+binds Gunicorn to Render's `PORT`, and performs readiness checks at `/ready`.
 It also declares a persistent `/var/data` disk for tenant configuration,
 accounts, leads, analytics, and audit data. Render generates `SECRET_KEY` when
 it first creates the service. Add the WhatsApp, OpenAI, and billing secrets
 marked `sync: false` in the Render dashboard; Blueprint updates intentionally
 do not overwrite existing secret values.
+
+Background workers stay off in `render.yaml`. Enable them only after the matching
+setup is verified: `V7_CHANNEL_WORKER` for email and phone queues,
+`V7_APPLICATION_WORKER` for application mail, `V7_AI_BUDGET_WORKER` for budget
+bookkeeping, and `V7_SYNC_WORKER` for scheduled store and website checks. These
+loops run in the existing web process. Leaving them off does not change the
+declared Render plan, but scheduled work and queued email/phone replies will not
+run. See [operations](docs/operations/operations.md).
 
 Render's Free plan has no persistent disk: SQLite/file-backed owner edits and
 lead data are not durable across restarts. The first SQLite start with
@@ -374,13 +382,15 @@ are unchanged. See [security and recovery](docs/operations/security.md).
 
 The `/console/subscription` page shows Starter at GBP 99/month, Business at GBP 199/month and Scale at GBP
 349/month, before VAT. Starter includes website chat, Business adds email and
-WhatsApp is planned for Scale, which is coming soon. Optional one-time setup
+WhatsApp, and Scale adds experimental phone calling. Optional one-time setup
 assistance is GBP 100 before any applicable VAT. Plan tiers set location and staff
-limits. AI processing uses separately purchased prepaid credit; no credit is
-included and monthly conversation and message counters are not quotas. Paid
-requests pause when there is insufficient credit. Optional automatic recharge
-requires explicit authorisation and platform availability. Existing contracts
-retain their financial terms.
+limits. AI processing uses separately purchased prepaid credit in £10, £25 or £50
+packs; no credit is included and monthly conversation and message counters are
+not quotas. Paid requests pause when there is insufficient credit. Optional
+automatic recharge requires explicit authorisation and platform availability.
+Existing contracts retain their financial terms. With the default
+`V7_VAT_REGISTERED=false`, displayed GBP prices are the final amounts and VAT is
+not charged.
 
 Only platform administrators create tenants and see the all-company subscription
 list. Owners see their own billing; staff need explicit view_costs and/or

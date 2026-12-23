@@ -51,14 +51,22 @@ send still has the normal 60-second limit.
 
 ## Access model
 
+The public signup journey is: apply, verify the email code, sign in and set up
+an authenticator, wait for business approval, then choose a plan and pay. No
+payment is taken with the application. Eligible standard businesses can be
+approved automatically when auto-screening is enabled; flagged or mixed
+activities wait for a personal review. Every management account still requires
+an authenticator at sign-in.
+
 1. An applicant submits email, password, company key and either owner or join.
    Signup, account management and sign-in accept email addresses up to 254 characters.
    Account creation validates ASCII mailbox syntax before storing credentials.
 2. A code is emailed, valid for ten minutes and five attempts. The browser receives
    only an opaque request ID. Passwords use scrypt; codes use keyed hashes.
 3. Verified owners receive a clean, payment-gated workspace. They must sign in with
-   password and authenticator, then pay through Subscription. Business data edits,
-   team management and agent use unlock only after verified Stripe payment records.
+   password and authenticator, then wait for business approval before paying
+   through Subscription. Business data edits, team management and agent use
+   unlock only after verified Stripe payment records.
 4. Verified join requests appear in the tenant owner's **Team access** section.
    Approval creates `business_staff` with no cost or subscription permissions.
    Rejection creates no account. Applicants can refresh signup status to check the

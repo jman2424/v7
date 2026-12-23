@@ -44,7 +44,7 @@ def _start_time(value: str) -> datetime:
 def validate_actions_config(data: Any) -> dict[str, Any]:
     """Validate owner settings, including unique IDs and timezone-aware slots."""
     if (not isinstance(data, dict) or not _ACTIONS <= set(data)
-            or set(data) - _ACTIONS - {'team_support_url'}):
+            or set(data) - _ACTIONS - {'team_support_url', 'booking_url'}):
         raise ValueError("Expected consultation, quote and callback settings")
     consultation = data["consultation"]
     if (not isinstance(consultation, dict) or not {'enabled', 'slots'} <= set(consultation)
@@ -86,6 +86,17 @@ def validate_actions_config(data: Any) -> dict[str, Any]:
             except ValueError:
                 raise ValueError('Enter a public HTTPS team support link without query parameters.') from None
         data = {**data, 'team_support_url': url.strip()}
+    if 'booking_url' in data:
+        url = data['booking_url']
+        if not isinstance(url, str) or len(url) > 1024:
+            raise ValueError('Enter a public HTTPS booking page link.')
+        if url.strip():
+            from service.website_destinations import validate
+            try:
+                url = validate([{'id': 'booking', 'label': 'Book here', 'url': url.strip()}])[0]['url']
+            except ValueError:
+                raise ValueError('Enter a public HTTPS booking page link.') from None
+        data = {**data, 'booking_url': url.strip()}
     return data
 
 
@@ -108,6 +119,42 @@ def team_support_url(storage: Any, tenant: str) -> str:
         return load_actions(storage, tenant).get('team_support_url', '')
     except ActionError:
         return ''
+
+
+def booking_url(storage: Any, tenant: str) -> str:
+    """Return the tenant owner's existing booking page, if configured."""
+    try:
+        return load_actions(storage, tenant).get('booking_url', '')
+    except ActionError:
+        return ''
+
+
+def booking_destination(actions: Any) -> dict[str, Any] | None:
+    """Public navigation target for a configured external booking page."""
+    url = actions.get('booking_url', '') if isinstance(actions, dict) else ''
+    if not isinstance(url, str) or not url:
+        return None
+    return {
+        'id': 'v7_booking',
+        'label': 'Book here',
+        'url': url,
+        'purpose': (
+            'Customers who want to book, schedule an appointment, consultation or viewing '
+            'on this business\'s existing booking page. Opening the page does not confirm a booking in V7.'
+        ),
+        'enabled': True,
+    }
+
+
+def attach_booking_destination(destinations: Any, actions: Any) -> list[dict[str, Any]]:
+    """Add the booking page to approved destinations without duplicating an owner link."""
+    rows = [row for row in destinations if isinstance(row, dict)] if isinstance(destinations, list) else []
+    target = booking_destination(actions)
+    if target is None:
+        return rows
+    if any(row.get('url') == target['url'] or row.get('id') == target['id'] for row in rows):
+        return rows
+    return [*rows, target]
 
 
 def _database() -> sqlite3.Connection:
@@ -313,6 +360,12 @@ def _submit_action_postgres(storage, tenant, *, action, name, contact, details,
              name, contact, details, status, datetime.now(timezone.utc).isoformat(),
              key, fingerprint),
         )
+    try:
+        from service.owner_notifications import notify
+        notify(tenant, action, reference,
+               f"A customer submitted a {action} request. Review it in your workspace.")
+    except Exception:
+        pass
     return {"ok": True, "status": status, "reference": reference}
 
 
@@ -397,6 +450,12 @@ def submit_action(storage: Any, tenant: str, payload: dict[str, Any], ip_digest:
              key, fingerprint),
         )
         db.commit()
+        try:
+            from service.owner_notifications import notify
+            notify(tenant, action, reference,
+                   f"A customer submitted a {action} request. Review it in your workspace.")
+        except Exception:
+            pass
         return {"ok": True, "status": status, "reference": reference}
     except sqlite3.IntegrityError:
         db.rollback()

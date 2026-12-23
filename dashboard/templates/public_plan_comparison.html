@@ -4,7 +4,7 @@
       <aside class="referral-offer" aria-labelledby="starter-total-title">
         <div><h3 id="starter-total-title">What would I pay in my first month?</h3>
         <p>Starter is <strong>£{{ '%.2f' | format(starter.monthly_pence * tax_multiplier / 100) }} a month</strong> for website chat. AI replies use separate prepaid credit. Add {{ '£%.0f' | format(first_pack / 100) }} of credit (one-off or monthly scheduled) and your first month comes to <strong>£{{ '%.2f' | format((starter.monthly_pence + first_pack) * tax_multiplier / 100) }}</strong>{% if subscription_vat_percent %} including VAT{% endif %}, before any discounts or optional setup help.</p>
-        <p>Apply first. You only pay after approval. You can set up monthly scheduled AI credit (£10, £25 or £50/month) or buy one-off packs in AI Budget at any time. Optional setup help guides you through setup; it does not include installing it for you.</p></div>
+        <p>Apply first. Verify your email, sign in and set up an authenticator, then wait for approval. Eligible businesses can be approved automatically; others wait for a personal review. You only pay after approval. You can set up monthly scheduled AI credit (£10, £25 or £50/month) or buy one-off packs in AI Budget at any time. Optional setup help guides you through setup; it does not include installing it for you.</p></div>
       </aside>
       <div class="feature-grid pricing-plans">
         {% for plan in subscription_plans %}
@@ -20,15 +20,15 @@
         {% endfor %}
       </div>
       <aside class="referral-offer" aria-labelledby="assistance-title"><div><h3 id="assistance-title">Optional setup assistance — £100 once</h3><p>{% if setup_assistance_available is defined and not setup_assistance_available %}<strong>New setup assistance is temporarily paused.</strong> You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.</p><p>{% endif %}Help importing your business data, improving AI answers, and guidance for email and WhatsApp setup where included in your plan.</p><p>Website import requires your permission and your review of the public content before use. Assistance is a separate, optional one-time purchase after approval. You can set up V7 yourself.</p>{% if subscription_vat_percent %}<p>£120 including 20% VAT, before any accepted discount.</p>{% else %}<p>No VAT is currently charged.</p>{% endif %}<a href="/terms#setup-assistance">Setup assistance and website import terms</a></div></aside>
-      <p class="pricing-note">Your workspace includes the embed snippet and guidance; your team or website developer adds it to your website. One-time assistance is an optional add-on.</p>
-      <p class="pricing-note">A short business application and personal approval are required before payment. Existing customers can manage subscriptions from their workspace.</p>
+      <p class="pricing-note">Your workspace includes the embed snippet and owner install guides for WordPress, Shopify, Wix and Squarespace. One-time assistance is an optional add-on.</p>
+      <p class="pricing-note">A short business application is required before payment. Eligible businesses can be approved automatically; others wait for a personal review. Existing customers can manage subscriptions from their workspace.</p>
       {% if not subscription_vat_percent %}<p class="pricing-note">Prices shown are final GBP amounts. VAT is not currently charged.</p>{% endif %}
       <p class="pricing-note">Read the <a href="/terms#cancellation">cancellation terms</a>, <a href="/terms#refunds">how to request a refund</a> and <a href="/terms#receipts">where to find invoices and receipts</a>.</p>
       {% if referral_offer is defined and referral_offer.enabled %}
       <aside class="referral-offer" aria-labelledby="referral-offer-title">
         <div><p class="offer-label">REFER A BUSINESS</p><h3 id="referral-offer-title"><span>{{ referral_offer.percent }}%</span> <span>off one subscription month for both businesses</span></h3>
         <p><span>New businesses also receive</span> {{ referral_offer.joining_setup_percent }}% <span>off unpaid setup assistance.</span></p>
-        <p><span>You earn your reward after its first successful subscription payment, including</span> {{ referral_offer.percent }}% <span>off your unpaid assistance fee.</span></p>
+        <p><span>You earn your reward after the referred business's first successful subscription payment, including</span> {{ referral_offer.percent }}% <span>off your unpaid assistance fee.</span></p>
         <p class="referral-terms">To claim a referral discount, accept the referral before your first checkout. Discounts do not stack or apply to AI credit. Already-paid assistance fees are not refunded.</p></div>
         <a class="button button-dark" href="/console/account">Get your referral link</a>
       </aside>

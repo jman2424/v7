@@ -17,8 +17,8 @@
 One-time assistance is an optional add-on: guided help with setup, without Vertex
 Seven signing in to the business's accounts. A business that sets itself up does
 not need it, and it is never required to activate. The workspace supplies the
-embed snippet and guidance; the business's team or website developer installs
-the widget. Website edits,
+embed snippet and owner install guides for WordPress, Shopify, Wix and
+Squarespace. Website edits,
 custom development and third-party integrations are separate work, not included
 done-for-you implementation.
 
