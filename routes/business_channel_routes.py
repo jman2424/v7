@@ -102,8 +102,11 @@ _NEURAL_VOICES = {
 
 # Instant spoken shortcuts (avoid LLM round-trips for clear farewells or transfer requests).
 _SPOKEN_SEPARATORS = re.compile(r'[\s,!.]+')
+_GOODBYE_LEAD_INS = frozenset({
+    'ok', 'okay', 'no', 'nope', 'nah', 'all good', 'thank', 'thanks', 'thank you', 'thanks you',
+})
+_GOODBYE_MAX_WORDS = 6
 _SPOKEN_GOODBYE = re.compile(
-    r"(?:(?:ok(?:ay)?|no|nope|nah|all good|thanks?(?: you)?) )*"
     r"(?:good ?bye|bye(?: bye)?|that'?s (?:all|everything)|nothing else|"
     r"no more questions|end (?:the )?call|hang up|au revoir|adi[oó]s|auf wiederh[oö]ren)"
     r"(?: ?(?:thanks?(?: you)?|bye))?",
@@ -119,8 +122,19 @@ _SPOKEN_HANDOVER = re.compile(
 
 
 def _is_spoken_goodbye(text):
-    """Match a farewell after collapsing separators, so matching time stays linear."""
-    return _SPOKEN_GOODBYE.fullmatch(_SPOKEN_SEPARATORS.sub(' ', text).strip()) is not None
+    """Step over polite lead-ins once, then match only the short farewell that is left."""
+    words = _SPOKEN_SEPARATORS.sub(' ', text).strip().split(' ')
+    start = 0
+    while start < len(words):
+        if len(words) - start <= _GOODBYE_MAX_WORDS and _SPOKEN_GOODBYE.fullmatch(' '.join(words[start:])):
+            return True
+        if ' '.join(words[start:start + 2]).lower() in _GOODBYE_LEAD_INS:
+            start += 2
+        elif words[start].lower() in _GOODBYE_LEAD_INS:
+            start += 1
+        else:
+            return False
+    return False
 
 
 def _voice_for(language, style='standard'):

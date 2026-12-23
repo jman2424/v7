@@ -203,7 +203,8 @@ def test_spoken_goodbye_phrases(spoken, expected):
     assert _is_spoken_goodbye(spoken) is expected
 
 
-@pytest.mark.parametrize('hostile', ['bye' + '\t' * 50_000 + 'x', 'thank you ' * 5_000 + 'x'], ids=['tabs', 'thanks'])
+@pytest.mark.parametrize('hostile', ['bye' + '\t' * 50_000 + 'x', 'thank you ' * 5_000 + 'x', 'all good ' * 5_000 + 'x'],
+                         ids=['tabs', 'thanks', 'all-good'])
 def test_spoken_goodbye_stays_fast_on_hostile_input(hostile):
     from routes.business_channel_routes import _is_spoken_goodbye
 
