@@ -88,10 +88,21 @@ Main files: `Console.svelte`, `WidgetDesigner.svelte`, `widgetAppearance.ts`,
 branding validation and application response headers. No new dependencies or
 provider credentials are required for these interface changes.
 
+## Booking page
+
+In the widget workspace, open **Team handoff, booking and quotes** and paste the
+booking page the business already uses, such as Fresha, Calendly or its own
+site. The link must be public HTTPS. Query strings are allowed; credentials in
+the URL are not. Leave it blank to hide the button. The widget then shows
+**Book here**, and the assistant can point customers to that page when they ask
+to book. Opening the page does not create a V7 appointment, take payment or
+change an external calendar. Native V7 consultation slots remain a separate
+option.
+
 ## Team handoff
 
-In the widget workspace, open **Team handoff, booking and quotes** and paste a
-public HTTPS support page or live chat link that your team already monitors.
+In the same panel, paste a public HTTPS support page or live chat link that your
+team already monitors.
 The link must not contain query parameters or fragments. Leave it blank to
 disable it. The widget always shows the configured contact option and suggests
 it when the assistant cannot take a requested action. If no link is set and

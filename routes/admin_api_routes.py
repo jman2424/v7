@@ -58,6 +58,7 @@ _PUBLIC_ACTION_ERRORS = (
     'Invalid consultation slot time', 'Invalid consultation slot label',
     'Invalid quote settings', 'Invalid callback settings',
     'Enter a public HTTPS team support link without query parameters.',
+    'Enter a public HTTPS booking page link.',
 )
 
 

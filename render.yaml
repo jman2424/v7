@@ -1,3 +1,7 @@
+# Background workers stay unset here. V7_CHANNEL_WORKER, V7_APPLICATION_WORKER,
+# V7_AI_BUDGET_WORKER and V7_SYNC_WORKER default off. Enable them in the Render
+# dashboard only after the matching channel, mail, budget or store-sync setup is
+# verified. They run inside this web service; they are not a second paid worker.
 services:
   - type: web
     name: ai-sales-assistant

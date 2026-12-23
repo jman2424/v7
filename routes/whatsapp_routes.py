@@ -393,9 +393,11 @@ def _current_links(c, reply):
         return True
     from service.channel_intelligence import navigation_targets
     rows = navigation_targets(c.handler.h_v7.request_copy(), c.settings.BUSINESS_KEY)
-    from service.conversion_actions import team_support_url
+    from service.conversion_actions import booking_url, team_support_url
     allowed = {row['url'] for row in rows}
     allowed.add(team_support_url(c.storage, c.settings.BUSINESS_KEY))
+    allowed.add(booking_url(c.storage, c.settings.BUSINESS_KEY))
+    allowed.discard('')
     return links.issubset(allowed)
 
 

@@ -8,7 +8,7 @@
   export let canEdit = false;
 
   type Slot = { id: string; label: string; start_at: string };
-  type Settings = { consultation: { enabled: boolean; slots: Slot[]; manage_bookings?: boolean }; quote: { enabled: boolean }; callback: { enabled: boolean }; team_support_url?: string };
+  type Settings = { consultation: { enabled: boolean; slots: Slot[]; manage_bookings?: boolean }; quote: { enabled: boolean }; callback: { enabled: boolean }; team_support_url?: string; booking_url?: string };
   type Request = { reference: string; action: string; status: string; slot_label?: string; name: string; contact: string; details: string; created_at: string };
   let settings: Settings = { consultation: { enabled: false, slots: [] }, quote: { enabled: false }, callback: { enabled: false } };
   let requests: Request[] = [];
@@ -27,7 +27,7 @@
       ]);
       if (!setup.ok || !history.ok) throw new Error('Could not load customer action settings.');
       const saved = await setup.json() as Settings;
-      settings = { ...saved, team_support_url: saved.team_support_url || '' };
+      settings = { ...saved, team_support_url: saved.team_support_url || '', booking_url: saved.booking_url || '' };
       requests = (await history.json() as { requests: Request[] }).requests || [];
     } catch (error) {
       failed = true;
@@ -76,7 +76,7 @@
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not save customer actions.');
-      settings = { ...data.settings, team_support_url: data.settings.team_support_url || '' };
+      settings = { ...data.settings, team_support_url: data.settings.team_support_url || '', booking_url: data.settings.booking_url || '' };
       status = 'Saved. Enabled actions are available in the customer widget.';
     } catch (error) {
       failed = true;
@@ -110,6 +110,9 @@
       {/if}
       <label class="toggle"><input type="checkbox" bind:checked={settings.quote.enabled} />Request quotes</label>
       <label class="toggle"><input type="checkbox" bind:checked={settings.callback.enabled} />Request callbacks</label>
+      <div class="slots"><label>Booking page link
+        <input type="url" bind:value={settings.booking_url} placeholder="https://your-business.example/book" maxlength="1024" />
+      </label><p>Paste the booking page you already use, such as Fresha, Calendly or your own site. The widget shows a Book here button, and the assistant can point customers to that page. Opening it does not create a V7 appointment or change an external calendar. Leave it blank to hide the button.</p></div>
       <div class="slots"><label>Team support link
         <input type="url" bind:value={settings.team_support_url} placeholder="https://your-business.example/support" maxlength="1024" />
       </label><p>Use your public support page or live chat link. Visitors can open it to reach your team when the assistant cannot help. V7 does not send the conversation to that website. Leave it blank to hide the link. Enable callbacks if your team can review and return them.</p></div>

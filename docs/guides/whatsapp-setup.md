@@ -34,7 +34,10 @@ Use the callback URLs shown by V7, derived from the configured HTTPS `BASE_URL`:
 incoming messages use `/whatsapp/webhook`; Twilio status callbacks use
 `/whatsapp/status` with POST. Meta verifies its webhook with the separately stored
 verify token and subscribes to message events. Signature checks remain required.
-Status callbacks are acknowledged; they do not create a delivery report in V7.
+Signed Twilio status callbacks on `/whatsapp/status` are recorded on the existing
+channel-activity receipt store so owners can see failed deliveries. Meta status
+events on the webhook are recorded the same way. These receipts do not replace
+the provider's own delivery console.
 
 Twilio offers a test Sandbox and production sender onboarding. Sandbox testers
 must join the chosen Sandbox; it is not the business's production number.
