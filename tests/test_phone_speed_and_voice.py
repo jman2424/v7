@@ -188,3 +188,25 @@ def test_whatsapp_shows_typing_without_delaying_or_breaking_the_reply(monkeypatc
 def test_typing_never_sends_a_token_to_an_invalid_target(monkeypatch, event, settings):
     monkeypatch.setattr(whatsapp, 'Thread', lambda **kwargs: pytest.fail('must not send'))
     whatsapp.show_typing(event, settings=settings)
+
+
+@pytest.mark.parametrize(('spoken', 'expected'), [
+    ('No thanks, goodbye!', True),
+    ("Okay, that's all. Thank you.", True),
+    ('  bye\t bye  ', True),
+    ('Thank you, what are your prices?', False),
+    ('Can I say goodbye to delivery fees?', False),
+])
+def test_spoken_goodbye_phrases(spoken, expected):
+    from routes.business_channel_routes import _is_spoken_goodbye
+
+    assert _is_spoken_goodbye(spoken) is expected
+
+
+@pytest.mark.parametrize('hostile', ['bye' + '\t' * 50_000 + 'x', 'thank you ' * 5_000 + 'x'], ids=['tabs', 'thanks'])
+def test_spoken_goodbye_stays_fast_on_hostile_input(hostile):
+    from routes.business_channel_routes import _is_spoken_goodbye
+
+    started = time.perf_counter()
+    assert _is_spoken_goodbye(hostile) is False
+    assert time.perf_counter() - started < 1

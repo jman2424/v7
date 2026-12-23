@@ -101,11 +101,12 @@ _NEURAL_VOICES = {
 }
 
 # Instant spoken shortcuts (avoid LLM round-trips for clear farewells or transfer requests).
+_SPOKEN_SEPARATORS = re.compile(r'[\s,!.]+')
 _SPOKEN_GOODBYE = re.compile(
-    r'^\s*(?:(?:ok(?:ay)?|no|nope|nah|all\s+good|thanks?(?:\s+you)?|thank\s+you)[\s,!.]+)*'
-    r'(?:good\s?bye|bye(?:\s+bye)?|that\'?s\s+(?:all|everything)|nothing\s+else|'
-    r'no\s+more\s+questions|end\s+(?:the\s+)?call|hang\s+up|au\s+revoir|adi[oó]s|auf\s+wiederh[oö]ren)'
-    r'[\s,!.]*(?:thanks?(?:\s+you)?|thank\s+you|bye)?[\s,!.]*$',
+    r"(?:(?:ok(?:ay)?|no|nope|nah|all good|thanks?(?: you)?) )*"
+    r"(?:good ?bye|bye(?: bye)?|that'?s (?:all|everything)|nothing else|"
+    r"no more questions|end (?:the )?call|hang up|au revoir|adi[oó]s|auf wiederh[oö]ren)"
+    r"(?: ?(?:thanks?(?: you)?|bye))?",
     re.I,
 )
 _SPOKEN_HANDOVER = re.compile(
@@ -115,6 +116,11 @@ _SPOKEN_HANDOVER = re.compile(
     r"representative|operator|manager|customer service|customer support)(?:,? please)?[.?!]*",
     re.I,
 )
+
+
+def _is_spoken_goodbye(text):
+    """Match a farewell after collapsing separators, so matching time stays linear."""
+    return _SPOKEN_GOODBYE.fullmatch(_SPOKEN_SEPARATORS.sub(' ', text).strip()) is not None
 
 
 def _voice_for(language, style='standard'):
@@ -523,7 +529,7 @@ def phone_turn():
                 call_mode=call_mode, handoff=handoff, unclear=1)
         return _xml(response)
     if not handoff and call_mode == 'automatic' and not low_confidence:
-        if _SPOKEN_GOODBYE.fullmatch(text):
+        if _is_spoken_goodbye(text):
             return _end_call(response, language, 'goodbye')
         # A support question or a negated phrase must not trigger a transfer.
         if offer and (score is None or score >= 0.8) and _SPOKEN_HANDOVER.fullmatch(text):
