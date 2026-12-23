@@ -9,9 +9,9 @@ const script=component.match(/<script lang="ts">([\s\S]*?)<\/script>/)[1];
 const tree=ts.createSourceFile('BusinessHub.ts',script,ts.ScriptTarget.Latest,true);
 const functions=ts.transpileModule(tree.statements.filter(ts.isFunctionDeclaration).map(node=>node.getText(tree)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
 const constants=ts.transpileModule(tree.statements.filter(node=>ts.isVariableStatement(node)&&node.declarationList.declarations.some(row=>row.name.getText(tree)==='errorMessages')).map(node=>node.getText(tree)).join('\n'),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-function harness(){
+function harness(channel=''){
   const requests=[];
-  const context=vm.createContext({AbortController,setTimeout,clearTimeout,fetch(url,options){
+  const context=vm.createContext({channel,AbortController,setTimeout,clearTimeout,fetch(url,options){
     let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
     requests.push({url,options,resolve,reject});return promise;
   }});
@@ -28,6 +28,12 @@ function harness(){
 }
 function respond(request,data,ok=true){request.resolve({ok,json:async()=>data});}
 function config(marker){return {settings:{marker},grants:{},channels:{},worker_enabled:false};}
+test('one channel loads its scoped review queue without scoping settings',async()=>{
+  const {subject,requests}=harness('phone');const run=subject.load();
+  assert.equal(requests[0].url,'/admin/api/business-channels?tenant=FIRST');
+  assert.equal(requests[1].url,'/admin/api/business-operations?tenant=FIRST&review=phone');
+  respond(requests[0],config('phone'));respond(requests[1],{operations:[]});await run;
+});
 test('late hub responses are discarded after leaving a business',async()=>{
   const {subject,requests}=harness();const run=subject.load();subject.dispose();
   assert.equal(requests[0].options.headers['Content-Type'],undefined);

@@ -30,6 +30,23 @@ def test_queue_is_idempotent_and_tenant_scoped(database):
         enqueue(source='different@example.com')
 
 
+def test_channel_review_filters_before_pagination_and_preserves_tenant(client):
+    from tests.test_subscriptions import identity
+    identity(client, 'business_owner')
+    pending, _ = enqueue(tenant='EXAMPLE', key='for-review')
+    job = operations.claim('EXAMPLE')
+    assert operations.finish('EXAMPLE', job['id'], job['lease'], 'needs_review')
+    enqueue(tenant='EXAMPLE', key='later-email')
+    phone, _ = enqueue(tenant='EXAMPLE', key='later-call', channel='phone')
+    enqueue(tenant='OTHER', key='other')
+    path = '/admin/api/business-operations?tenant=EXAMPLE&review='
+    emails = client.get(path+'email').json['operations']
+    assert len(emails) == 2 and emails[0]['id'] == pending['id']
+    assert operations.listing('EXAMPLE', limit=1, review='email') == [emails[0]]
+    assert client.get(path+'phone').json['operations'] == [phone]
+    assert client.get(path+'other').status_code == 400
+
+
 def test_claims_are_exclusive_and_stale_workers_cannot_finish(database):
     first, _ = enqueue()
     claimed = operations.claim('ALPHA')

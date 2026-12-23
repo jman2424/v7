@@ -203,8 +203,11 @@ def register_channel_routes(
                                configured=configured)
             response.headers['Cache-Control'] = 'no-store'
             return response
+        review = request.args.get('review')
+        if review not in (None, 'email', 'phone'):
+            return jsonify(error='invalid_review_channel'), 400
         try:
-            rows = listing(tenant_fn())
+            rows = listing(tenant_fn(), review=review)
         except (RuntimeError, sqlite3.OperationalError) as exc:
             logger.error('Channel storage unavailable (%s)', type(exc).__name__)
             return jsonify(error='channel_storage_unavailable'), 503
