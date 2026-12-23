@@ -112,7 +112,7 @@ def test_subscription_review_hint_survives_sign_in_redirect(client, compiled_con
     assert response.status_code == 303
     location = urlsplit(response.headers['Location'])
     assert location.path == '/console/' and not location.netloc
-    assert parse_qs(location.query) == {'next': ['subscription'], 'tenant': ['EXAMPLE'], 'plan': [plan]}
+    assert parse_qs(location.query) == {'next': ['subscription'], 'plan': [plan]}
 
 
 @pytest.mark.parametrize('hint', ['unknown', 'STARTER', 'https://external.example', '../scale', ''])
@@ -133,7 +133,14 @@ def test_plan_review_hint_never_selects_or_changes_saved_subscription(client, co
 
 def test_plan_hint_is_ignored_for_other_console_sections(client, compiled_console):
     response = client.get('/console/account?plan=scale')
-    assert parse_qs(urlsplit(response.headers['Location']).query) == {'next': ['account'], 'tenant': ['EXAMPLE']}
+    assert parse_qs(urlsplit(response.headers['Location']).query) == {'next': ['account']}
+
+
+def test_signed_out_console_deep_link_omits_default_tenant(client, compiled_console):
+    response = client.get('/console/account')
+    assert response.status_code == 303
+    assert parse_qs(urlsplit(response.headers['Location']).query) == {'next': ['account']}
+    assert 'EXAMPLE' not in response.headers['Location']
 
 
 @pytest.mark.parametrize('alias', ['catalog.html', 'catalog.HTML', 'CATALOG', 'catalog.html/.', 'catalog.html/'])

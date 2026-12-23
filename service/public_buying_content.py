@@ -6,7 +6,7 @@ from service.public_site_content import Solution
 
 def _pricing_quick_answer() -> str:
     plans = ', '.join(
-        f"{plan['name']} (£{plan['monthly_pence'] // 100}/month, {plan['channel_summary'].lower()})"
+        f"{plan['name']} (£{plan['monthly_pence'] // 100}/month: {plan['channel_summary'].replace('phone (experimental)', 'experimental phone calling')})"
         for plan in public_plans()
     )
     min_topup = min(PUBLIC_AI_TOPUP_PENCE) // 100

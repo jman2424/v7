@@ -100,6 +100,8 @@ _PATH_SOURCE_FILES: dict[str, tuple[str, ...]] = {
     "/contact": ("dashboard/templates/public_contact.html", "routes/public_seo_routes.py"),
     "/acceptable-use": ("dashboard/templates/business_application_policy.html", "service/business_applications.py"),
     "/terms": ("dashboard/templates/business_application_policy.html", "service/plan_catalog.py"),
+    "/privacy": ("dashboard/templates/privacy.html", "routes/privacy_routes.py"),
+    "/cookies": ("dashboard/templates/cookies.html",),
 }
 
 
@@ -180,6 +182,7 @@ def sitemap_paths() -> list[str]:
     for comp_path in get_comparison_pages():
         if comp_path not in paths:
             paths.append(comp_path)
+    paths.extend(("/privacy", "/terms", "/cookies", "/acceptable-use"))
     return paths
 
 
