@@ -89,6 +89,13 @@ def _reset_mail_inline(monkeypatch):
     monkeypatch.setattr(account_passwords, "_dispatch", lambda job: job())
 
 
+@pytest.fixture(autouse=True)
+def _no_background_typing(monkeypatch):
+    """The indicator posts from a thread. Tests of it call the connector directly."""
+    import routes.whatsapp_routes
+    monkeypatch.setattr(routes.whatsapp_routes, "show_typing", lambda event, **kwargs: None)
+
+
 @pytest.fixture(scope="session")
 def root_dir() -> Path:
     """Root of repo."""

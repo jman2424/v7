@@ -147,15 +147,10 @@
 </script>
 
 <div class="account-security">
-  <header class="security-heading">
-    <p class="eyebrow">{$t('Account & security')}</p>
-    <h2>{$t('Account security')}</h2>
-    <p>{$t('Manage how you sign in and which devices you trust.')}</p>
-  </header>
   <AuthenticatorManagement {csrf} {apiPrefix}/>
   <PasswordManagement {tenant} {csrf} {apiPrefix}/>
   <EmailManagement {csrf} {apiPrefix}/>
-  {#if teamUrl}<section class="security-card"><h3>{$t('Manage business accounts')}</h3><p>{$t('Add team accounts, manage access and reset team passwords for this company.')}</p><a href={teamUrl}>{$t('Open team account management')} →</a></section>{/if}
+  {#if teamUrl}<section class="security-card"><h3>{$t('Manage business accounts')}</h3><a href={teamUrl}>{$t('Open team account management')} →</a></section>{/if}
 
   {#if error}<p class="message error" role="alert">{$t(error)}</p>{/if}
   {#if notice}<p class="message success" role="status">{$t(notice)}</p>{/if}
@@ -166,7 +161,7 @@
   {:else}
     <section class="security-card" aria-labelledby="provider-heading">
       <div class="card-heading"><h3 id="provider-heading">{$t('Linked sign-in providers')}</h3>
-        <p>{$t('Connect a provider while signed in to use it with this same V7 account.')}</p></div>
+        </div>
       <div class="provider-list">
         {#each providers as provider (provider.id)}
           <div class="provider-row">
@@ -188,13 +183,12 @@
           </div>
         {/each}
       </div>
-      <p class="note">{$t('A connected provider does not change your company or access permissions.')}</p>
     </section>
 
     <section class="security-card" aria-labelledby="device-heading">
       <div class="card-heading"><h3 id="device-heading">{$t('Trusted devices')}</h3>
-        <p>{$t('Choose trust this device after authenticator verification on a personal device.')}</p></div>
-      <p class="trust-explanation">{$t('Trust lasts 30 days from verification. Using it does not extend that date. Password sign-in still requires your password.')}</p>
+        </div>
+      <p class="trust-explanation">{$t('Trusted for 30 days. You still need your password.')}</p>
       <div class="device-summary"><strong>{count}</strong><span>{$t('Trusted devices')}</span></div>
       {#if devices.length}
         <ul class="device-list">
@@ -206,7 +200,7 @@
       {:else}<p class="empty">{$t('No trusted devices. Authenticator verification is required at sign-in.')}</p>{/if}
       <div class="device-footer"><button type="button" class="secondary" disabled={count === 0 || Boolean(busy)} on:click={revokeDevices}>
         {$t(busy === 'devices' ? 'Please wait…' : 'Forget all trusted devices')}</button>
-        <p class="note">{$t('Revocation applies to future sign-ins. Existing signed-in sessions continue until they expire or you sign out.')}</p></div>
+        <p class="note">{$t('Affects future sign-ins only. Devices already signed in stay signed in.')}</p></div>
     </section>
     {#if error}<button type="button" class="secondary retry" disabled={Boolean(busy)} on:click={refresh}>{$t('Try again')}</button>{/if}
   {/if}
@@ -214,9 +208,6 @@
 
 <style>
   .account-security {display:grid;gap:20px;max-width:960px;color:var(--v7-ink)}
-  .security-heading h2 {margin:4px 0 8px;font-size:var(--v7-text-2xl);letter-spacing:-.035em}
-  .security-heading p,.card-heading p {margin:0;color:var(--v7-muted);line-height:1.65;font-size:var(--v7-text-sm)}
-  .security-heading .eyebrow {color:var(--v7-accent);text-transform:uppercase;font-size:var(--v7-text-xs);font-weight:800;letter-spacing:.14em}
   .security-card {padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);box-shadow:var(--v7-card-shadow, 0 8px 28px #203b3008)}
   .card-heading h3 {margin:0 0 7px;font-size:var(--v7-text-lg);letter-spacing:-.02em}
   .provider-list {margin-top:20px}
@@ -235,7 +226,7 @@
   .note {margin:14px 0 0}
   .trust-explanation {margin:18px 0;color:var(--v7-muted);font-size:var(--v7-text-sm);line-height:1.75}
   .device-summary {display:flex;align-items:center;gap:14px;padding:16px 18px;background:var(--v7-soft, var(--v7-tint));border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel)}
-  .device-summary strong {font-size:var(--v7-text-2xl);line-height:1;color:var(--v7-accent)}
+  .device-summary strong {font-size:var(--v7-text-2xl);line-height:1;color:var(--v7-link)}
   .device-summary span {font-size:var(--v7-text-sm);font-weight:600}
   .device-list {list-style:none;padding:0;margin:15px 0 20px}
   .device-list li {display:flex;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--v7-line);font-size:var(--v7-text-xs)}
@@ -246,6 +237,7 @@
   .message.error {background:var(--v7-danger-soft);border-color:#ffd6cc;color:var(--v7-danger)}
   .message.success {background:var(--v7-tint);border-color:#cce8d7;color:#236742}
   .retry {justify-self:start}
-  @media(max-width:640px) {.security-card {padding:20px}.provider-row {flex-wrap:wrap}.provider-actions {width:100%;padding-inline-start:56px}.device-footer {align-items:flex-start;flex-direction:column}.device-list li {flex-direction:column;gap:5px}.security-heading h2 {font-size:var(--v7-text-2xl)}}
+  @media(max-width:640px) {.security-card {padding:20px}.provider-row {flex-wrap:wrap}.provider-actions {width:100%;padding-inline-start:56px}.device-footer {align-items:flex-start;flex-direction:column}.device-list li {flex-direction:column;gap:5px}}
   .device-summary strong { font-variant-numeric:tabular-nums; }
+  .account-security{--account-card:none;margin-block-end:20px}.security-card>a{color:var(--v7-link);font-size:var(--v7-text-sm);font-weight:600}
 </style>

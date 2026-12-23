@@ -62,7 +62,7 @@ SETUP_GUIDE: Solution = {
         ]},
         {"heading": "Test before embedding on your website", "paragraphs": [
             "Use the widget section to test a known fact, missing information, an out-of-scope request and a request needing your team. Compare answers with your source material. Try follow-up questions, a changed product choice and a declined callback. Check the welcome message, brand colours, mobile layout and contact links. Select a supported model and check the prepaid AI credit balance when testing model-powered replies; saved-knowledge fallback is available when paid processing cannot run.",
-            "The workspace provides generated embed instructions and guidance; optional one-time assistance is a paid add-on. Your team or website developer installs the widget; website editing and custom development are separate. Configure the approved website origin. Test on the actual website before launch. Knowledge configuration does not automatically connect payments, inventory or booking systems. WhatsApp is included from the Business plan and experimental phone calling is included in Scale; both need their own Meta or Twilio provider setup and your own business phone number. Phone numbers, number rental and provider charges are separate and are not covered by prepaid AI credit.",
+            "The workspace provides generated embed instructions and owner install guides for WordPress, Shopify, Wix and Squarespace. Optional one-time assistance is a paid add-on. Many owners can paste the snippet themselves; website editing and custom development are separate. Configure the approved website origin. Test on the actual website before launch. Knowledge configuration does not automatically connect payments, inventory or booking systems. WhatsApp is included from the Business plan and experimental phone calling is included in Scale; both need their own Meta or Twilio provider setup and your own business phone number. Phone numbers, number rental and provider charges are separate and are not covered by prepaid AI credit.",
         ]},
         {"heading": "Review actual conversations after launch", "paragraphs": [
             "Review available conversation and enquiry records in your authorised workspace. Look for unanswered questions, unclear next steps and outdated facts, then update the relevant business information and retest.",
@@ -88,7 +88,7 @@ ABOUT: Solution = {
     "audience": "For retailers, online stores, service businesses and companies with multiple branches.",
     "sections": [
         {"heading": "What does V7 Agents do?", "paragraphs": [
-            "V7 Agents helps website visitors explore products or services, ask questions about business policies, and find a useful next step. Businesses configure the information behind the conversation: catalog, prices, FAQs, opening hours, branches, delivery rules and contact paths.",
+            "V7 Agents helps website visitors explore products or services, ask questions about business policies, and find a useful next step. Businesses configure the information behind the conversation: catalogue, prices, FAQs, opening hours, branches, delivery rules and contact paths.",
             "The product includes a business management workspace and an embeddable website chat widget. Teams can tailor response tone, conversation goals, welcome messages, colours and widget appearance, then test customer questions before publishing.",
         ]},
         {"heading": "How does it fit different business models?", "paragraphs": [

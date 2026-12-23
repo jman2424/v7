@@ -6,7 +6,7 @@ links preserve the code through sign-in in session storage; owners explicitly
 accept it above the plan/checkout controls before creating checkout.
 The current offer gives a new referred business 20% off its first subscription
 month and 50% off its unpaid one-time setup assistance. The referrer earns
-20% off one subscription month and any unpaid setup assistance. SETUP is retired
+20% off one subscription month and 20% off any unpaid setup assistance. SETUP is retired
 for new claims. MHIGHSTREET retains free assistance and 50% off the first month.
 Accepted claims and earned rewards retain their saved percentages. New businesses must
 accept before their first checkout; the

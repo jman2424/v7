@@ -97,7 +97,22 @@ def test_external_whatsapp_still_requires_the_paid_contract(monkeypatch):
     monkeypatch.setattr(subscriptions, 'internal_business', lambda _: False)
     monkeypatch.setattr(subscriptions, 'plan_state', lambda _: {'active_plan': 'scale', 'whatsapp_paused': False})
     monkeypatch.setattr(subscriptions, 'connection', empty_billing)
+    monkeypatch.setattr(subscriptions, 'complimentary_plan', lambda _: None)
     assert not subscriptions.whatsapp_enabled('CLIENT')
+
+
+def test_complimentary_scale_enables_whatsapp_without_a_stripe_contract(monkeypatch):
+    from service import subscriptions
+
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda _: False)
+    monkeypatch.setattr(subscriptions, 'complimentary_plan', lambda _: 'scale')
+    monkeypatch.setattr(subscriptions, 'plan_state', lambda _: {'active_plan': 'scale', 'whatsapp_paused': False})
+
+    def no_billing_lookup(_tenant):
+        pytest.fail('Complimentary Scale must not require a Stripe platform contract')
+
+    monkeypatch.setattr(subscriptions, 'connection', no_billing_lookup)
+    assert subscriptions.whatsapp_enabled('CLIENT')
 
 
 def test_owner_can_disable_one_channel_when_worker_is_offline(client, configured, monkeypatch):

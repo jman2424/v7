@@ -37,6 +37,8 @@ def _section_permitted(section, user):
         return False
     if section=='billing-overview':
         return has_permission(user,'view_costs') or has_permission(user,'view_subscriptions')
+    if section=='channels-overview':
+        return has_permission(user,'business_settings.read') or has_permission(user,'integrations.read')
     permissions={
         'platform':['platform.read'],'pipeline':['analytics.read'],'statistics':['analytics.read'],
         'conversations':['conversations.read'],'catalog':['offerings.read'],'offers':['offers.read'],
@@ -69,9 +71,9 @@ def _authorize_section(section):
     try:
         user = management_user()
     except Unauthorized:
-        if tenant is None:
-            tenant = container.storage.canonical_tenant_key(Storage.validate_tenant_key(container.settings.BUSINESS_KEY))
-        destination = {'next': requested_section, 'tenant': tenant}
+        destination = {'next': requested_section}
+        if tenant is not None:
+            destination['tenant'] = tenant
         for key in ('view','panel'):
             if request.args.get(key):
                 destination[key]=request.args[key]

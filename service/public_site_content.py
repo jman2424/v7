@@ -34,7 +34,7 @@ SOLUTIONS: dict[str, Solution] = {
         "description": "Add a branded website chatbot powered by your catalogue, FAQs and policies. V7 Agents answers visitor questions and routes enquiries cleanly.",
         "label": "Website chatbot",
         "h1": "A website chatbot built around your business",
-        "intro": "A visitor should not need to search several pages to ask a straightforward question. V7 Agents brings your catalog, FAQs, branch details and delivery information into website chat. Customers can describe what they need, ask follow-up questions and find a practical next step, while your team manages the information behind the answers.",
+        "intro": "A visitor should not need to search several pages to ask a straightforward question. V7 Agents brings your catalogue, FAQs, branch details and delivery information into website chat. Customers can describe what they need, ask follow-up questions and find a practical next step, while your team manages the information behind the answers.",
         "quick_answer": "V7 Agents is a configurable website chatbot from Vertex Seven that answers visitor questions using your catalogue, FAQs, branch hours, and policies. It embeds on an approved website origin, opens enabled quote or callback forms, and hands complex requests to your team.",
         "audience": "For businesses that want useful conversations on their existing website.",
         "sections": [
@@ -51,7 +51,7 @@ SOLUTIONS: dict[str, Solution] = {
             ]},
         ],
         "steps": [
-            {"title": "Prepare the answers", "description": "Add your business profile, catalog, FAQs, locations and policies. Decide which questions the assistant should pass to your team."},
+            {"title": "Prepare the answers", "description": "Add your business profile, catalogue, FAQs, locations and policies. Decide which questions the assistant should pass to your team."},
             {"title": "Test the experience", "description": "Try real customer questions in the workspace, including missing information and unusual requests. Refine your knowledge and greeting before launch."},
             {"title": "Embed and maintain", "description": "Add the supplied snippet to your approved website, check it on a phone, and update business information when products or policies change."},
         ],
@@ -67,10 +67,10 @@ SOLUTIONS: dict[str, Solution] = {
         "audience": "For owners and teams who need to manage an assistant without editing shared platform code.",
         "sections": [
             {"heading": "Separate business facts from conversation style", "paragraphs": [
-                "The catalog, FAQs, locations and delivery policies provide customer-facing facts. The sales playbook describes your business model, ideal customer, fulfilment approach and primary goal. Response guidance and tone influence how the assistant presents that information. Keeping those responsibilities clear makes it easier to correct an answer: update an inaccurate fact, or refine the wording guidance if the facts are right but the response is unsuitable.",
+                "The catalogue, FAQs, locations and delivery policies provide customer-facing facts. The sales playbook describes your business model, ideal customer, fulfilment approach and primary goal. Response guidance and tone influence how the assistant presents that information. Keeping those responsibilities clear makes it easier to correct an answer: update an inaccurate fact, or refine the wording guidance if the facts are right but the response is unsuitable.",
             ]},
             {"heading": "Work from a managed company workspace", "paragraphs": [
-                "Business owners manage their own company's setup through authenticated screens. Platform administrators can onboard companies and configure platform integrations. V7 keeps company information behind tenant boundaries, so adding another business does not mean copying its catalog into your assistant. The workspace also brings together widget appearance, customer actions, conversation review and usage information, subject to the account's permissions.",
+                "Business owners manage their own company's setup through authenticated screens. Platform administrators can onboard companies and configure platform integrations. V7 keeps company information behind tenant boundaries, so adding another business does not mean copying its catalogue into your assistant. The workspace also brings together widget appearance, customer actions, conversation review and usage information, subject to the account's permissions.",
             ]},
             {"heading": "Evaluate replies before publishing changes", "paragraphs": [
                 "Use the test conversation alongside the widget settings to check both appearance and answers. Ask about known products, ask a question your knowledge does not cover, and try a request that needs a person. The platform provides controls for response length and supported model parameters, while business facts and safety rules remain required. Model behaviour and availability depend on the deployment's configured AI provider.",
@@ -93,7 +93,7 @@ SOLUTIONS: dict[str, Solution] = {
         "audience": "For product sellers and service businesses with different sales journeys.",
         "sections": [
             {"heading": "Start with the customer and the offering", "paragraphs": [
-                "Configure whether your business offers products, services or both. Describe your business focus, customer type and ideal customer so the assistant has context for the enquiry. Your catalog supplies the details behind product guidance; the playbook supplies qualification questions and value propositions. Those inputs let a sales chatbot ask a relevant next question instead of applying the same pitch to every visitor.",
+                "Configure whether your business offers products, services or both. Describe your business focus, customer type and ideal customer so the assistant has context for the enquiry. Your catalogue supplies the details behind product guidance; the playbook supplies qualification questions and value propositions. Those inputs let a sales chatbot ask a relevant next question instead of applying the same pitch to every visitor.",
                 "During a conversation, the model-powered agent can keep track of the visitor's shortlisted options and stated requirements, including a corrected budget or changed choice. Questions about support or cancellation should use your supplied policies without restarting the sales pitch. Test those follow-ups with your own business facts; AI can misunderstand a choice or requirement.",
             ]},
             {"heading": "Choose a goal that matches your sales process", "paragraphs": [
@@ -173,7 +173,7 @@ SOLUTIONS: dict[str, Solution] = {
         "audience": "For businesses and platform operators managing company-specific assistants.",
         "sections": [
             {"heading": "Describe how your company operates", "paragraphs": [
-                "Choose products, services or a mixed offering, then set a business model and fulfilment approach. The playbook includes models such as retail, appointments, professional services, projects, subscriptions and hospitality. Those settings provide conversation context; they do not create a full reservation, property or subscription-management system. Your configured catalog, FAQs, locations and rules supply the facts needed for customer-facing answers.",
+                "Choose products, services or a mixed offering, then set a business model and fulfilment approach. The playbook includes models such as retail, appointments, professional services, projects, subscriptions and hospitality. Those settings provide conversation context; they do not create a full reservation, property or subscription-management system. Your configured catalogue, FAQs, locations and rules supply the facts needed for customer-facing answers.",
             ]},
             {"heading": "Manage companies through separate workspaces", "paragraphs": [
                 "The conversational AI platform is multi-tenant. Business owners work with their own company's information, while platform administrators manage onboarding and platform configuration according to their permissions. Widget branding and conversation goals belong to the company, so one business can use a different tone and appearance from another. Customer messages must route to the correct company rather than a shared pool of business knowledge.",
@@ -219,26 +219,26 @@ SOLUTIONS: dict[str, Solution] = {
         "title": "AI Product Recommendation Chatbot for Retail | Vertex Seven",
         "description": "Help shoppers compare items with a V7 AI product recommendation chatbot. Use catalogue specs, clarifying questions and direct product page links.",
         "label": "AI product recommendation chatbot",
-        "h1": "An AI product recommendation chatbot with your catalog",
-        "intro": "Customers often know what they want to achieve before they know which product to choose. V7 Agents supports a conversation about those needs using the catalog and business information you provide. The assistant can help visitors explore relevant options, ask a useful follow-up question and understand what to do next.",
+        "h1": "An AI product recommendation chatbot with your catalogue",
+        "intro": "Customers often know what they want to achieve before they know which product to choose. V7 Agents supports a conversation about those needs using the catalogue and business information you provide. The assistant can help visitors explore relevant options, ask a useful follow-up question and understand what to do next.",
         "quick_answer": "V7 Agents acts as an AI product recommendation chatbot grounded in your catalogue descriptions, prices, and stock notes. It asks clarifying questions about intended use or budget, compares suitable options, and directs shoppers to approved product or checkout links.",
         "audience": "For retailers and product businesses helping shoppers compare suitable options.",
         "sections": [
             {"heading": "Build recommendations on product facts", "paragraphs": [
-                "Give the assistant clear product names, categories, descriptions, prices and stock information. Explain the differences a customer would need to compare, such as intended use, dimensions or included features. An AI product recommendation chatbot is more useful when it can work from meaningful catalog details. Keep those records current rather than expecting AI to know your stock or independently verify a supplier's latest specifications.",
+                "Give the assistant clear product names, categories, descriptions, prices and stock information. Explain the differences a customer would need to compare, such as intended use, dimensions or included features. An AI product recommendation chatbot is more useful when it can work from meaningful catalogue details. Keep those records current rather than expecting AI to know your stock or independently verify a supplier's latest specifications.",
             ]},
             {"heading": "Use the conversation to understand the need", "paragraphs": [
                 "A broad enquiry can lead to a clarifying question about the intended use, preferred option or other requirement. Your business focus and sales playbook provide context for the guidance. For example, a fictional lamp store might ask whether the customer wants warm evening light or brighter light for work. The aim is to make the choice easier to discuss, without treating an AI suggestion as a guaranteed best fit.",
             ]},
             {"heading": "Connect product discovery to the next step", "paragraphs": [
-                "A product conversation may also need delivery details, collection information or help from a person. Configure your company's policies and contact paths so the assistant can explain those next steps. Larger orders or requirements the catalog does not cover can move to a team handoff. Your workspace provides retained conversation and lead context for review, but a recommendation does not itself complete a purchase or reserve stock.",
+                "A product conversation may also need delivery details, collection information or help from a person. Configure your company's policies and contact paths so the assistant can explain those next steps. Larger orders or requirements the catalogue does not cover can move to a team handoff. Your workspace provides retained conversation and lead context for review, but a recommendation does not itself complete a purchase or reserve stock.",
             ]},
         ],
         "steps": [
-            {"title": "Improve the catalog", "description": "Add the features customers use to choose between products. Check product links, prices and availability before making them customer-facing."},
-            {"title": "Test different needs", "description": "Try a specific product request, a broad description of a need and a request your catalog cannot satisfy. Look for useful questions and honest limits."},
+            {"title": "Improve the catalogue", "description": "Add the features customers use to choose between products. Check product links, prices and availability before making them customer-facing."},
+            {"title": "Test different needs", "description": "Try a specific product request, a broad description of a need and a request your catalogue cannot satisfy. Look for useful questions and honest limits."},
             {"title": "Keep guidance current", "description": "Update discontinued items and changed policies. Review retained enquiries to find missing product information, then retest the relevant questions."},
         ],
-        "caution": "AI suggestions can be incomplete or incorrect. Customers should confirm important specifications and suitability before buying, especially where professional advice is required. Catalog data needs maintenance or a separately configured integration; V7 does not automatically synchronise every inventory system or guarantee recommendation accuracy.",
+        "caution": "AI suggestions can be incomplete or incorrect. Customers should confirm important specifications and suitability before buying, especially where professional advice is required. Catalogue data needs maintenance or a separately configured integration; V7 does not automatically synchronise every inventory system or guarantee recommendation accuracy.",
     },
 }

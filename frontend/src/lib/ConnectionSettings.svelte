@@ -132,7 +132,7 @@
     <div class="heading">
       <div>
         <h2>MCP &amp; REST API connections</h2>
-        <p class="subtitle">Connect AI assistants and custom apps to your workspace using OAuth 2.1 with S256 PKCE.</p>
+        <p class="subtitle">Let AI assistants and your own apps use this workspace.</p>
       </div>
       <span class="status-pill" class:ready={settings.configured}>
         <span class="dot" aria-hidden="true"></span>
@@ -163,7 +163,7 @@
           <h3>MCP connection</h3>
           <span class="pill" class:live={settings.configured}>{settings.configured ? 'Active' : 'Needs setup'}</span>
         </header>
-        <p>Give Claude, ChatGPT, Codex, or Cursor live access to your stats, catalogue, offers, bookings, health, and errors.</p>
+        <p>For Claude, ChatGPT, Codex and Cursor.</p>
         <label>
           MCP server URL
           <input readonly dir="ltr" value={settings.mcp_url} placeholder="Available after MCP_PUBLIC_URL is set" />
@@ -180,7 +180,7 @@
           <h3>REST API connection</h3>
           <span class="pill" class:live={settings.configured}>{settings.configured ? 'Active' : 'Needs setup'}</span>
         </header>
-        <p>Use the same OAuth access token for direct HTTP requests to <code>/health</code>, <code>/statistics</code>, <code>/catalog</code>, <code>/offerings</code>, and more.</p>
+        <p>For your own code. Uses the same sign-in.</p>
         <label>
           API base URL
           <input readonly dir="ltr" value={settings.api_url} placeholder="Available after MCP_PUBLIC_URL is set" />
@@ -194,11 +194,10 @@
       </article>
     </div>
 
-    <div class="interactive-guide">
+    <details class="guide-fold"><summary>How to connect</summary><div class="interactive-guide">
       <div class="guide-head">
         <div>
-          <h3>Interactive connection guide</h3>
-          <p>Pick your client to copy the exact configuration and follow the OAuth steps.</p>
+          <h3>Choose your app</h3>
         </div>
         <div class="tabs" role="tablist" aria-label="Client setup guide">
           <button type="button" role="tab" aria-selected={activeGuide === 'claude'} class:active={activeGuide === 'claude'} on:click={() => (activeGuide = 'claude')}>Claude / ChatGPT</button>
@@ -254,7 +253,7 @@
           </button>
         {/if}
       {/if}
-    </div>
+    </div></details>
 
     <details>
       <summary>OAuth endpoints &amp; registered clients</summary>
@@ -289,7 +288,7 @@
         <div class="active-head">
           <div>
             <h3>Your connected apps</h3>
-            <p>Revoking disconnects an app from both MCP and the REST API immediately.</p>
+            <p>Revoking disconnects an app straight away.</p>
           </div>
           {#if activeConnections.length || settings.connected_clients.length}
             {#if confirmRevoke}
@@ -339,7 +338,7 @@
   .subtitle { margin: 0; font-size: var(--v7-text-sm); color: var(--v7-muted); }
   .status-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--v7-line); background: var(--v7-canvas); font-size: var(--v7-text-xs); font-weight: 600; }
   .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--v7-signal, #d9822b); }
-  .status-pill.ready { background: var(--v7-tint); border-color: var(--v7-mint-line, var(--v7-line)); color: var(--v7-accent); }
+  .status-pill.ready { background: var(--v7-tint); border-color: var(--v7-mint-line, var(--v7-line)); color:var(--v7-link); }
   .status-pill.ready .dot { background: var(--v7-accent); }
   .setup-checklist { padding: 14px 16px; margin-bottom: 16px; border-radius: var(--v7-radius-control); border: 1px solid #e6c67c; background: #fff9ec; color: #5c3d00; font-size: var(--v7-text-sm); }
   .setup-checklist ul { margin: 8px 0 0; padding-inline-start: 20px; }
@@ -348,12 +347,12 @@
   article { padding: 20px; border: 1px solid var(--v7-line); border-radius: var(--v7-radius-panel); min-width: 0; background: var(--v7-canvas); display: flex; flex-direction: column; gap: 10px; }
   .card-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
   .pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--v7-soft); color: var(--v7-muted); }
-  .pill.live { background: var(--v7-tint); color: var(--v7-accent); }
+  .pill.live { background: var(--v7-tint); color:var(--v7-link); }
   p, li { line-height: 1.6; color: var(--v7-muted); font-size: var(--v7-text-sm); margin: 0; }
   label { display: block; font-weight: 600; font-size: var(--v7-text-xs); color: var(--v7-ink); margin: 8px 0 6px; }
   input, textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); font: 13px monospace; color: var(--v7-ink); min-height: 44px; line-height: 1.55; }
   .row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: auto; }
-  button, .link-btn { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color: var(--v7-accent); min-height: 44px; font-weight: 600; font-size: var(--v7-text-xs); text-decoration: none; }
+  button, .link-btn { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color:var(--v7-link); min-height: 44px; font-weight: 600; font-size: var(--v7-text-xs); text-decoration: none; }
   button:hover:not(:disabled), .link-btn:hover { background: var(--v7-tint); border-color: var(--v7-accent); }
   button:disabled { opacity: .5; cursor: default; }
   .danger-btn { color: var(--v7-danger, #a52424); border-color: #d9a39b; }
@@ -372,9 +371,9 @@
   .conn-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--v7-line); border-radius: var(--v7-radius-control); background: var(--v7-canvas); }
   .conn-list li > div { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .scope-tags { display: inline-flex; gap: 6px; flex-wrap: wrap; }
-  .scope-tags code { padding: 2px 7px; border-radius: 6px; background: var(--v7-tint); color: var(--v7-accent); font-size: 12px; }
+  .scope-tags code { padding: 2px 7px; border-radius: 6px; background: var(--v7-tint); color:var(--v7-link); font-size: 12px; }
   .conn-list small { color: var(--v7-muted); font-size: var(--v7-text-xs); }
-  .status-msg { margin-top: 12px; color: var(--v7-accent); font-weight: 600; }
+  .status-msg { margin-top: 12px; color:var(--v7-link); font-weight: 600; }
   code { overflow-wrap: anywhere; }
   [role=alert] { color: var(--v7-danger, #a52424); }
   :is(button, input, textarea, summary, a):focus-visible { outline: 3px solid var(--v7-focus); outline-offset: 3px; }

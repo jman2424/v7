@@ -149,8 +149,7 @@
 
 <section class="billing" lang={$language} dir={$language==='ar'?'rtl':'ltr'} aria-label={$t('Subscription and payments')}>
   {#if data?.business_purchase_allowed===false}<section class="notice"><h2>{$t('Manual business approval required')}</h2><p>{$t('Your business must be approved before starting a subscription or buying AI credit. No payment has been taken.')}</p><a href={"/console/application?tenant="+encodeURIComponent(tenant)}>{$t('View or complete your application')}</a></section>{/if}
-  <header><div><h2>{$t(activePlan?'Subscription and payments':'Choose your plan')}</h2><p>{$t(data?.vat_percent ? 'Monthly billing in pounds, with optional one-time assistance. VAT-inclusive totals appear below each price and before payment.' : 'Monthly billing in pounds, with optional one-time assistance. No VAT is added to these prices.')}</p></div><div class="controls">{#if baseContract && !['not_started','incomplete_expired'].includes(baseContract.status)}<a href="#cancel-subscription">{$t('Cancel subscription')}</a>{/if}{#if canViewCosts && (!data?.internal || isPlatform)}<a href={showBudget || !activePlan ? '#ai-budget' : sectionHref(base,'budget',tenant)}>{$t('AI Budget')}</a>{/if}{#if canManageBilling && baseContract && !['not_started','incomplete_expired'].includes(baseContract.status)}<button disabled={busy||!data?.configured} on:click={()=>action('portal',{})}>{$t('Manage payments in Stripe')}</button>{/if}<button disabled={busy} on:click={refresh}>{$t('Refresh payments')}</button></div></header>
-  <nav class="billing-sections" aria-label={$t('Billing sections')}>{#if data && !data.internal && !data.complimentary}{#if activePlan}<a href="#change-plan">{$t('Plans and payments')}</a>{/if}{#if !legacyBilling}<a href="#setup-assistance">{$t('Optional setup assistance')}</a>{/if}{/if}<a href="#cancel-subscription">{$t('Manage renewal')}</a></nav>
+  <header><div><h2>{$t(activePlan?'Subscription and payments':'Choose your plan')}</h2><p>{$t(data?.vat_percent ? 'Prices in pounds. The total including VAT is under each price.' : 'Prices in pounds. No VAT is added.')}</p></div><div class="controls">{#if baseContract && !['not_started','incomplete_expired'].includes(baseContract.status)}<a href="#cancel-subscription">{$t('Cancel subscription')}</a>{/if}{#if canViewCosts && (!data?.internal || isPlatform)}<a href={showBudget || !activePlan ? '#ai-budget' : sectionHref(base,'budget',tenant)}>{$t('AI Budget')}</a>{/if}{#if canManageBilling && baseContract && !['not_started','incomplete_expired'].includes(baseContract.status)}<button disabled={busy||!data?.configured} on:click={()=>action('portal',{})}>{$t('Manage payments in Stripe')}</button>{/if}<button disabled={busy} on:click={refresh}>{$t('Refresh payments')}</button></div></header>
   {#if error}<p class="notice error" role="alert">{$t(error)}</p>{/if}{#if message}<p class="notice" role="status">{$t(message)}</p>{/if}
   {#if busy}<p class="notice loading" role="status">{$t('Updating billing…')}</p>{/if}
   {#if data}
@@ -185,11 +184,11 @@
             {#if reviewPlan?.id===plan.id}<p class="plan-badge">{$t('Review {plan}',{plan:plan.name})}</p>{/if}
             {#if shownInterval==='year'}
             <strong class="price"><bdi>{money(discounted(plan.annual_pence))}</bdi><small>{$t(data?.vat_percent ? 'per year before VAT' : 'per year')}</small></strong>
-            <p class="tax-total">{$t(data?.vat_percent ? '{price} / year including {percent}% VAT' : '{price} / year — no VAT charged',{price:money(totalWithVat(plan.annual_pence)),percent:count(data.vat_percent)})}</p>
+            {#if data?.vat_percent}<p class="tax-total">{$t(data?.vat_percent ? '{price} / year including {percent}% VAT' : '{price} / year — no VAT charged',{price:money(totalWithVat(plan.annual_pence)),percent:count(data.vat_percent)})}</p>{/if}
             {:else}
             <strong class="price"><bdi>{money(discounted(plan.monthly_pence))}</bdi><small>{$t(data?.vat_percent ? 'per month before VAT' : 'per month')}</small></strong>
             <p class="ai-plus">{$t('+ £10 / month AI credit · {total} / month total with £10 scheduled AI credit',{total:money(totalWithVat(plan.monthly_pence)+undiscountedTotal(1000))})}</p>
-            <p class="tax-total">{$t(data?.vat_percent ? '{price} / month including {percent}% VAT' : '{price} / month — no VAT charged',{price:money(totalWithVat(plan.monthly_pence)),percent:count(data.vat_percent)})}</p>
+            {#if data?.vat_percent}<p class="tax-total">{$t(data?.vat_percent ? '{price} / month including {percent}% VAT' : '{price} / month — no VAT charged',{price:money(totalWithVat(plan.monthly_pence)),percent:count(data.vat_percent)})}</p>{/if}
             {/if}
             {#if data.first_month_discount_percent && shownInterval==='year'}<p class="setup-price">{$t('First-month offers apply to monthly billing only.')}</p>{:else if data.first_month_discount_percent}<p class="setup-price">{$t('First month {price}; normal monthly price applies afterwards.',{price:money(firstMonthTotal(plan.monthly_pence))})}</p>{/if}
 
@@ -199,15 +198,6 @@
               {/each}
             </ul>
             <ul class="plan-features"><li>{$t('{count} locations / service areas',{count:count(plan.locations)})}</li><li>{$t('{count} staff accounts, plus the owner',{count:count(plan.staff)})}</li><li>{$t('Analytics and API access')}</li><li>{$t('Business knowledge, widget branding and conversation history')}</li></ul>
-            <p class="number-req" class:needs-number={plan.channels?.includes('whatsapp') || plan.channels?.includes('phone')}>
-              {#if plan.channels?.includes('phone')}
-                <strong>{$t('Business number required')}:</strong> {$t('WhatsApp and experimental phone calling require your own business phone number (not included; Meta/Twilio fees separate).')}
-              {:else if plan.channels?.includes('whatsapp')}
-                <strong>{$t('Business number required for WhatsApp')}:</strong> {$t('Bring your own business number for WhatsApp (not included; Meta/Twilio fees separate). Website chat and email need no number.')}
-              {:else}
-                <strong>{$t('No business number required')}:</strong> {$t('Ready for website chat right away.')}
-              {/if}
-            </p>
             <p class="plan-credit">{$t('AI processing credit is purchased separately. Setup assistance is optional.')}</p>
             {#if !plan.purchasable}<span class="plan-badge">{$t('Coming soon')}</span>{:else if activePlan}<button disabled={!canManageBilling||busy||isCurrent(plan)||!data.management?.can_change_plan} on:click={()=>changesNow(plan)?action('change-plan',{plan_id:plan.id,interval}):(pendingChange={plan,interval})}>{isCurrent(plan)?$t('Current subscription'):plan.id===activePlan.id?$t(interval==='year'?'Switch to yearly billing':'Switch to monthly billing at renewal'):changesNow(plan)?$t('Review {plan}',{plan:plan.name}):$t('Move to {plan} at renewal',{plan:plan.name})}</button>
             {:else}<button disabled={!canManageBilling||data.business_purchase_allowed===false||busy||checkoutPending||selectedPlan?.id===plan.id||planLocked} on:click={()=>action('select-plan',{plan_id:plan.id})}>{selectedPlan?.id===plan.id?$t('Selected'):$t('Choose {plan}',{plan:plan.name})}</button>{/if}
@@ -215,7 +205,6 @@
         {/each}
       </div>
       <p class="notice">{$t('WhatsApp phone numbers are not included. Bring a suitable business number or obtain one from a provider. Number rental and Meta/provider messaging charges are paid separately and are not covered by V7 usage credit.')}</p>
-      <p>{$t('Your account permissions control access to business data and tools.')}</p>
       {#if planLocked && !data.management?.can_change_plan}<p class="notice">{$t('Your plan is linked to your subscription. Contact the platform administrator to arrange a plan change.')}</p>{/if}
       {#if checkoutPending}
         <div class="notice"><p>{$t('An unpaid checkout is open for {plan}. Continue with this plan below.',{plan:selectedPlan?.name||$t('your selected plan')})}{#if !planLocked} {$t('Cancel the pending checkout before choosing another plan.')}{/if}{#if data.plan_state?.checkout_expires} {$t('It expires {date} (UTC).',{date:dateTime(data.plan_state.checkout_expires)})}{/if}</p>{#if canManageBilling}<button disabled={busy||!data.configured} on:click={()=>action('cancel-checkout',{})}>{$t('Cancel pending checkout')}</button>{/if}</div>
@@ -232,10 +221,10 @@
       {:else}<p class="notice">{$t('Choose a plan to see its subscription checkout. Selecting a plan does not take a payment.')}</p>{/if}
     {/if}
     {#if !data.internal && !data.complimentary}
-          <article class="panel" id="setup-assistance"><h2>{$t('Optional setup assistance')}</h2><p>{$t(data?.vat_percent ? '{price} assistance including {percent}% VAT' : '{price} assistance — no VAT charged',{price:money(setupTotal(data.setup_assistance_pence)),percent:count(data.vat_percent)})}</p><p>{$t('One payment for guided help setting up your business and assistant. Choose it only if you want setup help.')}</p>
+          <details class="panel fold" id="setup-assistance"><summary>{$t('Optional setup assistance')}</summary><p>{$t(data?.vat_percent ? '{price} assistance including {percent}% VAT' : '{price} assistance — no VAT charged',{price:money(setupTotal(data.setup_assistance_pence)),percent:count(data.vat_percent)})}</p><p>{$t('One payment for guided help setting up your business and assistant. Choose it only if you want setup help.')}</p>
             <ul><li>{$t('Import public content from your website with your permission')}</li><li>{$t('Help fix AI answers and improve your assistant using your business information')}</li><li>{$t('Guide email and WhatsApp setup where included in your plan')}</li></ul>
             <p>{$t('You authorise each website import and review the content before use. Website editing, custom development and provider charges are separate.')}</p>
-            <p><a href="/terms#setup-assistance">{$t('Read setup assistance and website import terms')}</a></p>{#if implementationPaid}<p><b>{$t('Assistance paid.')}</b> <a href="#billing-support">{$t('Request setup help')}</a></p>{:else if data.setup_assistance_available===false}<p class="notice" role="status">{$t('New setup assistance is temporarily paused. You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.')}</p>{:else}<button disabled={!canManageBilling||data.business_purchase_allowed===false||!selectedPlan||busy||!data.configured} on:click={()=>action('checkout',{kind:'implementation',plan_id:activePlan?.id||selectedPlan?.id})}>{$t(setupPercent===100?'Claim free setup assistance':'Add setup assistance')}</button>{/if}</article>
+            <p><a href="/terms#setup-assistance">{$t('Read setup assistance and website import terms')}</a></p>{#if implementationPaid}<p><b>{$t('Assistance paid.')}</b> <a href="#billing-support">{$t('Request setup help')}</a></p>{:else if data.setup_assistance_available===false}<p class="notice" role="status">{$t('New setup assistance is temporarily paused. You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.')}</p>{:else}<button disabled={!canManageBilling||data.business_purchase_allowed===false||!selectedPlan||busy||!data.configured} on:click={()=>action('checkout',{kind:'implementation',plan_id:activePlan?.id||selectedPlan?.id})}>{$t(setupPercent===100?'Claim free setup assistance':'Add setup assistance')}</button>{/if}</details>
     {/if}
     {#if canManageBilling}{#key tenant}<Referrals {tenant} {csrf} {apiPrefix} {isPlatform} configured={data.configured} on:changed={refresh}/>{/key}{/if}
       {#if !data.discount_percent}<details class="panel"><summary>{$t('Have a discount code?')}</summary><form on:submit|preventDefault={()=>action('discount',{code:discountCode})}><label>{$t('Discount code')}<input bind:value={discountCode} maxlength="100" autocomplete="off" spellcheck="false" required /></label><button disabled={busy||!discountCode.trim()}>{$t('Apply to this business')}</button></form></details>{/if}
@@ -256,7 +245,7 @@
       {#if isPlatform}<details class="panel"><summary>{$t('Technical usage audit')}</summary>{#key tenant}<UsageCredits {tenant} {csrf} {apiPrefix} {canManageBilling} {canViewCosts} {isPlatform} canTopUp={false} on:creditstatus={(event)=>dispatch('creditstatus',event.detail)} />{/key}</details>{/if}
     {/if}
     {#if canViewIntegrations && (!tiered || activePlan?.channels.includes('whatsapp'))}
-      <article class="panel"><h3>{$t('WhatsApp connection and Meta billing')}</h3><p>{$t('AI credit pays for model tokens; Meta or Twilio bills messaging separately. V7 cannot collect or display your Meta payment details.')}</p><a href={sectionHref(base,'whatsapp-qr',tenant)}>{$t('Open WhatsApp setup')} →</a></article>
+      <details class="panel fold"><summary>{$t('WhatsApp connection and Meta billing')}</summary><p>{$t('AI credit pays for model tokens; Meta or Twilio bills messaging separately. V7 cannot collect or display your Meta payment details.')}</p><a href={sectionHref(base,'whatsapp-qr',tenant)}>{$t('Open WhatsApp setup')} →</a></details>
     {/if}
     {#if legacyBilling}
     <p class="notice">{$t('Existing subscription pricing. Your recorded contract and invoices keep their original terms; the new plans do not automatically change them.')}</p>
@@ -270,9 +259,8 @@
       </article>
     </div>
     {/if}
-    {#key tenant}<SupportRequests {tenant} {csrf} {apiPrefix} {isPlatform} {canManageBilling}/>{/key}
-    <article class="panel cancellation" id="cancel-subscription" aria-labelledby="cancel-subscription-heading">
-      <div class="cancellation-heading"><span class="cancellation-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></span><div><h2 id="cancel-subscription-heading">{$t('Cancel subscription')}</h2><p>{$t('Manage renewal of your platform subscription.')}</p></div></div>
+    <details class="panel fold" open={isPlatform}><summary>{$t('Setup and billing support')}</summary>{#key tenant}<SupportRequests {tenant} {csrf} {apiPrefix} {isPlatform} {canManageBilling}/>{/key}</details>
+    <details class="panel fold" id="cancel-subscription" open={Boolean(baseContract?.cancel_at_end)}><summary>{$t('Cancel subscription')}</summary>
       {#if data.internal}
         <p class="notice">{$t('This is an internal workspace. There is no paid platform subscription to cancel.')}</p>
       {:else if data.complimentary}
@@ -296,7 +284,7 @@
       {:else}
         <p class="notice">{$t('Self-service cancellation is not available for the current subscription status. Refresh payments or contact the platform administrator for help.')}</p>
       {/if}
-    </article>
+    </details>
   {#if isPlatform}
   <article class="panel"><header><div><h2>{$t('All company subscriptions')}</h2><p>{$t('{count} companies on your platform, including those without a subscription.',{count:count(companyCount)})}</p></div></header>
     <form class="controls" on:submit|preventDefault={()=>{page=1;listCompanies();}}><label>{$t('Find a company')}<input bind:value={search} placeholder={$t('Company name or key')}/></label><button disabled={busy||companyBusy}>{$t('Search')}</button></form>
@@ -305,37 +293,29 @@
     <div class="controls"><button disabled={page===1||busy||companyBusy} on:click={()=>{page--;listCompanies();}}>{$t('Previous')}</button><span>{$t('Page {page}',{page:count(page)})}</span><button disabled={!hasNext||busy||companyBusy} on:click={()=>{page++;listCompanies();}}>{$t('Next')}</button></div>
   </article>
   {/if}
-    <div class="cards summaries"><article class="panel"><h3>{$t('Total paid')}</h3><strong class="price"><bdi>{money(data.totals.paid)}</bdi></strong><p>{$t('Recorded invoice payments, before refunds.')}</p></article><article class="panel"><h3>{$t('Total payment due')}</h3><strong class="price"><bdi>{money(data.totals.due+data.totals.approved_api_due)}</bdi></strong><p>{$t('Open invoices at their recorded totals.')}{#if canViewCosts} {$t('Approved API charges awaiting checkout: {price}.',{price:money(data.totals.approved_api_due)})}{/if}</p></article><article class="panel"><h3>{$t(shownInterval==='year'?'Regular yearly price':'Regular monthly price')}</h3><strong class="price">{data.complimentary?$t('Complimentary Scale'):data.internal?$t('Internal workspace'):baseContract?.status==='active'?money(totalWithVat(monthlyPrice)+(legacyBilling&&waContract?.status==='active'&&!waContract.paused?undiscountedTotal(20000):0)):status(undefined)}</strong><p>{$t(data?.vat_percent ? 'Including VAT and any saved subscription discount. Your Stripe checkout and invoices show the amount charged.' : 'Final price after any saved subscription discount. No VAT charged; your checkout and invoices show the amount payable.')}</p></article></div>
+    <div class="cards summaries"><article class="panel"><h3>{$t('Total paid')}</h3><strong class="price"><bdi>{money(data.totals.paid)}</bdi></strong></article><article class="panel"><h3>{$t('Total payment due')}</h3><strong class="price"><bdi>{money(data.totals.due+data.totals.approved_api_due)}</bdi></strong><p>{$t('Open invoices at their recorded totals.')}{#if canViewCosts} {$t('Approved API charges awaiting checkout: {price}.',{price:money(data.totals.approved_api_due)})}{/if}</p></article><article class="panel"><h3>{$t(shownInterval==='year'?'Regular yearly price':'Regular monthly price')}</h3><strong class="price">{data.complimentary?$t('Complimentary Scale'):data.internal?$t('Internal workspace'):baseContract?.status==='active'?money(totalWithVat(monthlyPrice)+(legacyBilling&&waContract?.status==='active'&&!waContract.paused?undiscountedTotal(20000):0)):status(undefined)}</strong><p>{$t(data?.vat_percent ? 'Including VAT and any saved subscription discount. Your Stripe checkout and invoices show the amount charged.' : 'Final price after any saved subscription discount. No VAT charged; your checkout and invoices show the amount payable.')}</p></article></div>
     {#if months.length}<TrendChart title={$t('Recorded payments by invoice month')} labels={months.map(month)} unit="GBP" series={[{name:$t('Paid'),values:paidMonths,color:'#087f5b'},{name:$t('Outstanding'),values:dueMonths,color:'#bd5b28'}]} {locale} notRecordedLabel={$t('Not recorded')} periodLabel={$t('Period (UTC)')} figuresLabel={$t('View figures')} exactValuesLabel={$t('Exact values in the table below')} figuresRegionLabel={$t('Recorded payment figures')}/>{/if}
-    <article class="panel"><header><div><h2>{$t('Payment history')}</h2><p>{$t('Previous subscription, assistance, WhatsApp and API invoices. Older platform invoices may include assistance. Showing the latest 120 recorded invoices.')}</p></div><label>{$t('Show')}<select bind:value={invoiceKind} on:change={()=>invoicePage=1}><option value="all">{$t('All charges')}</option><option value="platform">{$t('Platform subscription')}</option><option value="ai_monthly">{$t('Monthly scheduled AI credit')}</option><option value="implementation">{$t('Optional setup assistance')}</option><option value="whatsapp">WhatsApp</option>{#if canViewCosts}<option value="api">{$t('API usage')}</option>{/if}</select></label></header>
+    <article class="panel"><header><div><h2>{$t('Payment history')}</h2><p>{$t('Latest 120 invoices.')}</p></div><label>{$t('Show')}<select bind:value={invoiceKind} on:change={()=>invoicePage=1}><option value="all">{$t('All charges')}</option><option value="platform">{$t('Platform subscription')}</option><option value="ai_monthly">{$t('Monthly scheduled AI credit')}</option><option value="implementation">{$t('Optional setup assistance')}</option><option value="whatsapp">WhatsApp</option>{#if canViewCosts}<option value="api">{$t('API usage')}</option>{/if}</select></label></header>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the table horizontally on small screens.) -->
       <div class="scroll" role="region" aria-label={$t('Payment history')} tabindex="0"><table><thead><tr><th>{$t('Month')}</th><th>{$t('Charge')}</th><th>{$t('Status')}</th><th>{$t('Invoice total')}</th><th>{$t('Paid')}</th><th>{$t('Remaining')}</th><th>{$t('Invoice')}</th></tr></thead><tbody>{#each invoices.slice((invoicePage-1)*12,invoicePage*12) as invoice}<tr id={recordAnchor('subscription',invoice.id)}><td>{month(invoice.month)}</td><td>{name(invoice.kind)}<details><summary>{$t('Invoice line items')}</summary>{#each invoice.lines as line}<p><bdi>{line.description}</bdi> · <bdi>{money(line.amount)}</bdi></p>{/each}</details></td><td><span class="invoice-status" class:paid={invoice.status==='paid'}>{status(invoice.status)}</span></td><td><bdi>{money(invoice.total)}</bdi></td><td><bdi>{money(invoice.paid)}</bdi></td><td><bdi>{money(invoice.remaining)}</bdi></td><td>{#if invoice.url}<a href={invoice.url} target="_blank" rel="noopener noreferrer">{$t(invoice.status==='open'?'Pay invoice':'View invoice')}</a>{:else}{$t('Pending')}{/if}</td></tr>{:else}<tr><td colspan="7">{$t('No invoices recorded yet. A checkout redirect alone does not mark an invoice as paid.')}</td></tr>{/each}</tbody></table></div>
       <div class="controls"><button disabled={invoicePage===1} on:click={()=>invoicePage--}>{$t('Previous invoices')}</button><span>{$t('Page {page}',{page:count(invoicePage)})}</span><button disabled={invoicePage*12>=invoices.length} on:click={()=>invoicePage++}>{$t('Next invoices')}</button></div>
     </article>
-    {#if canViewCosts}<article class="panel"><h2>{$t('AI usage records')}</h2>{#if data.internal}<p>{$t('Recorded model usage for the internal agent. Provider funding and availability still apply.')}</p>{:else}<p>{$t('Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.')}</p>{/if}<p>{$t('Usage estimates are not invoices. Estimates use recorded model usage and an exchange rate; missing usage is not treated as free.')}</p>
+    {#if canViewCosts}<details class="panel fold"><summary>{$t('AI usage records')}</summary>{#if data.internal}<p>{$t('Recorded model usage for the internal agent. Provider funding and availability still apply.')}</p>{:else}<p>{$t('Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.')}</p>{/if}<p>{$t('Usage estimates are not invoices. Estimates use recorded model usage and an exchange rate; missing usage is not treated as free.')}</p>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the table horizontally on small screens.) -->
       <div class="scroll" role="region" aria-label={$t('API usage charges')} tabindex="0"><table><thead><tr><th>{$t('Month')}</th><th>{$t('Recorded calls')}</th><th>{$t('Estimated cost')}</th><th>{$t('Approved before VAT')}</th><th>{$t('Payment')}</th></tr></thead><tbody>{#each [...new Set([...data.usage.map(row=>row.month),...data.approved_api_charges.map(row=>row.month)])].sort().reverse() as usageMonth}{@const usage=data.usage.find(row=>row.month===usageMonth)}{@const charge=data.approved_api_charges.find(row=>row.month===usageMonth)}{@const invoice=data.invoices.find(row=>row.month===usageMonth&&row.kind==='api')}<tr><td>{month(usageMonth)}</td><td>{usage?count(usage.calls):$t('Not recorded')}</td><td><bdi>{money(usage?.estimated_pence)}</bdi>{#if usage?.unpriced}<small>{$t('{count} unpriced calls',{count:count(usage.unpriced)})}</small>{/if}</td><td>{charge?money(charge.amount):$t('Not approved')}</td><td>{#if invoice}<span>{$t('{status} · {price} paid',{status:status(invoice.status),price:money(invoice.paid)})}</span>{:else if charge}<button disabled={!canManageBilling||busy||!data.configured} on:click={()=>action('checkout',{kind:'api',month:usageMonth})}>{$t('Pay API charge')}</button>{:else}{$t('Not invoiced')}{/if}</td></tr>{:else}<tr><td colspan="5">{$t('No API usage or approved charges recorded.')}</td></tr>{/each}</tbody></table></div>
 
-    </article>{/if}
+    </details>{/if}
   {/if}
 </section>
 <style>
   .billing { display:grid; gap:20px; min-width:0; overflow-wrap:anywhere; color:var(--v7-ink,var(--v7-ink)); }
   .panel { background:var(--v7-surface,#fff); border:1px solid var(--v7-line,var(--v7-line)); border-radius:var(--v7-radius-panel); padding:20px; min-width:0; }
-  .cancellation { scroll-margin-top:24px; border-color:#e8cfca; }
-  .cancellation-heading { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
-  .cancellation-heading h2 { margin-bottom:4px; }
-  .cancellation-heading p { margin:0; }
-  .cancellation-icon { display:grid; place-items:center; width:42px; height:42px; flex:none; border-radius:var(--v7-radius-panel); color:var(--v7-danger); background:var(--v7-danger-soft); }
-  .cancellation-icon svg { width:24px; height:24px; }
   .cancellation-plan { color:var(--v7-ink); }
   .cancel-button { margin-top:8px; border-color:#c58e85; color:var(--v7-danger); }
   .cancel-button:hover:not(:disabled) { background:var(--v7-danger-soft); border-color:var(--v7-danger); }
-  .billing-sections { display:flex; flex-wrap:wrap; gap:10px; }
-  .billing-sections a { padding:10px 14px; background:var(--v7-soft); border-radius:var(--v7-radius-control); text-decoration:none; min-height:44px; box-sizing:border-box; }
   .channel-features { list-style:none; padding:0; margin:18px 0; }
   .channel-features li { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--v7-line); font-size:var(--v7-text-sm); }
-  .channel-features strong { color:var(--v7-accent); font-size:var(--v7-text-xs); }
+  .channel-features strong { color:var(--v7-link); font-size:var(--v7-text-xs); }
   .channel-features .excluded, .channel-features .excluded strong { color:var(--v7-muted); }
   .plan-credit { margin-top:auto; }
   #change-plan, #setup-assistance { scroll-margin-top:24px; }
@@ -353,7 +333,7 @@
   .price { display:block; font-size:var(--v7-text-figure); margin:16px 0 10px; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
   .price small { font-size:var(--v7-text-xs); font-weight:400; display:block; margin-top:6px; color:var(--v7-muted); letter-spacing:0; }
   .tax-total { display:block; margin:0 0 12px; font-size:var(--v7-text-sm); font-weight:600; color:var(--v7-ink); }
-  .ai-plus { display:block; margin:0 0 6px; font-size:var(--v7-text-sm); font-weight:650; color:var(--v7-accent); }
+  .ai-plus { display:block; margin:0 0 6px; font-size:var(--v7-text-sm); font-weight:650; color:var(--v7-link); }
   button,input,select { font:inherit; font-size:var(--v7-text-sm); max-width:100%; box-sizing:border-box; }
   button { padding:10px 14px; border:1px solid var(--v7-control-line,var(--v7-control-line)); border-radius:var(--v7-radius-control); background:var(--v7-surface,#fff); color:var(--v7-ink); font-weight:600; cursor:pointer; min-height:44px; }
   button:hover:not(:disabled) { background:var(--v7-soft,var(--v7-tint)); border-color:var(--v7-accent,var(--v7-accent)); }
@@ -361,7 +341,7 @@
   label { display:grid; gap:7px; font-size:var(--v7-text-xs); font-weight:600; color:var(--v7-muted); min-width:0; }
   input,select { padding:10px 12px; border:1px solid var(--v7-control-line,var(--v7-control-line)); border-radius:var(--v7-radius-control); min-width:0; min-height:44px; background:var(--v7-surface,#fff); color:var(--v7-ink); }
   .notice { margin:0; padding:14px 16px; background:var(--v7-soft,var(--v7-tint)); border-radius:var(--v7-radius-control); border:1px solid var(--v7-line); }
-  .loading { color:var(--v7-accent); }
+  .loading { color:var(--v7-link); }
   .error { background:var(--v7-danger-soft); border-color:var(--v7-danger-line); color:var(--v7-danger); }
   .scroll { overflow-x:auto; max-width:100%; margin-top:18px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); }
   table { width:100%; border-collapse:collapse; text-align:start; font-size:var(--v7-text-sm); }
@@ -370,12 +350,12 @@
   tbody tr:last-child td { border-bottom:0; }
   tbody tr:hover { background:var(--v7-canvas,var(--v7-canvas)); }
   .invoice-status { display:inline-block; padding:4px 7px; border-radius:var(--v7-radius-control); background:var(--v7-canvas,var(--v7-canvas)); color:var(--v7-muted); font-size:var(--v7-text-xs); font-weight:600; }
-  .invoice-status.paid { background:var(--v7-soft,var(--v7-tint)); color:var(--v7-accent); }
+  .invoice-status.paid { background:var(--v7-soft,var(--v7-tint)); color:var(--v7-link); }
   td small { display:block; color:var(--v7-muted); font-size:var(--v7-text-xs); }
   td:has(details) { min-width:180px; }
-  a { color:var(--v7-accent); }
+  a { color:var(--v7-link); }
   details { margin-top:8px; font-size:var(--v7-text-xs); }
-  summary { min-height:44px; display:list-item; align-content:center; cursor:pointer; color:var(--v7-accent); }
+  summary { min-height:44px; display:list-item; align-content:center; cursor:pointer; color:var(--v7-link); }
   details.panel { margin-top:0; padding-block:12px; }
   details.panel form { display:flex; flex-wrap:wrap; align-items:end; gap:12px; padding-top:12px; }
   details.panel form label { flex:1 1 220px; max-width:400px; }
@@ -392,11 +372,11 @@
   .plan-audience { margin:0 0 10px; font-size:var(--v7-text-xs); }
   .plan-title { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
   .plan-title h3 { font-size:var(--v7-text-xl); margin:0; }
-  .plan-badge { display:inline-block; padding:5px 8px; border-radius:var(--v7-radius-control); background:var(--v7-soft,var(--v7-tint)); color:var(--v7-accent,var(--v7-accent)); font-size:var(--v7-text-xs); font-weight:600; }
+  .plan-badge { display:inline-block; padding:5px 8px; border-radius:var(--v7-radius-control); background:var(--v7-soft,var(--v7-tint)); color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:600; }
   .selected .plan-badge { background:var(--v7-surface,#fff); }
   .setup-price { margin-top:0; font-weight:600; }
   .plan-features { display:grid; gap:9px; list-style:none; padding:0; margin:15px 0 24px; font-size:var(--v7-text-xs); line-height:1.55; }
-  .plan-features li::before { content:'✓'; color:var(--v7-accent,var(--v7-accent)); margin-inline-end:7px; }
+  .plan-features li::before { content:'✓'; color:var(--v7-link); margin-inline-end:7px; }
   .usage-cards { margin-top:22px; gap:24px; }
   .usage-cards>div { min-width:0; }
   .usage-cards h3 { font-size:var(--v7-text-sm); }
@@ -405,9 +385,7 @@
   progress { width:100%; height:8px; accent-color:var(--v7-accent,var(--v7-accent)); }
   .usage-alert { margin-top:12px; }
   .company-alert { display:block; color:var(--v7-danger); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
-  .company-plan { display:block; color:var(--v7-accent); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
-  .number-req { margin:0 0 16px; padding:10px 12px; border-radius:var(--v7-radius-control); border:1px solid var(--v7-line); background:var(--v7-canvas); font-size:var(--v7-text-xs); line-height:1.55; color:var(--v7-ink-soft); }
-  .number-req.needs-number { background:var(--v7-tint); border-color:var(--v7-mint-line,var(--v7-tint-line)); color:var(--v7-ink); }
+  .company-plan { display:block; color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
   .cards button { margin-top:auto; background:var(--v7-accent,var(--v7-accent)); border-color:var(--v7-accent,var(--v7-accent)); color:#fff; }
   .cards button:hover:not(:disabled) { background:var(--v7-accent-hover); }
   .summaries h3 { font-size:var(--v7-text-xs); font-weight:600; color:var(--v7-muted); }
@@ -416,4 +394,10 @@
   :is(button,input,select,a,summary,.scroll):focus-visible { outline:3px solid var(--v7-accent,var(--v7-accent)); outline-offset:3px; }
   @media(max-width:700px) { .company-list button { grid-template-columns:minmax(0,1fr) auto; } .company-list button>span:last-child { grid-column:1 / -1; text-align:start; } }
   @media(max-width:600px) { .panel { padding:16px; } .controls label { width:100%; } header { align-items:start; } header>.controls { width:100%; } .price { font-size:var(--v7-text-2xl); } }
+  .fold>summary { min-height:44px; align-content:center; font-size:var(--v7-text-md); font-weight:600; cursor:pointer; }
+  .panel.fold { padding-block:8px; }
+  .fold[open] { padding-bottom:20px; }
+  .fold { scroll-margin-top:24px; }
+  .fold :global(.support) { border:0; padding:0; }
+  .fold :global(.support>h2) { display:none; }
 </style>

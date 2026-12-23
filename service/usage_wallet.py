@@ -376,6 +376,15 @@ def reserve_usage(tenant,ceiling_nano_usd,metadata=None):
             _entry(db,before,wallet,"reservation",0,"reserve:"+ref,reservation_ref=ref,metadata=_safe_metadata(metadata))
         _save(db,wallet)
     if reason:
+        if reason == "insufficient_credit":
+            try:
+                from service.owner_notifications import notify
+                notify(tenant, "billing_pause", "insufficient_credit",
+                       "Paid AI replies paused because prepaid credit cannot cover the next request. Saved knowledge remains available.")
+                notify(tenant, "low_credit", "insufficient_credit",
+                       "Your prepaid AI credit is too low for the next paid reply. Add credit in AI Budget if you want paid replies to continue.")
+            except Exception:
+                pass
         raise UsagePaused(reason)
     return Reservation(tenant,ref,rate,markup)
 

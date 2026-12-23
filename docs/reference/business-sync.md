@@ -2,7 +2,8 @@
 
 Keeps a business's products and prices in V7 in step with the system that owns them,
 and gives one reviewed route for importing information during setup. Added November
-2026. Verified with simulated providers only; see "What has not been verified".
+2026. The connectors make real HTTPS requests. Automated tests use fake providers;
+see "What has not been verified".
 
 ## Pieces
 
@@ -155,9 +156,10 @@ Undo copies are kept for the ten most recent applied changes per business.
 
 ## What has not been verified
 
-- No request has been made to a real WooCommerce or Shopify store. Field names,
-  signature headers and the Shopify GraphQL query follow the providers' documentation
-  as understood in November 2026; test against a real development store before
+- No request has been made to a real WooCommerce or Shopify store. The adapters
+  are real HTTP clients, not a simulated catalogue. Field names, signature
+  headers and the Shopify GraphQL query follow the providers' documentation as
+  understood in November 2026; test against a real development store before
   offering each connector to a customer. `V7_SHOPIFY_API_VERSION` defaults to `2026-07`.
 - The PostgreSQL migration and `tests/test_postgres_business_sync.py` run only where
   `V7_TEST_POSTGRES_DSN` is set (CI). They were not run on the development machine.
@@ -179,3 +181,5 @@ Undo copies are kept for the ten most recent applied changes per business.
   snapshots of that document remain until the workspace is closed.
 - WooCommerce does not report a currency per product, so the currency check only works
   for Shopify and custom feeds.
+- Custom-feed URLs cannot include a query string or fragment. Use a path on the
+  authorised host and an optional Bearer token.

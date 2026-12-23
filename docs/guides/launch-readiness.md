@@ -16,7 +16,8 @@
    there is no guaranteed or fixed message count per top-up.
 5. Configure the website widget, approve the intended website origin, copy the
    embed code and test it on desktop and mobile. Check a known fact, an unknown
-   question, a follow-up and a handoff to the business.
+   question, a follow-up and a handoff to the business. If customers book on
+   another site, save that booking page so the widget can show **Book here**.
 6. For WhatsApp, open the connection panel in Subscription. An eligible number,
    provider approval and protected credentials are required. Meta/provider
    invoices and number costs are separate from V7 and AI credit.

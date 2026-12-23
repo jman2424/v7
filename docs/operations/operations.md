@@ -203,10 +203,31 @@ depend on the repository's GitHub feature availability.
 
 ---
 
+## Background workers
+
+These loops default off and are not enabled in `render.yaml`. They run as threads
+inside the existing web process. Turning one on does not add a Render service,
+but it does start extra work in that process. Enable a worker only after its
+setup is verified.
+
+| Variable | Needed for | What happens while it is off |
+|---|---|---|
+| `V7_CHANNEL_WORKER` | Email and phone queues, retention | Inbound email and calls stay queued. Readiness checks report the worker as off. |
+| `V7_APPLICATION_WORKER` | Application notification, research and retention | Defaults to `V7_CHANNEL_WORKER` when unset. Application mail is not sent by the background loop. |
+| `V7_AI_BUDGET_WORKER` | Durable AI-budget notifications and fee collection | Budget bookkeeping waits for a later enabled pass. |
+| `V7_SYNC_WORKER` | Scheduled WooCommerce, Shopify, custom-feed and website checks | Defaults to `V7_CHANNEL_WORKER` when unset. Connect, Sync Now and signed webhooks still run in the request. |
+
+WhatsApp website replies are generated in the webhook request on the current
+one-worker, two-thread process. Meta processing returns HTTP 200 only after the
+assistant finishes. Twilio returns the reply as TwiML in that same request.
+Moving Meta generation off the request needs a durable queue and recovery after
+restart. Adding another Render worker or instance would change hosting and still
+needs shared conversation memory first.
+
 ## Monitoring
-- The host health check requests `/health` (liveness); `/ready` reports readiness.
+- `render.yaml` checks `/ready`. `/health` is liveness; `/ready` reports readiness.
 - `/__diag/validate?tenant=...` (authenticated) checks a tenant’s saved documents against their schemas.
-- There is no built-in synthetic probing; use an external uptime monitor against `/health`.
+- There is no built-in synthetic probing; use an external uptime monitor against `/health` or `/ready`.
 
 ---
 

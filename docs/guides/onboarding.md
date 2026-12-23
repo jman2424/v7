@@ -69,8 +69,11 @@ and bookings continue to use structured business settings.
 Enable customer next steps only when the business can fulfil them. Consultation
 slots use timezone-aware times and are reserved once; the customer receives a
 confirmation only after the form succeeds. A request without a slot, a quote
-request, or a callback request requires staff follow-up. The system does not
-send calendar invitations or outbound notifications automatically.
+request, or a callback request requires staff follow-up. The system emails the
+business owner about new leads, quote requests, callback requests, consultation
+requests and requests for a human when mail is configured. Those emails are
+best-effort: a failed send never blocks the customer conversation. Calendar
+invitations are not sent.
 
 ## Validate setup
 
@@ -82,13 +85,10 @@ This ensures your JSON files follow all required formats and contain valid data.
 
 ## Deploy tenant
 
-Commit and push the new tenant folder:
-
-git add business/NEW_TENANT
-git commit -m "Add new tenant NEW_TENANT"
-git push
-
-Render or your deployment environment will automatically include the new tenant data.
+Create the tenant through the console or `POST /admin/api/tenants`. Live tenant
+data lives in the configured data directory or PostgreSQL, not in a git commit
+of `business/NEW_TENANT`. After the tenant exists, configure it in the owner
+console and keep durable storage and backups in place before launch.
 
 ## Test tenant
 

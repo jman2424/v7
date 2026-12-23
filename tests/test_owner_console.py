@@ -112,7 +112,7 @@ def test_subscription_review_hint_survives_sign_in_redirect(client, compiled_con
     assert response.status_code == 303
     location = urlsplit(response.headers['Location'])
     assert location.path == '/console/' and not location.netloc
-    assert parse_qs(location.query) == {'next': ['subscription'], 'tenant': ['EXAMPLE'], 'plan': [plan]}
+    assert parse_qs(location.query) == {'next': ['subscription'], 'plan': [plan]}
 
 
 @pytest.mark.parametrize('hint', ['unknown', 'STARTER', 'https://external.example', '../scale', ''])
@@ -133,7 +133,14 @@ def test_plan_review_hint_never_selects_or_changes_saved_subscription(client, co
 
 def test_plan_hint_is_ignored_for_other_console_sections(client, compiled_console):
     response = client.get('/console/account?plan=scale')
-    assert parse_qs(urlsplit(response.headers['Location']).query) == {'next': ['account'], 'tenant': ['EXAMPLE']}
+    assert parse_qs(urlsplit(response.headers['Location']).query) == {'next': ['account']}
+
+
+def test_signed_out_console_deep_link_omits_default_tenant(client, compiled_console):
+    response = client.get('/console/account')
+    assert response.status_code == 303
+    assert parse_qs(urlsplit(response.headers['Location']).query) == {'next': ['account']}
+    assert 'EXAMPLE' not in response.headers['Location']
 
 
 @pytest.mark.parametrize('alias', ['catalog.html', 'catalog.HTML', 'CATALOG', 'catalog.html/.', 'catalog.html/'])
@@ -198,7 +205,7 @@ def test_revoked_console_session_redirects_to_sign_in(client, compiled_console):
 
 @pytest.mark.parametrize('workspace,view,section', [
     ('home','overview','home'),('business','products','catalog'),
-    ('customers','messages','conversations'),('channels','website','website'),
+    ('customers','messages','conversations'),('channels','website','website'),('channels','overview','channels-overview'),
     ('billing','budget','budget'),('settings','security','account'),
 ])
 def test_canonical_workspaces_serve_authorised_views(client, compiled_console, workspace, view, section):
@@ -254,8 +261,9 @@ def test_default_workspace_selects_first_permitted_view(client, compiled_console
     assert client.get('/console/billing?view=budget').status_code==200
 
 
-def test_channel_microphone_policy_only_applies_to_website_view(client, compiled_console):
+def test_channel_microphone_policy_only_applies_to_views_with_spoken_tests(client, compiled_console):
     sign_in(client)
-    assert 'microphone=(self)' in client.get('/console/channels?view=website').headers['Permissions-Policy']
-    for view in ['email','phone','whatsapp']:
+    for view in ['overview','website','phone']:
+        assert 'microphone=(self)' in client.get('/console/channels?view='+view).headers['Permissions-Policy']
+    for view in ['email','whatsapp']:
         assert 'microphone=()' in client.get('/console/channels?view='+view).headers['Permissions-Policy']

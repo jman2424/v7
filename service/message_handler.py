@@ -664,7 +664,7 @@ class MessageHandler:
         if ctx.channel == "test":
             return
         entities = reply.get("entities") or {}
-        self.crm.upsert_lead(
+        lead = self.crm.upsert_lead(
             ctx.tenant,
             name=entities.get("name"),
             phone=entities.get("phone"),
@@ -677,6 +677,17 @@ class MessageHandler:
             messages=[] if ctx.channel == 'email' else [
                 {"from": "user", "text": user_text}, {"from": "assistant", "text": reply.get("reply")}],
         )
+        try:
+            from service.owner_notifications import notify
+            intent = str(reply.get("intent") or "")
+            if lead.get("created"):
+                notify(ctx.tenant, "new_lead", str(lead.get("id") or ctx.session_id),
+                       "A new customer conversation was saved in your workspace.")
+            if intent in {"human_handoff", "handoff_contact_captured"}:
+                notify(ctx.tenant, "human", str(lead.get("id") or ctx.session_id) + ":" + intent,
+                       "A customer asked to speak with a person. Review the conversation in your workspace.")
+        except Exception:
+            pass
         analytics_lead_id = self._analytics_lead_id(ctx)
 
         try:

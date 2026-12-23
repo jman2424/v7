@@ -73,10 +73,17 @@
 
 <section class="registration" aria-labelledby="signup-title">
   <h1 id="signup-title">Create your V7 account</h1>
+  <ol>
+    <li>Apply with your business details. No payment is taken now.</li>
+    <li>Verify the email code we send you.</li>
+    <li>Sign in with your password and set up an authenticator app.</li>
+    <li>Wait for approval. Eligible businesses can be approved automatically; others wait for a personal review.</li>
+    <li>If approved, choose a plan in your workspace. AI credit for paid replies is separate.</li>
+  </ol>
   {#if error}<p role="alert" class="error">{error}</p>{#if loaded}<button disabled={busy} type="button" on:click={refresh}>Check request status</button>{/if}{/if}
   {#if !loaded}<p>Checking signup availability…</p><button disabled={busy} on:click={refresh}>Retry</button>
   {:else if state?.status==='approved'}
-    <h2>Account ready</h2><p>Sign in with your password and set up your authenticator. New business applications await a personal review before payment. You can track the application in your workspace.</p>
+    <h2>Account ready</h2><p>Sign in with your password and set up your authenticator. Eligible businesses can be approved automatically; others wait for a personal review before payment. You can track the application in your workspace.</p>
     <button on:click={()=>dispatch('login',{tenant:state!.tenant,email:state!.email})}>Go to sign in</button>
   {:else if state?.status==='pending'}
     <h2>Waiting for the business owner</h2><p>Your email is verified. The owner of <strong>{state.tenant}</strong> must approve your staff-access request. You have no access to their data yet.</p><button disabled={busy} on:click={refresh}>Refresh request status</button>
@@ -112,7 +119,7 @@
             <label>What does your business do? {website?'(optional)':''}<textarea disabled={busy} bind:value={description} maxlength="2000" required={!website} rows="3"></textarea></label>
             <label><span><input disabled={busy} type="checkbox" bind:checked={acceptedTerms} required/> I agree to the <a href="/acceptable-use" target="_blank" rel="noopener noreferrer">Acceptable Use Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a>.</span></label>
             {#if planInterest}<p>You came from the <strong>{planInterest}</strong> plan. Applying does not buy or commit you to it.</p>{/if}
-            <p>No payment now. Verify your email and wait for us to review your business. If approved, choose a plan in your workspace. AI credit for paid replies is separate.</p>
+            <p>No payment now. After approval, choose a plan in your workspace. AI credit for paid replies is separate.</p>
           {:else}<p>Your verified request goes to this business’s owner. Approval grants staff access only, with no billing permissions by default.</p>{/if}
           <button disabled={busy} type="submit">{busy?'Sending…':kind==='owner'?'Apply and verify email':'Send verification code'}</button>
         {/if}
@@ -129,13 +136,14 @@
   form{display:grid;gap:var(--v7-space-4)}
   label{display:grid;gap:var(--v7-space-2);font-size:var(--v7-text-sm);font-weight:600;color:var(--v7-ink)}
   label>span{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px;font-weight:400;line-height:1.5}
-  label a{color:var(--v7-accent);text-decoration-color:var(--v7-mint);text-decoration-thickness:2px}
+  label a{color:var(--v7-link);text-decoration-color:var(--v7-mint);text-decoration-thickness:2px}
   input:not([type=checkbox]),select,textarea{box-sizing:border-box;width:100%;max-width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-size:var(--v7-text-md);font-weight:400;transition:border-color .15s}
   textarea{line-height:1.5;resize:vertical}
   input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;accent-color:var(--v7-accent)}
   input:not([type=checkbox]):hover,select:hover,textarea:hover{border-color:var(--v7-accent)}
   input:focus,select:focus,textarea:focus{border-color:var(--v7-accent);outline:3px solid var(--v7-mint);outline-offset:0}
   small{font-weight:400;line-height:1.5;color:var(--v7-muted)}
+  ol{margin:0;padding-left:1.2rem;display:grid;gap:6px;font-size:var(--v7-text-sm);line-height:1.6;color:var(--v7-muted)}
   button{min-height:48px;padding:0 16px;border:1px solid var(--v7-accent);border-radius:var(--v7-radius-control);background:var(--v7-accent);color:#fff;font:inherit;font-size:var(--v7-text-md);font-weight:600;cursor:pointer;transition:background-color .15s,transform .15s var(--v7-ease-out)}
   button:hover{background:var(--v7-accent-hover)}button:active{transform:translateY(1px)}
   button[type=button]{border-color:var(--v7-control-line);background:var(--v7-surface);color:var(--v7-ink)}

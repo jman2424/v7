@@ -39,6 +39,7 @@
 | [registration.md](guides/registration.md) | Account creation and the mail sender it needs. |
 | [account-recovery.md](guides/account-recovery.md) | Passwords and account management. |
 | [widget-workspace.md](guides/widget-workspace.md) | Designing and installing the website widget. |
+| [widget-install.md](guides/widget-install.md) | Owner install steps for common website builders. |
 | [whatsapp-setup.md](guides/whatsapp-setup.md) | Connecting WhatsApp. |
 | [client-email-setup.md](guides/client-email-setup.md) | Support email setup and retention. |
 | [vertex-email-operations.md](guides/vertex-email-operations.md) | Vertex Seven's own mail addresses. |

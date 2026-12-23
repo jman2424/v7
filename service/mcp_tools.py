@@ -38,7 +38,7 @@ from pathlib import Path
 _offer_schema = json.loads((Path(__file__).resolve().parents[1] / 'schemas/offers.schema.json').read_text())['items']
 OFFER['properties'].update({key:value for key,value in _offer_schema['properties'].items() if key != 'id'})
 
-SPECS = {}
+SPECS: dict[str, dict] = {}
 
 
 def spec(name, description, schema=None, write=False):

@@ -345,7 +345,7 @@
     </div>
 
     <div class="preview-foot">
-      <p class="note">Preview updates instantly as you edit. Messages are disabled here — use Test conversation to verify real answers.</p>
+      <p class="note">Preview updates instantly as you edit. Messages are disabled here — use Test for real answers.</p>
       <a href={'/chat_ui?tenant=' + encodeURIComponent(tenant)} target="_blank" rel="noopener noreferrer">Open live customer widget ↗</a>
     </div>
   </aside>
@@ -443,7 +443,7 @@
   .colour-controls input[type="color"] { width: 44px; height: 44px; flex: none; padding: 4px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); cursor: pointer; }
   .colour-controls input:not([type="color"]) { flex: 1; min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color: var(--v7-ink); font-family: var(--v7-font-mono); font-size: var(--v7-text-xs); }
   .reset-swatch { display: grid; place-items: center; width: 40px; min-height: 44px; padding: 0; flex: none; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color: var(--v7-muted); }
-  .reset-swatch:hover:not(:disabled) { border-color: var(--v7-accent); color: var(--v7-accent); background: var(--v7-tint); }
+  .reset-swatch:hover:not(:disabled) { border-color: var(--v7-accent); color:var(--v7-link); background: var(--v7-tint); }
   .reset-swatch svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
   .identity-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }

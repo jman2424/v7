@@ -67,27 +67,26 @@
 
 <section class="modules" aria-labelledby="agent-module-title">
   <div class="heading"><h3 id="agent-module-title">What your agent is allowed to do</h3><button type="button" on:click={load} disabled={busy}>Refresh module controls</button></div>
-  <p>Business knowledge, conversation quality and core security remain available on every plan. These switches control optional operations. AI credit and existing service permissions still apply.</p>
   {#if loading}<p role="status">Loading module controls…</p>{:else if modules.length}
-    {#if !initialized}<p class="notice">Existing configured services are continuing under their current permissions. A platform operator must initialize these controls before you can use the new switches. Initialization preserves the existing enabled-service choices.</p>{/if}
+    {#if !initialized}<p class="notice">Services keep working as they are. A platform operator turns these switches on first; current choices are kept.</p>{/if}
     <form on:submit|preventDefault={()=>save('enabled')}>
       <div class="grid">{#each modules as row}<fieldset id={recordAnchor('agent',row.id)}>
         <legend>{row.label}</legend>
         <label><input type="checkbox" bind:checked={enabled[row.id]} disabled={!initialized||!canManage||!row.granted||busy}/>Enable for this business</label>
         <p class="state">{row.available?'Available with existing verification and confirmation checks':reasons[row.blocked_by]||'Check configuration before use.'}</p>
-        <p class="hint">{row.id==='booking_management'?'Changes need the customer’s private appointment receipt and confirmation. External calendars are separate.':
-          ['consultation','quote','callback'].includes(row.id)?'Uses the existing customer-confirmed request form. A quote request is not a final quote; only a reserved V7 slot is a confirmed booking.':
-          'Uses the channel’s existing review/automatic mode, verified provider connection and configured privacy settings.'}</p>
+        <p class="hint">{row.id==='booking_management'?'Customers confirm with their private receipt. External calendars are separate.':
+          ['consultation','quote','callback'].includes(row.id)?'The customer confirms a short form. Only a reserved slot is a confirmed booking.':
+          'Follows this channel’s own settings.'}</p>
         <a href={sectionHref(base,row.id==='email'||row.id==='phone'?row.id:'website',tenant)+(row.id==='email'||row.id==='phone'?'#channel-settings':'#conversion-settings')}>Open service settings</a>
       </fieldset>{/each}</div>
       <button type="submit" disabled={!initialized||!canManage||busy}>Save business module switches</button>
     </form>
     {#if isPlatform}<form class="platform" on:submit|preventDefault={()=>save('grants')}>
-      <h4>Platform permissions for this company</h4><p>Only platform operators can grant modules. New permissions do not configure a provider or automatically enable a previously disabled service.</p>
+      <h4>Platform permissions for this company</h4><p>A permission does not connect a provider or switch a service on.</p>
       {#each modules as row}<label><input type="checkbox" bind:checked={grants[row.id]} disabled={busy}/>{row.label} permitted</label>{/each}
       <button type="submit" disabled={busy}>{initialized?'Save module grants':'Initialize module controls'}</button>
     </form>{/if}
-    <p class="hint">{#if isPlatform}Platform-wide kill switches and plan restrictions use operator deployment configuration in this phase. {/if}A module switch stops future execution; it does not undo completed actions or remove existing customer records.</p>
+    <p class="hint">Switching off stops future use. Existing records stay.</p>
   {/if}
   {#if message}<p role="status" class:error>{message}</p>{/if}
 </section>

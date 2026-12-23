@@ -105,6 +105,11 @@
       "icon": "integrations",
       "views": [
         {
+          "id": "overview",
+          "label": "Overview",
+          "section": "channels-overview"
+        },
+        {
           "id": "website",
           "label": "Website",
           "section": "website"

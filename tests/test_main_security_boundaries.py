@@ -155,10 +155,13 @@ def test_aliases_never_read_or_overwrite_foreign_files(tmp_path, monkeypatch, op
     assert (beta / "catalog.json").read_bytes() == before
 
 
-def _signed_catalog(client, rows, secret, query=""):
+def _signed_catalog(client, rows, secret, query="", tenant=None):
     raw = json.dumps({"rows": rows}).encode()
     timestamp = str(int(time.time()))
-    digest = hmac.new(secret.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
+    signed = timestamp.encode() + b"." + raw
+    if tenant:
+        signed = timestamp.encode() + b"." + tenant.encode() + b"." + raw
+    digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return client.post("/catalog_webhook" + query, data=raw, content_type="application/json",
         headers={"X-Catalog-Signature": f"t={timestamp},s={digest}"})
 
@@ -170,7 +173,7 @@ def test_signed_catalog_replay_cannot_undo_a_later_owner_edit(platform, monkeypa
     monkeypatch.setattr(time, "time", lambda: 1900000000)
     client = app.test_client()
     rows = [{"category": "Devices", "name": "Imported", "price_str": "25"}]
-    assert _signed_catalog(client, rows, secret, "?tenant=BETA").status_code == 400
+    assert _signed_catalog(client, rows, secret, "?tenant=BETA").status_code == 403
     before_beta = app.container.storage.read_json("BETA", "catalog.json")
     first = _signed_catalog(client, rows, secret)
     assert first.status_code == 200, first.json
@@ -180,6 +183,12 @@ def test_signed_catalog_replay_cannot_undo_a_later_owner_edit(platform, monkeypa
     assert replay.json == first.json
     assert app.container.storage.read_json("ALPHA", "catalog.json") == later
     assert app.container.storage.read_json("BETA", "catalog.json") == before_beta
+    scoped = _signed_catalog(client, [{"category": "Devices", "name": "Beta import", "price_str": "9"}],
+                             secret, "?tenant=BETA", tenant="BETA")
+    assert scoped.status_code == 200, scoped.json
+    beta = app.container.storage.read_json("BETA", "catalog.json")
+    assert beta["product_catalog"][0]["items"][0]["name"] == "Beta import"
+    assert app.container.storage.read_json("ALPHA", "catalog.json") == later
 
 
 @pytest.mark.parametrize("prepared", [False, True])

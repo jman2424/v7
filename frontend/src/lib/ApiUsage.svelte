@@ -214,7 +214,7 @@
   input[type="checkbox"] { width:17px; height:17px; flex:none; accent-color:var(--v7-accent); }
   .error { color:var(--v7-danger); background:var(--v7-danger-soft); border-color:var(--v7-danger-line); }
   .footnote { font-size:var(--v7-text-xs); }
-  a { color:var(--v7-accent); }
+  a { color:var(--v7-link); }
   @media(max-width:1100px) { .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   @media(max-width:600px) { .models,.metrics { grid-template-columns:minmax(0,1fr); } .panel { padding:16px; } .controls { width:100%; } .controls label { flex:1 1 140px; } .controls select { width:100%; } .models>div { padding:0 0 14px; border-right:0; border-bottom:1px solid var(--v7-line); } .models>div:last-child { padding-bottom:0; border-bottom:0; } }
 </style>

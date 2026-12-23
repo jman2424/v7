@@ -69,7 +69,7 @@
   .primary{border-color:var(--v7-accent);background:var(--v7-accent);color:#fff}.primary:hover{background:var(--v7-accent-hover)}
   .decline{border-color:var(--v7-danger-line);color:var(--v7-danger)}.decline:hover{background:var(--v7-danger-soft)}
   .decisions{display:flex;flex-wrap:wrap;gap:var(--v7-space-2)}
-  .decisions.quiet button{min-height:44px;border-color:transparent;padding-inline:4px;color:var(--v7-accent);text-decoration:underline;text-decoration-color:var(--v7-mint);text-decoration-thickness:2px;text-underline-offset:.3em;background:none}
+  .decisions.quiet button{min-height:44px;border-color:transparent;padding-inline:4px;color:var(--v7-link);text-decoration:underline;text-decoration-color:var(--v7-mint);text-decoration-thickness:2px;text-underline-offset:.3em;background:none}
   .queue{display:grid;border-top:1px solid var(--v7-line)}
   .application-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px var(--v7-space-4);align-items:center;min-height:0;padding:var(--v7-space-3) var(--v7-space-2);border:0;border-bottom:1px solid var(--v7-line);border-radius:0;text-align:start;font-weight:400;overflow-wrap:anywhere}
   .application-row strong{font-weight:600}.application-row small{grid-column:1/-1;color:var(--v7-muted)}.application-row span:nth-of-type(2){grid-column:1/-1;color:var(--v7-muted);font-size:var(--v7-text-xs)}

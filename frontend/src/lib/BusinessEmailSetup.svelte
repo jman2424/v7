@@ -67,18 +67,17 @@
 <DraftGuard {dirty}/><ConfirmDialog bind:this={draftConfirmation}/>
 
 <section aria-labelledby="client-email-title" class="setup">
-  <h3 id="client-email-title">Set up your company’s support email</h3>
-  <p>Connect a support address your business controls. Replies use this account’s saved business knowledge, policies and approved links.</p>
+  <h3 id="client-email-title">Connect your support address</h3>
   <ol>
-    <li><strong>Save your support address.</strong> Enter the address customers already email. Your operator verifies it with Resend and supplies the forwarding destination if your mailbox needs one.</li>
-    <li><strong>Check the connection.</strong> Once forwarding is in place, refresh the status here. Send a question from a different mailbox so V7 can identify it as an incoming customer enquiry.</li>
-    <li><strong>Choose who replies.</strong> Select Automatic, confirm the privacy notice, enable email and save. Try a question from your published FAQs. Check the sender’s inbox for the reply and Activity for the outcome. Choose Review if every draft should wait for you.</li>
+    <li>Save the address customers already use.</li>
+    <li>Vertex Seven checks you own it and gives you a forwarding address.</li>
+    <li>Forward your support email there, then switch the channel on in Settings.</li>
   </ol>
   {#if loading}<p role="status">Loading email setup…</p>{:else}
     <p><strong>{states[state]||'Check setup'}</strong></p>
-    {#if state==='routing_configured'}<p role="status">{connectionReady?'Mailbox routing and processing prerequisites are configured.':'Mailbox routing is saved. Check worker, channel access and queue availability before enabling processing.'}</p>{/if}
-    {#if forwardTo.length&&address===connectedAddress}<p>After your operator confirms verification, forward support enquiries from <strong>{connectedAddress}</strong> to:</p><ul>{#each forwardTo as target}<li><code>{target}</code> <button type="button" on:click={()=>copyTarget(target)}>Copy forwarding address</button></li>{/each}</ul><p>V7 replies from your approved business address. Forward only the mailbox or messages you want the assistant to handle.</p>{/if}
-    {#if !storageAvailable}<p class="notice">The platform’s email queue storage is not available yet. You can prepare setup, but live processing must remain off until the operator provisions it.</p>{/if}
+    {#if state==='routing_configured'}<p role="status">{connectionReady?'Connected and ready to switch on.':'Address saved. Vertex Seven is finishing the connection.'}</p>{/if}
+    {#if forwardTo.length&&address===connectedAddress}<p>Forward <strong>{connectedAddress}</strong> to:</p><ul>{#each forwardTo as target}<li><code>{target}</code> <button type="button" on:click={()=>copyTarget(target)}>Copy forwarding address</button></li>{/each}</ul>{/if}
+    {#if !storageAvailable}<p class="notice">Email is not available on this platform yet. You can save your details now.</p>{/if}
     <form on:submit|preventDefault={save}>
       <label>Company support email<input type="email" bind:value={address} maxlength="254" placeholder="support@yourcompany.com" required disabled={!canManage||busy}/></label>
       <label>Where you manage this mailbox<select bind:value={provider} disabled={!canManage||busy}>
@@ -86,12 +85,11 @@
         <option value="microsoft_365">Microsoft 365</option><option value="resend_inbox">Resend Inbox</option>
       </select></label>
       <p class="notice">{providerHelp[provider]}</p>
-      <p>Use an address you are authorised to connect. A verified sending domain or approved sender is required; entering an address does not prove ownership. Do not enter your mailbox password or API keys here.</p>
-      <button type="submit" disabled={!canManage||busy}>{busy?'Saving…':'Save support email setup'}</button>
-      <button type="button" on:click={load} disabled={busy||loading}>Refresh connection status</button>
+      <p>Never enter your mailbox password here.</p>
+      <button type="submit" disabled={!canManage||busy}>{busy?'Saving…':'Save address'}</button>
+      <button type="button" on:click={load} disabled={busy||loading}>Check again</button>
     </form>
     {#if message}<p role="status" class:error>{message}</p>{/if}
-    <p class="notice">V7 answers routine business support questions. Account access, refunds, cancellations and other consequential requests need the configured verification and approval steps. A sender address is not account authentication.</p>
     {#if cleanupCounts&&Object.keys(cleanupCounts).length}<h4>Recent connected-inbox cleanup</h4><ul>
       <li>Conversations moved to Trash: {cleanupCounts.retention_trashed||0}</li><li>Kept for review or newer activity: {cleanupCounts.retention_skipped||0}</li>
       <li>Reopened after newer activity: {cleanupCounts.retention_restored||0}</li><li>Outcomes requiring a provider check: {cleanupCounts.retention_failed||0}</li>

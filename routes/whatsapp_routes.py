@@ -13,7 +13,7 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.messaging_response import MessagingResponse
 from werkzeug.exceptions import BadRequest
 
-from connectors.whatsapp import parse_inbound, send_reply
+from connectors.whatsapp import parse_inbound, send_reply, show_typing
 from connectors.whatsapp_audio import AudioMediaError, download_audio
 from routes import get_container
 from service import webhook_inbox
@@ -290,6 +290,8 @@ def _process(c, event, source):
         elif event.get('unsupported'):
             reply = message_reply("I can't open that attachment here. Please send your question as text.")
         else:
+            if source == 'cloud':
+                show_typing(event, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
             draft = _reply(c, event, source)
             if isinstance(draft, _Draft):
                 reply, audit = draft.text, draft.audit
@@ -393,9 +395,11 @@ def _current_links(c, reply):
         return True
     from service.channel_intelligence import navigation_targets
     rows = navigation_targets(c.handler.h_v7.request_copy(), c.settings.BUSINESS_KEY)
-    from service.conversion_actions import team_support_url
+    from service.conversion_actions import booking_url, team_support_url
     allowed = {row['url'] for row in rows}
     allowed.add(team_support_url(c.storage, c.settings.BUSINESS_KEY))
+    allowed.add(booking_url(c.storage, c.settings.BUSINESS_KEY))
+    allowed.discard('')
     return links.issubset(allowed)
 
 
@@ -508,5 +512,34 @@ def whatsapp_status():
         return jsonify(ok=True, integration="whatsapp", configured=bool(
             (provider_enabled(settings, "meta") and has_secret(settings.WHATSAPP_APP_SECRET))
             or (provider_enabled(settings, "twilio") and twilio_token(settings))))
-    _verify()
+    source = _verify()
+    if source == "twilio":
+        _record_twilio_status()
     return Response(status=204)
+
+
+_TWILIO_STATUS = {
+    "queued": "sent", "accepted": "sent", "sending": "sent", "sent": "sent",
+    "delivered": "delivered", "read": "read",
+    "failed": "failed", "undelivered": "failed",
+}
+
+
+def _record_twilio_status():
+    """Record a signed Twilio delivery callback on the existing receipt store."""
+    if any(len(request.form.getlist(key)) != 1 for key in request.form):
+        abort(400)
+    sid = request.form.get("MessageSid") or request.form.get("SmsSid")
+    raw_status = (request.form.get("MessageStatus") or request.form.get("SmsStatus") or "").strip().lower()
+    status = _TWILIO_STATUS.get(raw_status)
+    if not isinstance(sid, str) or not sid or not status:
+        return
+    settings = get_container().settings
+    tenant = (recipient_tenant(settings, request.form.get("From"), "twilio")
+              or recipient_tenant(settings, request.form.get("To"), "twilio"))
+    if not tenant:
+        return
+    from service.channel_activity import receipt, record
+    record(tenant, "whatsapp", sid, "accepted", provider=sid, account=request.form.get("From") or "twilio")
+    receipt(tenant, "whatsapp", sid, status)
+    trace_event("whatsapp", "delivered", "receipt_recorded", source="twilio", status=status)

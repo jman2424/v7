@@ -61,8 +61,8 @@
 
 <section class="routes" aria-labelledby="channel-routes-title">
   <h3 id="channel-routes-title">Numbers and addresses for {$businessLabel || tenant}</h3>
-  <p>Link the phone numbers, email addresses and WhatsApp senders that belong to this business. Messages and calls to them are then answered by this business’s assistant. One number or address can belong to only one business.</p>
-  <p class="hint">This only links them. The number or address must already exist with the provider: a voice number in the platform Twilio account, a sender verified in Resend, or a WhatsApp sender approved by Meta or Twilio. Assignments made in server settings still apply and are not shown here.</p>
+  <p>This business’s assistant answers these. Each can belong to one business only.</p>
+  <p class="hint">They must already exist in Twilio, Resend or Meta. Assignments made in server settings still apply but are not shown.</p>
   {#if loading}<p role="status">Loading assignments…</p>{:else}
     <form on:submit|preventDefault={save}>
       <label>Phone numbers for calls<textarea bind:value={phone} rows="2" placeholder="+447700900123" disabled={busy}></textarea></label>

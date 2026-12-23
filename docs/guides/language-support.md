@@ -3,9 +3,10 @@
 **Current state (November 2026):** the console is English-only. Most screen text was
 never added to the dictionaries, so the language picker produced half-translated
 screens and is switched off by `consoleLanguageChoice` in `frontend/src/lib/i18n.ts`.
-The dictionaries, the `t` store and right-to-left support remain, and the public
-homepage keeps its complete Spanish, French and Arabic translations. Turn the switch
-back on only after every console string is in `dashboard/static/i18n/` and reviewed.
+The dictionaries, the `t` store and right-to-left support remain. The public
+website is English-only: the homepage language menu was removed, and public pages
+no longer load translation assets or the saved-language cookie. Turn the console
+switch back on only after every console string is in `dashboard/static/i18n/` and reviewed.
 
 The notes below describe how translation behaves when the picker is enabled.
 

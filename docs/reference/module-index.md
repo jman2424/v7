@@ -132,6 +132,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/crypto_agility.py` | Centralised cryptographic agility, PQC hybrid KEM, ML-DSA signatures and Argon2id hashing. |
 | `service/customer_intent.py` | Conservative form intent shared by local routing and model-selected actions. |
 | `service/customer_message_limits.py` | Each business's daily cap on messages one customer can send by website chat or WhatsApp. |
+| `service/customer_privacy.py` | Owner-operated export and erasure of one end customer's saved records. |
 | `service/data_sources.py` | A business's authorised data sources: connect, import, synchronise and disconnect. |
 | `service/email_campaigns.py` | Private campaign workflow using Resend's marketing audience and delivery controls. |
 | `service/faq_integrity.py` | Exact curated-FAQ integrity checks, without a model or semantic assumptions. |
@@ -150,6 +151,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/offer_metrics.py` | Offer terms and tenant-scoped engagement, never inferred redemptions. |
 | `service/oidc_login.py` | Explicit provider links and browser-bound OpenID Connect login flows. |
 | `service/openai_completion.py` | Adapt the existing grounded Chat requests to the Responses API when required. |
+| `service/owner_notifications.py` | Best-effort owner emails for sales events. Failures never raise to callers. |
 | `service/payment_recovery.py` | Seven-day grace after a failed subscription renewal, anchored to the first failure. |
 | `service/performance_metrics.py` | Bounded per-worker timing aggregates, with no messages or identities. |
 | `service/phone_callback.py` | Opt-in English callback readback. No outbound contact or provider changes. |
