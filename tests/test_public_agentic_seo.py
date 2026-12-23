@@ -40,7 +40,7 @@ def test_robots_txt_has_ai_crawler_groups_content_signal_and_preserves_disallows
     resp = agentic_client.get("/robots.txt", base_url="https://untrusted.example")
     assert resp.status_code == 200
     assert resp.mimetype == "text/plain"
-    assert "charset=utf-8" in resp.content_type.lower()
+    assert resp.content_type.lower() == "text/plain; charset=utf-8"
     assert "untrusted.example" not in resp.text
     assert "public" not in resp.headers.get("Cache-Control", "").lower()
 
@@ -94,7 +94,7 @@ def test_llms_txt_and_llms_full_txt_reflect_live_catalog_without_stale_prices(ag
         resp = agentic_client.get(path, base_url="https://untrusted.example")
         assert resp.status_code == 200
         assert resp.mimetype == "text/plain"
-        assert "charset=utf-8" in resp.content_type.lower()
+        assert resp.content_type.lower() == "text/plain; charset=utf-8"
         assert "untrusted.example" not in resp.text
         assert "public" not in resp.headers.get("Cache-Control", "").lower()
         assert resp.text.startswith("# Vertex Seven (V7 Agents)")
@@ -124,7 +124,7 @@ def test_security_txt_is_rfc_9116_compliant(agentic_client):
     resp = agentic_client.get("/.well-known/security.txt", base_url="https://untrusted.example")
     assert resp.status_code == 200
     assert resp.mimetype == "text/plain"
-    assert "charset=utf-8" in resp.content_type.lower()
+    assert resp.content_type.lower() == "text/plain; charset=utf-8"
     assert resp.headers["X-Robots-Tag"] == "noindex, nofollow"
     assert "untrusted.example" not in resp.text
     assert "Contact: mailto:security@vertex-seven.com" in resp.text

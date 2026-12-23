@@ -42,6 +42,11 @@ payment system and provide a way to verify the customer's ownership. V7 platform
 subscription billing is not authority to refund a client business's customer.
 Do not present an opened form or an unconnected integration as a completed action.
 
+An owner can save an existing public booking page in **Team handoff, booking and
+quotes**. The widget then shows **Book here**, and the assistant can offer that
+link when a customer asks to book. Opening the page is not a completed booking
+and does not sync an external calendar.
+
 ## Each business's website and tools
 
 Save the business website in Business profile, then use Website → Import website

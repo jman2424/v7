@@ -111,6 +111,8 @@ def test_cookie_policy_lists_session_storage_and_has_direct_preference_controls(
     assert "data-open-cookie-preferences" in response.text
     assert 'data-consent-analytics checked' not in response.text
     assert "v7-public-analytics-config" not in response.text
+    assert "<caption>Cookies used by V7</caption>" in response.text
+    assert "<caption>Session storage and similar technologies</caption>" in response.text
 
 
 def test_chat_links_platform_privacy_and_only_its_own_completed_business_notice(privacy_app):

@@ -1,17 +1,32 @@
 # Known limitations and deferred work
 
-Verified against the code in November 2026. Remove an entry when it is resolved.
+Verified against the code in December 2026. Remove an entry when it is resolved.
 
 ## Deployment
 
 - **One web worker.** Conversation memory, rate-limit buckets and the per-tenant
   container cache are held in process memory. Keep `WEB_CONCURRENCY=1` until these
-  move to shared storage.
-- **Per-tenant containers are cached without eviction.** Memory grows with the number
-  of tenants that have received traffic since the last restart.
+  move to shared storage. The default process also uses two request threads
+  (`WEB_THREADS=2`).
+- **WhatsApp replies are generated inside the webhook request.** Meta Cloud API
+  processing waits for the assistant before returning HTTP 200. Twilio replies
+  are returned as TwiML in the same request. Moving generation off the request
+  needs a durable queue and restart recovery; a second Render worker would change
+  hosting. See [operations/operations.md](operations/operations.md).
+- **Per-tenant containers are cached with eviction.** Each worker keeps at most
+  64 warmed tenant runtimes (`_MAX_WARM_TENANTS` in `app/container.py`) and drops
+  the least recently used entry after that. Eviction releases retrieval objects,
+  not durable conversation history.
 - **The live instance has not moved to PostgreSQL.** See
   [operations/supabase-migration.md](operations/supabase-migration.md) and
   [operations/live-backup.md](operations/live-backup.md) before changing its storage.
+- **Background workers stay off unless enabled.** `render.yaml` does not set
+  `V7_CHANNEL_WORKER`, `V7_APPLICATION_WORKER`, `V7_AI_BUDGET_WORKER` or
+  `V7_SYNC_WORKER`. Those loops run inside the existing web process; turning them
+  on does not add a Render service, but they are left off until an operator
+  enables them. Email, phone, application mail, AI-budget bookkeeping and
+  scheduled store checks need the matching worker. See
+  [operations/operations.md](operations/operations.md).
 
 ## Product scope
 
@@ -24,12 +39,17 @@ Verified against the code in November 2026. Remove an entry when it is resolved.
   callers keep working. Other businesses can be targeted with `?tenant=` when the
   signature covers that tenant key. Prefer the console or `/api/v1/catalog/items`
   for day-to-day catalogue edits.
-- **Store synchronisation is untested against live stores.** The WooCommerce, Shopify
-  and custom-feed connectors pass simulated-provider tests only. Verify each against a
-  real development store before offering it. Further limits (one item per product, no
-  descriptions, no Excel, website reading limited to page text with no technical proof
-  of site ownership, products only) are listed
+- **Store synchronisation is implemented, but untested against live stores.** The
+  WooCommerce, Shopify and custom-feed connectors make real HTTPS requests to the
+  authorised host. Automated tests use fake providers, not live shop credentials.
+  Verify each connector against a real development store before offering it.
+  Further limits (one item per product, no descriptions, no Excel, custom-feed
+  URLs without query strings, website reading limited to page text with no
+  technical proof of site ownership, products only) are listed
   in [reference/business-sync.md](reference/business-sync.md).
+- **Live chat takeover is not offered.** A request for a person is logged, the
+  owner can be emailed, and the widget can show a team contact or callback path.
+  Staff cannot join the same web or WhatsApp conversation from the console.
 - **Chat and WhatsApp retention is not automatic.** Privacy-notice `retention_days`
   remains disclosure-only, matching the published wording that updating the notice
   does not schedule or delete records. Email and phone hub retention is separate.

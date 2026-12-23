@@ -52,6 +52,9 @@ _MATERIAL_NUMBER = re.compile(r'[£$€%]|\b\d+(?:[.,]\d+)?\s*(?:GBP|USD|EUR|pou
 _INVALID_SPEECH = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]')
 _REVIEW_INTENTS = {'book', 'quote', 'checkout', 'handoff', 'cancel', 'complaint'}
 _TEAM_INTENTS = {'human_handoff', 'handoff', 'complaint', 'cancel', 'checkout', 'unknown', 'out_of_scope'}
+_BOOKING_INTENTS = {'book', 'consultation'}
+_BOOKING_QUESTION = re.compile(
+    r'\b(?:book(?:ing)?|appointment|appointments|viewing|reserve|reservation)\b', re.I)
 
 
 def needs_team(result: dict[str, Any]) -> bool:
@@ -60,6 +63,17 @@ def needs_team(result: dict[str, Any]) -> bool:
     intent = result.get('intent')
     return (isinstance(intent, str) and intent in _TEAM_INTENTS
             or (isinstance(agent, dict) and agent.get('next_action') == 'request_handoff'))
+
+
+def wants_booking(result: dict[str, Any], question: str = '') -> bool:
+    """True when the customer is trying to book, not when they ask about prices."""
+    intent = result.get('intent')
+    agent = result.get('agent')
+    if isinstance(intent, str) and intent in _BOOKING_INTENTS:
+        return True
+    if isinstance(agent, dict) and agent.get('requested_action') == 'consultation':
+        return True
+    return bool(isinstance(question, str) and _BOOKING_QUESTION.search(question))
 
 
 def navigation_targets(runtime, tenant):
@@ -205,7 +219,7 @@ def whatsapp_text(result, storage, tenant, *, question=''):
             if 'does not book a call' not in reply:
                 reply = ("I haven't booked a call. To request a callback, include your number "
                          "and a good time to call.\n\n" + reply)
-    from service.conversion_actions import team_support_url
+    from service.conversion_actions import booking_url, team_support_url
     if needs_team(result):
         url = team_support_url(storage, tenant)
         if url:
@@ -213,6 +227,15 @@ def whatsapp_text(result, storage, tenant, *, question=''):
             reply = append_message_links(reply, targets, ['team'])
             if url not in reply:
                 reply = append_message_links('This request needs the business team.', targets, ['team'])
+    if wants_booking(result, question):
+        url = booking_url(storage, tenant)
+        if url:
+            targets = [{'id': 'v7_booking', 'label': 'Book here', 'url': url}]
+            reply = append_message_links(reply, targets, ['v7_booking'])
+            if url not in reply:
+                reply = append_message_links(
+                    'You can book on the business booking page. Opening it does not confirm a booking in this chat.',
+                    targets, ['v7_booking'])
     try:
         branding = storage.read_json(tenant, 'branding.json')
         name = branding.get('widget', {}).get('assistant_name')

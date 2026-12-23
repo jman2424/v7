@@ -543,6 +543,19 @@ def _public_action_payload(result: Dict[str, Any], *, tenant: str = "", session_
 
 
 
+def _web_booking_actions(storage, tenant, result, actions, question=''):
+    """Offer the configured booking page without claiming that a booking was made."""
+    from service.channel_intelligence import wants_booking
+    from service.conversion_actions import booking_url
+
+    if not wants_booking(result, question):
+        return actions
+    url = booking_url(storage, tenant)
+    if not url or any(item.get('url') == url for item in actions):
+        return actions
+    return ([{'type': 'navigate', 'label': 'Book here', 'url': url}] + list(actions))[:3]
+
+
 def _web_team_actions(storage, tenant, result, actions):
     """Add the configured team route without submitting anything for the visitor."""
     from service.channel_intelligence import needs_team
@@ -929,12 +942,13 @@ def chat_ui():
         # the platform's always-available explanation of its own processing.
         from service.chat_diagnostics import emit
         emit("chat_optional_failure", phase="privacy_notice", error_type=type(exc).__name__)
-    from service.conversion_actions import team_support_url
+    from service.conversion_actions import booking_url, team_support_url
     preview = request.args.get("preview") == "1" and request.args.get("embed") == "panel"
     return render_template(
         "chatbot.html", tenant=tenant, branding=_public_widget_branding(branding, tenant=tenant),
         business_privacy_url=business_privacy_url,
         team_support_url="" if preview else team_support_url(c.storage, tenant),
+        booking_url="" if preview else booking_url(c.storage, tenant),
         embedded=request.args.get("embed") in {"1", "panel"},
         closable=request.args.get("embed") == "1",
         defer_actions=request.args.get("preload") == "1" and request.args.get("embed") == "1",
@@ -1228,6 +1242,7 @@ def chat_api():
     from service.ai_disclosure import AI_LABEL, WEB_NOTICE
     actions = _public_action_payload(result, tenant=tenant, session_id=session_id, message_id=out_message_id)
     if not is_error:
+        actions = _web_booking_actions(c.storage, tenant, result, actions, text)
         actions = _web_team_actions(c.storage, tenant, result, actions)
     from service.channel_intelligence import needs_team
     stages = ['failed'] if is_error else ['drafted', 'handoff' if needs_team(result) else 'response_returned']
