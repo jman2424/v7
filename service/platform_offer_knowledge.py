@@ -28,7 +28,7 @@ def _public_channel_summary(plans: list) -> str:
 def setup_support() -> str:
     from service.platform_promotions import public_flags
     flags = public_flags()
-    text = ('Your workspace includes the embed snippet and step-by-step guidance; your team or website developer adds and tests it. '
+    text = ('Your workspace includes the embed snippet and owner install guides for WordPress, Shopify, Wix and Squarespace. Many owners can paste and test the snippet themselves. '
             f'Optional one-time assistance costs {_money(SETUP_ASSISTANCE_PENCE)} before applicable tax or an accepted discount. It covers help importing authorised business data, fixing AI answers and improving responses, and guidance for email and WhatsApp setup where included in your plan. Public website imports require your authorisation and review. '
             'A business that sets itself up does not need it. '
             'Website editing, installation by Vertex Seven, custom development and third-party integrations '
@@ -980,10 +980,10 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if wordpress_install_q:
         reply = (
-            'You’ll need whoever manages your website (or a web developer) to paste one short chat script from your '
-            'V7 workspace into your site.\n\n'
-            'Your workspace provides copy-ready instructions you can forward to them; Vertex Seven does not log into '
-            'WordPress or install the chat for you.'
+            'You can paste one short chat script from your V7 workspace into WordPress, Shopify, Wix or Squarespace. '
+            'The workspace includes step-by-step owner guides for those site builders.\n\n'
+            'If someone else manages the website, you can forward the same copy-ready instructions. Vertex Seven does '
+            'not log into WordPress or install the chat for you.'
         )
         return _finalize_buyer_reply(reply, 'platform_apply', question)
 
@@ -1442,7 +1442,7 @@ def automatic_plan_answer(question, knowledge, history=None):
     from service.platform_promotions import public_flags
     if not public_flags()['assistance_enabled']:
         lines.append('New setup assistance checkouts are temporarily paused. You can still subscribe and set up V7 yourself.')
-    lines.append('One-time assistance is an optional add-on and is not needed to activate; your team or website developer installs the widget.')
+    lines.append('One-time assistance is an optional add-on and is not needed to activate. The workspace includes owner install guides for common website builders.')
     return '\n\n'.join(lines)
 
 

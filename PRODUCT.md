@@ -41,8 +41,9 @@ controls that knowledge, the assistant's limits and its spending from one worksp
 ## Capabilities and Constraints
 
 - Channels: website chat, WhatsApp, phone and email.
-- Console languages offered: English, Spanish, French, Arabic (right-to-left).
-  Translation coverage is partial today.
+- Console and public site are English-only. The console language picker is
+  switched off because Spanish, French and Arabic dictionaries cover only part
+  of the console.
 - Strict Content-Security-Policy: scripts need a nonce, styles may be inline, fonts
   and images must be same-origin (images may also be `https:`/`data:`). No third-party
   font or script hosts.

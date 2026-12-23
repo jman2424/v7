@@ -46,7 +46,8 @@ chat and widget console documents only; unrelated pages retain the denied policy
 Save the exact approved website origins and copy the floating script, embedded
 panel or direct chat link. Each company's code retains its tenant identifier.
 Public widget tests count as customer activity. The Implementation guide remains
-available for website builders and troubleshooting.
+available for website builders and troubleshooting. Public owner guides for
+WordPress, Shopify, Wix and Squarespace are at `/guides/install-website-chat`.
 
 The platform's own marketing site can use the same floating widget by setting
 `PUBLIC_WIDGET_TENANT` to an existing, configured and active company key. Blank

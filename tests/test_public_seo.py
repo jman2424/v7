@@ -335,7 +335,7 @@ def test_sitemap_lists_only_known_public_pages(seo_client):
         + [ORIGIN + path for path in RESOURCE_PAGES]
         + [ORIGIN + path for path in COMPARISON_PAGES]
     )
-    assert len(locations) == 22
+    assert len(locations) == 27
     assert all("?" not in location for location in locations)
     assert "EXAMPLE" not in response.text
     assert "untrusted.example" not in response.text
@@ -416,7 +416,11 @@ def test_resource_pages_are_public_linked_and_describe_distinct_workflows(seo_cl
 def test_resource_pages_are_discoverable_from_home_and_keep_capability_boundaries(seo_client):
     home = PublicAnchors()
     home.feed(seo_client.get('/').text)
-    assert set(RESOURCE_PAGES) == {'/integrations', '/security', '/guides/business-knowledge', '/guides/business-use-cases'}
+    assert set(RESOURCE_PAGES) == {
+        '/integrations', '/security', '/guides/business-knowledge', '/guides/business-use-cases',
+        '/guides/install-website-chat', '/guides/install-wordpress', '/guides/install-shopify',
+        '/guides/install-wix', '/guides/install-squarespace',
+    }
     assert all(any(link['href'] == path for link in home.links) for path in RESOURCE_PAGES)
     pages = {path: seo_client.get(path).text for path in RESOURCE_PAGES}
     assert 'does not currently complete payments, refunds, order changes or external calendar changes' in pages['/integrations']
@@ -428,7 +432,7 @@ def test_resource_pages_are_discoverable_from_home_and_keep_capability_boundarie
     policy_links.feed(pages['/security'])
     assert any(link['href'] == '/privacy' for link in policy_links.links)
     assert any(link['href'] == '/cookies' for link in policy_links.links)
-    assert len({page['title'] for page in RESOURCE_PAGES.values()}) == 4
+    assert len({page['title'] for page in RESOURCE_PAGES.values()}) == 9
     assert seo_client.get('/guides/not-a-public-resource').status_code == 404
     assert seo_client.get('/integrations/EXAMPLE').status_code == 404
 

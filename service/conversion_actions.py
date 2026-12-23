@@ -313,6 +313,12 @@ def _submit_action_postgres(storage, tenant, *, action, name, contact, details,
              name, contact, details, status, datetime.now(timezone.utc).isoformat(),
              key, fingerprint),
         )
+    try:
+        from service.owner_notifications import notify
+        notify(tenant, action, reference,
+               f"A customer submitted a {action} request. Review it in your workspace.")
+    except Exception:
+        pass
     return {"ok": True, "status": status, "reference": reference}
 
 
@@ -397,6 +403,12 @@ def submit_action(storage: Any, tenant: str, payload: dict[str, Any], ip_digest:
              key, fingerprint),
         )
         db.commit()
+        try:
+            from service.owner_notifications import notify
+            notify(tenant, action, reference,
+                   f"A customer submitted a {action} request. Review it in your workspace.")
+        except Exception:
+            pass
         return {"ok": True, "status": status, "reference": reference}
     except sqlite3.IntegrityError:
         db.rollback()

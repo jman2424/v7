@@ -36,10 +36,10 @@ calculation. With the current unregistered configuration, no VAT is added and
 the displayed GBP price is the final price. If registration is enabled, the
 catalogue's VAT rate and inclusive totals are displayed; final checkout remains
 authoritative. Product and offer descriptions follow the same configuration.
-The website agent is in every plan; Business adds email and WhatsApp is planned for Scale, which is coming soon. Messages are limited by prepaid AI credit rather than a fixed cap. WhatsApp phone
+The website agent is in every plan; Business adds email and WhatsApp; Scale adds experimental phone calling. Messages are limited by prepaid AI credit rather than a fixed cap. WhatsApp phone
 numbers, number rental and provider messaging charges are not included.
 AI credit is purchased separately, with no included monthly processing budget.
-Prepaid packs provide £5, £20 or £50 of usable credit for the same payment while
+Prepaid packs provide £10, £25 or £50 of usable credit for the same payment while
 unregistered. VAT-inclusive charges apply only when registration is configured.
 One GBP balance covers paid processing
 across website and WhatsApp; it does not cover the WhatsApp provider's bill.
@@ -108,7 +108,7 @@ nine marketing pages. The homepage title and social titles include Vertex Seven
 to distinguish V7 Agents from unrelated products with similar names.
 
 
-The public `/guides/getting-started` page supplies a setup checklist and clearly fictional retail, service and branch demonstrations. It uses the existing public page template and is linked from public footers. The sitemap contains 12 URLs. It adds no customer claims or Analytics scope.
+The public `/guides/getting-started` page supplies a setup checklist and clearly fictional retail, service and branch demonstrations. Owner-facing website install guides for WordPress, Shopify, Wix and Squarespace are published under `/guides/install-website-chat` and the matching platform pages. These pages use the existing public page template and are linked from public footers and the setup guide. The sitemap includes those install guides with the other public pages. They add no customer claims or Analytics scope.
 
 The FAQ, setup guide and website/sales solution pages explain bounded website
 imports, approved destinations, enabled enquiry forms and follow-up testing.

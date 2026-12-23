@@ -2,8 +2,8 @@
 
 `service/plan_catalog.py` is the authoritative GBP catalog, before VAT. Starter
 is £99/month, Business £199 and Scale £349, billed monthly. Each plan lists the channels it
-includes: Starter website chat, Business adds email, Scale adds WhatsApp and
-calls. Optional setup assistance costs £100 once on every plan. Existing Stripe contracts retain their financial terms. A new plan
+includes: Starter website chat, Business adds email and WhatsApp, Scale adds
+experimental phone calling. Optional setup assistance costs £100 once on every plan. Existing Stripe contracts retain their financial terms. A new plan
 is selected by an authenticated business owner or platform administrator.
 
 ## Billing and activation
@@ -98,8 +98,11 @@ actual input, cached-input and output usage, including conversation context.
 One customer message may require multiple provider calls. No exact message
 quantity per top-up is promised. Existing anti-abuse rate limits remain active.
 
-Owners manually purchase £5, £20 or £50 credit through Stripe; current totals
-are £6, £24 or £60 including 20% VAT. VAT is excluded from usable credit.
+Owners manually purchase £10, £25 or £50 credit through Stripe. With
+`V7_VAT_REGISTERED=false` (the default), those packs cost £10, £25 or £50 and
+VAT is not charged. After VAT registration, the same packs cost £12, £30 or £60
+including 20% VAT. VAT is excluded from usable credit. Historical £5 and £20
+checkout identifiers remain valid for earlier purchases.
 Purchased credit carries forward; there is no automatic recharge or overage.
 Historical numeric allowance fields remain for API compatibility with explicit
 `enforced=false` metadata. No usage data or previous invoices are erased.

@@ -20,8 +20,11 @@ including planning and reply rewriting, and records the actual requested/returne
 models in usage accounting. This works across workers sharing the existing data volume.
 Already-running calls are not interrupted. Saved-data replies may use no provider call.
 
-The allowlist includes GPT-4o, GPT-4.1, GPT-5.6, and GPT-6 text models. The
-completion wrapper removes temperature for reasoning models, which reject that
+The selectable allowlist is GPT-5.6 and GPT-6 text models. Saved GPT-4o and
+GPT-4.1 identifiers, including dated snapshots, remain readable for audit but
+are remapped to the default `gpt-6-luna` before any provider call. The default
+`OPENAI_MODEL` is `gpt-6-luna`. Transcription defaults to `gpt-transcribe`.
+The completion wrapper removes temperature for reasoning models, which reject that
 setting at their default reasoning effort. It does not enable an inactive
 provider or promise access on every OpenAI account. No keys are changed and no live
 provider request is made by the settings flow. Owners should use Test AI & widget afterward.

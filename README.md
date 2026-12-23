@@ -374,13 +374,15 @@ are unchanged. See [security and recovery](docs/operations/security.md).
 
 The `/console/subscription` page shows Starter at GBP 99/month, Business at GBP 199/month and Scale at GBP
 349/month, before VAT. Starter includes website chat, Business adds email and
-WhatsApp is planned for Scale, which is coming soon. Optional one-time setup
+WhatsApp, and Scale adds experimental phone calling. Optional one-time setup
 assistance is GBP 100 before any applicable VAT. Plan tiers set location and staff
-limits. AI processing uses separately purchased prepaid credit; no credit is
-included and monthly conversation and message counters are not quotas. Paid
-requests pause when there is insufficient credit. Optional automatic recharge
-requires explicit authorisation and platform availability. Existing contracts
-retain their financial terms.
+limits. AI processing uses separately purchased prepaid credit in £10, £25 or £50
+packs; no credit is included and monthly conversation and message counters are
+not quotas. Paid requests pause when there is insufficient credit. Optional
+automatic recharge requires explicit authorisation and platform availability.
+Existing contracts retain their financial terms. With the default
+`V7_VAT_REGISTERED=false`, displayed GBP prices are the final amounts and VAT is
+not charged.
 
 Only platform administrators create tenants and see the all-company subscription
 list. Owners see their own billing; staff need explicit view_costs and/or

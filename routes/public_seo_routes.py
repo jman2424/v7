@@ -220,6 +220,11 @@ def buying_guide():
 @bp.get('/security')
 @bp.get('/guides/business-knowledge')
 @bp.get('/guides/business-use-cases')
+@bp.get('/guides/install-website-chat')
+@bp.get('/guides/install-wordpress')
+@bp.get('/guides/install-shopify')
+@bp.get('/guides/install-wix')
+@bp.get('/guides/install-squarespace')
 def resource_page():
     site_origin = _site_origin()
     return render_template('solution.html', solution=RESOURCE_PAGES[request.path],

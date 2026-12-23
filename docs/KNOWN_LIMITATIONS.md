@@ -19,15 +19,21 @@ Verified against the code in November 2026. Remove an entry when it is resolved.
   `service/router.py` and `service/message_handler.py` assumes UK postcodes, and prices
   default to GBP. Other regions work for everything except postcode-based delivery
   and nearest-branch answers.
-- **`/catalog_webhook` is single-tenant.** A signed import always replaces the catalog
-  of the default `BUSINESS_KEY` tenant and writes the older `product_catalog` layout.
-  Use the console or `/api/v1/catalog/items` for every other tenant.
+- **`/catalog_webhook` writes the older `product_catalog` layout.** A signed import
+  without a tenant query still updates the default `BUSINESS_KEY` tenant, so existing
+  callers keep working. Other businesses can be targeted with `?tenant=` when the
+  signature covers that tenant key. Prefer the console or `/api/v1/catalog/items`
+  for day-to-day catalogue edits.
 - **Store synchronisation is untested against live stores.** The WooCommerce, Shopify
   and custom-feed connectors pass simulated-provider tests only. Verify each against a
   real development store before offering it. Further limits (one item per product, no
   descriptions, no Excel, website reading limited to page text with no technical proof
   of site ownership, products only) are listed
   in [reference/business-sync.md](reference/business-sync.md).
+- **Chat and WhatsApp retention is not automatic.** Privacy-notice `retention_days`
+  remains disclosure-only, matching the published wording that updating the notice
+  does not schedule or delete records. Email and phone hub retention is separate.
+  Owners can export or erase one customer's saved lead and conversation records.
 - **Provider sign-in does not create accounts.** Google and Microsoft sign in an
   account that already exists and has linked the provider. A new user registers with
   email first. This is deliberate: it prevents takeover through a matching email and
