@@ -152,3 +152,17 @@ def test_phone_simple_calculation_does_not_infer_billing_or_follow_another_reque
     assert simple_calculation('How much will my next invoice be?') == ''
     assert simple_calculation('What is £17 plus £26?') == ''
     assert simple_calculation('What is 123456 plus 234567?') == ''
+
+
+def test_channel_status_includes_every_pause_state_in_one_owner_only_read(client, app):
+    from service import channel_controls as controls
+    storage = app.container.storage
+    storage.write_json('EXAMPLE', controls.filename('whatsapp'), {'mode': 'disconnected'})
+    assert client.get('/admin/api/business-channels?tenant=EXAMPLE').status_code == 401
+    with client.session_transaction() as state:
+        state.clear()
+    from tests.test_owner_console import sign_in
+    sign_in(client)
+    response = client.get('/admin/api/business-channels?tenant=EXAMPLE')
+    assert response.status_code == 200
+    assert response.json['delivery'] == {'web': 'enabled', 'whatsapp': 'disconnected', 'phone': 'enabled', 'email': 'enabled'}

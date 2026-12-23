@@ -56,7 +56,7 @@
   svg { display:block; width:100%; height:auto; min-height:150px; }
   text { font:11px system-ui; fill:var(--v7-muted, var(--v7-muted)); }
   details { margin-top:14px; padding-top:8px; border-top:1px solid var(--v7-line, var(--v7-line)); }
-  summary { min-height:44px; align-content:center; color:var(--v7-accent, var(--v7-accent)); cursor:pointer; font-size:var(--v7-text-xs); font-weight:600; line-height:1.6; }
+  summary { min-height:44px; align-content:center; color:var(--v7-link); cursor:pointer; font-size:var(--v7-text-xs); font-weight:600; line-height:1.6; }
   .scroll { overflow:auto; max-height:400px; margin-top:8px; border:1px solid var(--v7-line, var(--v7-line)); border-radius:var(--v7-radius-control); }
   table { width:100%; min-width:420px; border-collapse:collapse; text-align:start; font-size:var(--v7-text-xs); }
   th, td { padding:12px 14px; border-bottom:1px solid var(--v7-line, var(--v7-line)); font-variant-numeric:tabular-nums; }

@@ -44,7 +44,9 @@ def configured(app, monkeypatch):
     storage = app.container.storage
     storage.write_json('EXAMPLE', channels.GRANTS_FILE, {'email':True, 'phone':True})
     storage.write_json('EXAMPLE', channels.FILENAME, channels.validate({key:{
-        'enabled':True, 'privacy_confirmed':True, 'mode':'automatic'} for key in channels.CHANNELS}))
+        'enabled':True, 'privacy_confirmed':True, 'mode':'automatic',
+        # These journeys read the paced standard voice. test_phone_speed_and_voice covers the default.
+        **({'voice':'standard'} if key == 'phone' else {})} for key in channels.CHANNELS}))
     return app.container
 
 

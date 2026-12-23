@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+from threading import BoundedSemaphore, Thread
 from typing import Any, Dict, List
 
 import requests
@@ -22,6 +23,7 @@ from app.config import Settings
 from service.whatsapp_configuration import valid_meta_api_url
 
 logger = logging.getLogger("WhatsAppConnector")
+_typing_slots = BoundedSemaphore(4)
 _SAFE_PHONE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z", re.ASCII)
 
 
@@ -186,6 +188,41 @@ def parse_inbound(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
         logger.debug("parse_inbound: no text or audio messages found in payload")
 
     return events
+
+
+def show_typing(event: Dict[str, Any], *, settings: Settings) -> None:
+    """Mark the message read and show "typing…" while the reply is prepared (Cloud API only).
+
+    Cosmetic and best effort: it runs off the request and never affects the reply.
+    WhatsApp hides the indicator when the reply arrives, or after 25 seconds.
+    """
+    metadata = event.get("metadata") if isinstance(event.get("metadata"), dict) else {}
+    raw = event.get("raw") if isinstance(event.get("raw"), dict) else {}
+    phone_id = metadata.get("phone_number_id") or settings.WHATSAPP_PHONE_ID
+    base_url = settings.WHATSAPP_API_URL or "https://graph.facebook.com/v21.0"
+    token, message_id = settings.WHATSAPP_TOKEN, raw.get("id")
+    if (event.get("source") != "cloud" or not token or not isinstance(message_id, str) or not message_id
+            or not valid_meta_api_url(base_url) or "\\" in base_url
+            or any(character.isspace() for character in base_url)
+            or not isinstance(phone_id, str) or not _SAFE_PHONE_ID.fullmatch(phone_id)):
+        return
+
+    def post():
+        try:
+            requests.post(f"{base_url.rstrip('/')}/{phone_id}/messages",
+                          headers={"Authorization": f"Bearer {token}"}, timeout=4, allow_redirects=False,
+                          json={"messaging_product": "whatsapp", "status": "read", "message_id": message_id,
+                                "typing_indicator": {"type": "text"}})
+        except requests.RequestException:
+            logger.info("WA stage=typing_indicator outcome=unavailable")
+        finally:
+            _typing_slots.release()
+
+    if _typing_slots.acquire(blocking=False):
+        try:
+            Thread(target=post, name="v7-whatsapp-typing", daemon=True).start()
+        except RuntimeError:
+            _typing_slots.release()
 
 
 def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> str | None:

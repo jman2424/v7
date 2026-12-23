@@ -37,6 +37,8 @@ def _section_permitted(section, user):
         return False
     if section=='billing-overview':
         return has_permission(user,'view_costs') or has_permission(user,'view_subscriptions')
+    if section=='channels-overview':
+        return has_permission(user,'business_settings.read') or has_permission(user,'integrations.read')
     permissions={
         'platform':['platform.read'],'pipeline':['analytics.read'],'statistics':['analytics.read'],
         'conversations':['conversations.read'],'catalog':['offerings.read'],'offers':['offers.read'],

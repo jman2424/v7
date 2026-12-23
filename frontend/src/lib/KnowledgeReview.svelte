@@ -78,7 +78,7 @@
   p{font-size:var(--v7-text-sm);line-height:1.65;color:var(--v7-muted,#53635d)}
   .surface-body{padding-top:12px}.counts{line-height:1.8}
   ul{padding-inline-start:1.4rem}li{margin:1rem 0}li p{margin:0 0 .35rem;white-space:pre-wrap;overflow-wrap:anywhere}
-  .error{color:#a21c25}a{display:inline-block;color:var(--v7-accent,var(--v7-accent));font-size:var(--v7-text-sm)}
+  .error{color:#a21c25}a{display:inline-block;color:var(--v7-link);font-size:var(--v7-text-sm)}
   button{min-height:44px;padding:10px 16px;border:1px solid var(--v7-control-line,var(--v7-control-line));border-radius:var(--v7-radius-control);background:var(--v7-surface,#fff);color:var(--v7-ink,#23352c);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}
   button:hover:not(:disabled){background:var(--v7-soft,var(--v7-tint))}button:disabled{opacity:.6;cursor:default}
   :is(button,a):focus-visible{outline:3px solid var(--v7-focus,#91cdb6);outline-offset:3px}

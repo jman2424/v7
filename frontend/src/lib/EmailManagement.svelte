@@ -57,15 +57,17 @@
     finally { if (!disposed) loading = false; }
   });
   onDestroy(() => { disposed = true; controller?.abort(); currentPassword = code = ''; });
+  let expanded = false;
 </script>
 
 <section class="email-card" aria-labelledby="email-heading">
-  <h3 id="email-heading">{$t('Change account email')}</h3>
-  <p>{$t('Verify your new address before it becomes your sign-in email. Your password, authenticator and access stay the same; existing sessions and trusted devices are signed out.')}</p>
-  {#if currentEmail}<p class="identity"><span>{$t('Current sign-in')}</span> <bdi>{currentEmail}</bdi></p>{/if}
+  <h3 id="email-heading">{$t('Sign-in email')}</h3>
+  {#if expanded}<p>{$t('We send a code to the new address first. Changing it signs you out everywhere and forgets trusted devices.')}</p>{/if}
+  {#if currentEmail}<p class="identity"><bdi>{currentEmail}</bdi></p>{/if}
   {#if loading}<p role="status">{$t('Loading…')}</p>
   {:else if stage === 'done'}<button type="button" on:click={() => window.location.reload()}>{$t('Back to sign in')}</button>
   {:else if !available}<p>{$t('This account cannot change its email here. Contact the platform operator.')}</p>
+  {:else if !expanded}<button type="button" class="secondary" on:click={()=>expanded=true}>{$t('Change account email')}</button>
   {:else}
     <form aria-busy={busy} on:submit|preventDefault={submit}>
       {#if stage === 'request'}
@@ -84,5 +86,6 @@
 </section>
 
 <style>
-  .email-card{padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line,var(--v7-line));border-radius:var(--v7-radius-panel);max-width:640px;color:var(--v7-ink,var(--v7-ink))}h3{margin:0 0 12px;font-size:var(--v7-text-xl);letter-spacing:-.03em}p{font-size:var(--v7-text-sm);line-height:1.65;color:var(--v7-muted,var(--v7-muted))}form{display:grid;gap:16px;margin-top:20px}label{display:grid;gap:7px;font-size:var(--v7-text-sm);font-weight:600}input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-panel);padding:12px;font:inherit;background:var(--v7-surface);color:inherit}button{min-height:44px;padding:12px 18px;border:1px solid var(--v7-accent,var(--v7-accent));border-radius:var(--v7-radius-panel);background:var(--v7-accent,var(--v7-accent));color:#fff;font:inherit;font-weight:600;cursor:pointer}.secondary{background:var(--v7-surface);color:inherit;border-color:var(--v7-control-line)}button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus-visible{outline:3px solid var(--v7-focus,#6ec5a9);outline-offset:3px}.identity{display:grid;gap:5px;overflow-wrap:anywhere}.notice{background:var(--v7-tint);padding:14px;border-radius:var(--v7-radius-panel)}.error{color:var(--v7-danger);background:var(--v7-danger-soft);padding:14px;border-radius:var(--v7-radius-panel)}@media(max-width:640px){.email-card{padding:20px}}
+  .email-card{padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line,var(--v7-line));border-radius:var(--v7-radius-panel);max-width:var(--account-card,640px);color:var(--v7-ink,var(--v7-ink))}h3{margin:0 0 12px;font-size:var(--v7-text-xl);letter-spacing:-.03em}p{font-size:var(--v7-text-sm);line-height:1.65;color:var(--v7-muted,var(--v7-muted))}form{display:grid;gap:16px;margin-top:20px}label{display:grid;gap:7px;font-size:var(--v7-text-sm);font-weight:600}input{box-sizing:border-box;width:100%;min-height:44px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-panel);padding:12px;font:inherit;background:var(--v7-surface);color:inherit}button{min-height:44px;padding:12px 18px;border:1px solid var(--v7-accent,var(--v7-accent));border-radius:var(--v7-radius-panel);background:var(--v7-accent,var(--v7-accent));color:#fff;font:inherit;font-weight:600;cursor:pointer}.secondary{background:var(--v7-surface);color:inherit;border-color:var(--v7-control-line)}button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus-visible{outline:3px solid var(--v7-focus,#6ec5a9);outline-offset:3px}.identity{display:grid;gap:5px;overflow-wrap:anywhere}.notice{background:var(--v7-tint);padding:14px;border-radius:var(--v7-radius-panel)}.error{color:var(--v7-danger);background:var(--v7-danger-soft);padding:14px;border-radius:var(--v7-radius-panel)}@media(max-width:640px){.email-card{padding:20px}}
+  form{max-width:560px}
 </style>

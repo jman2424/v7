@@ -136,7 +136,7 @@
   form{display:grid;gap:var(--v7-space-4)}
   label{display:grid;gap:var(--v7-space-2);font-size:var(--v7-text-sm);font-weight:600;color:var(--v7-ink)}
   label>span{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px;font-weight:400;line-height:1.5}
-  label a{color:var(--v7-accent);text-decoration-color:var(--v7-mint);text-decoration-thickness:2px}
+  label a{color:var(--v7-link);text-decoration-color:var(--v7-mint);text-decoration-thickness:2px}
   input:not([type=checkbox]),select,textarea{box-sizing:border-box;width:100%;max-width:100%;min-height:48px;padding:12px 14px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-size:var(--v7-text-md);font-weight:400;transition:border-color .15s}
   textarea{line-height:1.5;resize:vertical}
   input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;accent-color:var(--v7-accent)}

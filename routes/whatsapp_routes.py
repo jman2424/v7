@@ -13,7 +13,7 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.messaging_response import MessagingResponse
 from werkzeug.exceptions import BadRequest
 
-from connectors.whatsapp import parse_inbound, send_reply
+from connectors.whatsapp import parse_inbound, send_reply, show_typing
 from connectors.whatsapp_audio import AudioMediaError, download_audio
 from routes import get_container
 from service import webhook_inbox
@@ -290,6 +290,8 @@ def _process(c, event, source):
         elif event.get('unsupported'):
             reply = message_reply("I can't open that attachment here. Please send your question as text.")
         else:
+            if source == 'cloud':
+                show_typing(event, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
             draft = _reply(c, event, source)
             if isinstance(draft, _Draft):
                 reply, audit = draft.text, draft.audit

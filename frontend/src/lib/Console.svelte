@@ -48,7 +48,7 @@
   sections.operations = 'Business hub';
   sections.applications = 'Business Applications';
   sections.application = 'My application';
-  sections.home='Home';sections.phone='Phone';sections.email='Email';sections.cookies='Cookie Preferences';
+  sections.home='Home';sections['channels-overview']='Channels';sections.phone='Phone';sections.email='Email';sections.cookies='Cookie Preferences';
   sections['billing-overview']='Billing';sections.spending='AI Spending';
   const pageDescriptions: Record<string, string> = {
     operations: 'Review replies and confirm business actions.',
@@ -89,6 +89,10 @@
   const isWidgetSection = (screen: string) => screen === 'website' || screen === 'test';
   let widgetView: 'appearance' | 'test' | 'install' = section === 'test' ? 'test' : 'appearance';
   $: if(workspacePanel==='test'||workspacePanel==='install')widgetView=workspacePanel;
+  // Only owners may preview or pause a customer channel. Operators may also preview calls.
+  $: mayControlChannels = isOwner && !isPlatform;
+  $: testableChannels = (['chat','whatsapp','phone','email'] as const).filter(channel=>channel==='chat'?mayOpenScreen('website'):mayControlChannels||(channel==='phone'&&isPlatform));
+  $: availableChannels = (['website','whatsapp','phone','email'] as const).filter(channel=>mayOpenScreen(channel==='whatsapp'?'whatsapp-qr':channel)&&Boolean(user));
   let widgetSaving = false;
   let widgetSaveSequence = 0;
   let savedWidgetFingerprint = '';
@@ -935,6 +939,7 @@
     const operator = user.roles.some(role => role === 'platform_admin' || role === 'admin');
     const owner = user.roles.includes('business_owner');
     if(key==='home'||key==='cookies')return true;
+    if(key==='channels-overview')return ['business_settings.read','integrations.read'].some(permission=>user?.permissions?.includes(permission));
     if(key==='billing-overview')return Boolean(user.permissions?.includes('view_costs')||user.permissions?.includes('view_subscriptions'));
     if(key==='spending')return Boolean(user.permissions?.includes('view_costs'));
     if(key==='phone'||key==='email')return (operator||owner)&&Boolean(user.permissions?.includes('customers.read')&&user.permissions?.includes('integrations.read'));
@@ -1788,6 +1793,7 @@
   }
 
   onMount(revealSearchTarget);
+  onMount(()=>{const reveal=()=>{revealSearchTarget();};window.addEventListener('hashchange',reveal);return ()=>window.removeEventListener('hashchange',reveal);});
   onMount(async () => {
     initialiseLanguage();
     const params = new URLSearchParams(window.location.search);
@@ -1947,14 +1953,8 @@
       {#if section === 'billing-overview'}{#key tenant}{#await import('./BillingOverview.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBillingOverview}<svelte:component this={loadedBillingOverview.default} {tenant} {canViewCosts} {canViewSubscriptions} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'spending' && canViewCosts}{#key tenant}{#await import('./AIBudget.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAIBudget}<svelte:component this={loadedAIBudget.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} {canViewCosts} canManageBilling={isPlatform||isOwner} presentation="history" apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'cookies'}<section class="surface"><div class="surface-body"><h2>Make this workspace yours</h2><p>Essential cookies keep sign-in and security working. You choose whether to save language preferences and allow optional analytics.</p><button class="primary" on:click={(event)=>cookiePreferences?.showPreferences(event.currentTarget)}>Manage cookie preferences</button><p><a href="/cookies">Read the cookie policy</a></p></div></section>{/if}
-      {#if (isOwner && !isPlatform && (section==='phone'||section==='email'||section==='whatsapp-qr'||isWidgetSection(section))) || (isPlatform && section==='phone')}
-        {#key tenant+section}
-          {#await import('./ChannelTools.svelte') then tools}
-            <svelte:component this={tools.default} {tenant} {csrf} showControls={isOwner && !isPlatform} channel={isWidgetSection(section)?'web':section==='whatsapp-qr'?'whatsapp':section} apiPrefix={import.meta.env.DEV?'/api':''}/>
-          {/await}
-        {/key}
-      {/if}
-      {#if section === 'phone' || section === 'email'}{#key tenant+section+workspacePanel}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} channel={section} presentation={workspacePanel==='review'?'activity':'all'} initialReview={workspacePanel==='review'} ownerSetup={isOwner||isPlatform} showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
+      {#if section === 'channels-overview'}{#key tenant}{#await import('./ChannelsOverview.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedOverview}<svelte:component this={loadedOverview.default} {tenant} {csrf} available={availableChannels} testChannels={testableChannels} billingHref={sectionHref(base,canViewSubscriptions?'subscription':'home',tenant)} answersHref={sectionHref(base,'faqs',tenant)} link={(channel,pane='')=>workspaceHref(base,'channels',channel,tenant,pane)} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
+      {#if section === 'phone' || section === 'email' || section === 'whatsapp-qr'}{@const channel=section==='whatsapp-qr'?'whatsapp':section}{#key tenant+section+workspacePanel}{#await import('./ChannelPage.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedChannel}<svelte:component this={loadedChannel.default} {channel} {tenant} {csrf} panel={workspacePanel} canTest={testableChannels.includes(channel)} showControls={mayControlChannels&&canEditWidget} canReadSettings={Boolean(user.permissions?.includes('business_settings.read'))} canManage={canEditWidget} ownerSetup={isOwner||isPlatform} isPlatform={platformMode&&isPlatform} answersHref={sectionHref(base,'faqs',tenant)} billingHref={sectionHref(base,'subscription',tenant)} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'account'}{#if isOwner||isPlatform}<section class="workspace-business-link"><span>Manage the businesses linked to this account.</span><a href={sectionHref(base,'companies',tenant)}>Your businesses →</a></section>{/if}{#await import('./AccountSecurity.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAccountSecurity}<svelte:component this={loadedAccountSecurity.default} {tenant} {csrf} teamUrl={canManageAccounts ? sectionHref(base,'team',tenant) : ''} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{#if isPlatform||isOwner}{#key tenant}{#await import('./Referrals.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedReferrals}<svelte:component this={loadedReferrals.default} {tenant} {csrf} isPlatform={platformMode&&isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}{/if}
       {#if section === 'privacy'}{#key tenant}{#await import('./PrivacySettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedPrivacySettings}<svelte:component this={loadedPrivacySettings.default} {tenant} {csrf} canEdit={isPlatform || isOwner} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {#if section === 'data-sources'}{#key tenant}{#await import('./DataSources.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedDataSources}<svelte:component this={loadedDataSources.default} {tenant} {csrf} canEdit={isPlatform||isOwner} {isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
@@ -1995,18 +1995,19 @@
       {/if}
       {#if isWidgetSection(section)}
         <section class="widget-workspace" aria-label="Website widget workspace">
-          <div class="widget-workspace-intro"><div><p class="eyebrow">Customer experience</p><h2>One place to build, test and install</h2><p>Shape your chat for {businessName}, check your agent's answers and connect your website.</p></div><a href={'/chat_ui?tenant='+encodeURIComponent(tenant)} target="_blank" rel="noopener noreferrer">Open saved widget ↗</a></div>
           <div class="widget-workspace-tabs" role="group" aria-label="Widget workspace views">
             <button class:active={widgetView === 'appearance'} aria-pressed={widgetView === 'appearance'} on:click={() => widgetView = 'appearance'}>Appearance</button>
-            <button class:active={widgetView === 'test'} aria-pressed={widgetView === 'test'} on:click={() => widgetView = 'test'}>Test conversation</button>
-            <button class:active={widgetView === 'install'} aria-pressed={widgetView === 'install'} on:click={() => widgetView = 'install'}>Website installation</button>
-            {#if widgetDirty}<span>Unsaved widget changes</span>{/if}
+            <button class:active={widgetView === 'test'} aria-pressed={widgetView === 'test'} on:click={() => widgetView = 'test'}>Test</button>
+            <button class:active={widgetView === 'install'} aria-pressed={widgetView === 'install'} on:click={() => widgetView = 'install'}>Add to your site</button>
+            {#if widgetDirty}<span>Unsaved changes</span>{/if}
+            <a href={'/chat_ui?tenant='+encodeURIComponent(tenant)} target="_blank" rel="noopener noreferrer">Open live chat ↗</a>
           </div>
+          {#if mayControlChannels&&canEditWidget}{#key tenant}{#await import('./ChannelTools.svelte') then tools}<svelte:component this={tools.default} {tenant} {csrf} channel="web" apiPrefix={import.meta.env.DEV?'/api':''}/>{/await}{/key}{/if}
           {#if widgetView === 'appearance'}
             {#key tenant}{#await import('./WidgetDesigner.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWidgetDesigner}<svelte:component this={loadedWidgetDesigner.default} {tenant} {previewTheme} bind:widget saving={widgetSaving} canEdit={canEditWidget} dirty={widgetDirty} status={formStatus} error={formError} on:save={saveWidget}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
           {:else if widgetView === 'test'}
-            {#if widgetDirty}<p class="widget-save-notice">Your appearance changes are not saved yet. The agent test uses saved business information. <button on:click={() => widgetView = 'appearance'}>Review appearance</button></p>{/if}
-            {#key tenant}{#await import('./AgentTest.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAgentTest}<svelte:component this={loadedAgentTest.default} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
+            {#if widgetDirty}<p class="widget-save-notice">Your appearance changes are not saved yet. <button on:click={() => widgetView = 'appearance'}>Review appearance</button></p>{/if}
+            {#key tenant}{#await import('./ChannelTester.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedAgentTest}<svelte:component this={loadedAgentTest.default} {tenant} {csrf} channels={['chat']} answersHref={sectionHref(base,'faqs',tenant)} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
             <details class="widget-extra"><summary>Website knowledge</summary>{#key tenant}{#await import('./WebsiteKnowledge.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWebsiteKnowledge}<svelte:component this={loadedWebsiteKnowledge.default} {tenant} {csrf} canEdit={canEditWidget} profileWebsite={profile.website} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</details>
             {#if mayReadConversionSettings()}<details class="widget-extra" id="conversion-settings"><summary>Team handoff, booking and quotes</summary>{#key tenant}{#await import('./ConversionSettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConversionSettings}<svelte:component this={loadedConversionSettings.default} {tenant} {csrf} canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</details>{/if}
           {:else}
@@ -2021,10 +2022,6 @@
       {#if section === 'statistics'}
         {#key tenant}{#await import('./Statistics.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedStatistics}<svelte:component this={loadedStatistics.default} initialView={workspacePanel} {tenant} {businessName} {csrf} canRecordSales={isPlatform || user.roles.includes('business_owner')} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}        <details class="customer-question-report" bind:open={commonQuestionsOpen}><summary>Frequently asked customer questions</summary>{#if commonQuestionsOpen}{#await import('./Conversations.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedQuestions}<svelte:component this={loadedQuestions.default} {tenant} initialView="questions" showViewSwitcher={false} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/if}</details>
 
-      {/if}
-      {#if section === 'whatsapp-qr'}
-        {#key tenant}{#await import('./WhatsAppQr.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWhatsAppQr}<svelte:component this={loadedWhatsAppQr.default} ownerSetup={isOwner||isPlatform} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
-        {#if user?.permissions?.includes('business_settings.read')}{#key tenant}{#await import('./MessageLimit.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedMessageLimit}<svelte:component this={loadedMessageLimit.default} {tenant} {csrf} channel="whatsapp" canEdit={canEditWidget} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
       {/if}
 
       {#if section === 'companies' && (isPlatform || isOwner)}
@@ -2124,7 +2121,6 @@
       <div class="content-grid">
         {#if section === 'integrations'}
       {#key tenant}{#await import('./ConnectionSettings.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConnectionSettings}<svelte:component this={loadedConnectionSettings.default} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
-      <section class="surface"><div class="surface-body"><h2>Looking for a customer channel?</h2><p>Manage your website, WhatsApp and email in Channels. Keep API and business app connections here.</p><a href={sectionHref(base,'website',tenant)}>Open Channels →</a></div></section>
       {/if}
       </div>
 
@@ -2278,9 +2274,8 @@
           <div class="surface-head"><div><p class="eyebrow">Agent behavior</p><h2 id="agent-heading">Sales playbook</h2></div></div>
           <form class="agent-form" on:submit|preventDefault={saveAgentSettings}><fieldset class="editor-permission" disabled={!canEditCurrent}>
             <div class="agent-starter">
-              <div><h3>Start with your business model</h3><p>Apply a starter, then tailor every setting. It sets the model, catalogue type, goal and fulfilment. Your written details and guidance stay unchanged; questions are added only when none exist.</p></div>
+              <div><h3>Start with your business model</h3><p>Sets the model, catalogue type, goal and fulfilment. What you have written stays.</p></div>
               <div class="agent-starter-controls"><label>Starter profile<select bind:value={selectedAgentStarter}>{#each Object.entries(agentStarters) as [key, starter]}<option value={key}>{starter.label}</option>{/each}</select></label><button class="secondary" type="button" on:click={applyAgentStarter}>Apply starter</button></div>
-              <small>Starters do not add products, prices or business claims. Review your settings and save when ready.</small>
             </div>
             <div class="agent-settings-grid">
               <label>Business model<select bind:value={agentSettings.playbook.business_model}><option value="general">General business</option>{#each Object.entries(agentStarters) as [key, starter]}<option value={key}>{starter.label}</option>{/each}</select></label>
@@ -2291,15 +2286,15 @@
               <label>Primary conversation goal<select bind:value={agentSettings.playbook.primary_goal}><option value="drive_sales">Drive a sale</option><option value="book_consultation">Arrange a consultation</option><option value="book_appointment">Arrange an appointment or viewing</option><option value="request_quote">Request a quote</option><option value="start_subscription">Explore a subscription or membership</option><option value="capture_leads">Capture a lead</option><option value="answer_questions">Answer questions</option></select></label>
               <label class="agent-wide">How you fulfil customer needs<select bind:value={agentSettings.playbook.fulfilment_mode}><option value="auto">Use configured business information</option><option value="delivery">Delivery</option><option value="collection">Collection</option><option value="at_location">At a business location</option><option value="on_site">At the customer's location</option><option value="remote">Remote or online</option><option value="hybrid">A mix of locations and remote service</option></select><small>This guides the conversation. Prices, availability and service coverage still come from your saved business information.</small></label>
               <label>Conversation style<select bind:value={agentSettings.tone.style}><option value="friendly">Friendly</option><option value="professional">Professional</option><option value="concise">Concise</option></select></label>
-              <label>Preferred reply length<select bind:value={agentSettings.tone.max_sentences}><option value={1}>1 sentence</option><option value={2}>2 sentences</option><option value={3}>3 sentences</option><option value={4}>4 sentences</option></select><small>Business answers and delivery conditions stay complete when they need more detail.</small></label>
+              <label>Preferred reply length<select bind:value={agentSettings.tone.max_sentences}><option value={1}>1 sentence</option><option value={2}>2 sentences</option><option value={3}>3 sentences</option><option value={4}>4 sentences</option></select></label>
             </div>
-            <label>Response guidance<textarea bind:value={agentSettings.playbook.response_guidance} maxlength="600" placeholder="For example: use plain language, explain trade-offs and ask one relevant question at a time."></textarea><small>Set how the assistant explains and qualifies. Add customer-facing facts in your catalogue, FAQs and business profile. Guidance cannot override security or confirm an action that has not happened.</small></label>
+            <label>Response guidance<textarea bind:value={agentSettings.playbook.response_guidance} maxlength="600" placeholder="For example: use plain language, explain trade-offs and ask one relevant question at a time."></textarea><small>How to explain things. Put facts in your catalogue, Q&A and profile.</small></label>
             <div class="qualification-editor">
               <div class="qualification-heading"><h3>Why customers choose you</h3><button class="secondary" type="button" on:click={addValueProposition} disabled={agentSettings.playbook.value_propositions.length >= 5}>Add point</button></div>
               {#each agentSettings.playbook.value_propositions as proposition, propositionIndex}
                 <div class="qualification-row"><label>{`Point ${propositionIndex + 1}`}<input bind:value={agentSettings.playbook.value_propositions[propositionIndex]} maxlength="160" placeholder="A real customer benefit or differentiator" /></label><button class="icon-button danger" type="button" title="Remove point" aria-label={`Remove point ${propositionIndex + 1}`} on:click={() => removeValueProposition(propositionIndex)}>{$t("Remove")}</button></div>
               {:else}
-                <p class="empty-state">No differentiators added.</p>
+                <p class="empty-state">Nothing added yet.</p>
               {/each}
             </div>
             <div class="qualification-editor">
@@ -2307,7 +2302,7 @@
               {#each agentSettings.playbook.qualification_questions as question, questionIndex}
                 <div class="qualification-row"><label>{`Question ${questionIndex + 1}`}<input bind:value={agentSettings.playbook.qualification_questions[questionIndex]} maxlength="180" placeholder="What should the assistant learn next?" /></label><button class="icon-button danger" type="button" title="Remove question" aria-label={`Remove question ${questionIndex + 1}`} on:click={() => removeQualificationQuestion(questionIndex)}>{$t("Remove")}</button></div>
               {:else}
-                <p class="empty-state">No qualification questions added.</p>
+                <p class="empty-state">No questions yet.</p>
               {/each}
             </div>
             <label>Handoff message<textarea bind:value={agentSettings.playbook.handoff_message} maxlength="360" placeholder="What should the assistant say before it asks for contact details?"></textarea></label>
@@ -2319,7 +2314,7 @@
 
       {#if section === 'branches'}
       <section id="branches" class="surface workspace-section" aria-labelledby="branches-heading">
-        <div class="surface-head"><div><p class="eyebrow">Locations and handoff</p><h2 id="branches-heading">Locations & opening hours</h2><p class="field-note">Keep customer locations and local opening hours clear. Mobile or online-only? Explain your service areas and availability in Business Profile and Q&A; location entries require a postcode.</p></div><button class="secondary" type="button" disabled={!canEditCurrent} on:click={addBranch}>Add branch</button></div>
+        <div class="surface-head"><div><p class="eyebrow">Locations and handoff</p><h2 id="branches-heading">Locations & opening hours</h2><p class="field-note">No premises? Put your service areas in Business Profile instead.</p></div><button class="secondary" type="button" disabled={!canEditCurrent} on:click={addBranch}>Add branch</button></div>
         <fieldset class="editor-permission" disabled={!canEditCurrent}>
         <div class="branches-list">
           {#each branches as branch, branchIndex}
@@ -2366,7 +2361,7 @@
   .activation-icon {display:grid;place-items:center;width:35px;height:35px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);flex:none}.activation-icon svg {width:19px;height:19px;fill:none;stroke:var(--v7-brand);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
   .activation-notice a {display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:44px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);font-size:var(--v7-text-xs);font-weight:700;color:var(--v7-brand);text-decoration:none;flex:none;background:var(--v7-surface)}.activation-notice a:hover {background:var(--v7-tint)}.activation-notice a:focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
   @media(max-width:650px){.activation-notice{flex-wrap:wrap;align-items:flex-start;padding:15px}.activation-notice>div{flex-basis:calc(100% - 50px)}.activation-notice a{margin-inline-start:49px;min-height:40px}}
-  .cookie-login-trigger {min-height:44px;padding:0;border:0;background:transparent;color:var(--v7-accent);font:inherit;cursor:pointer}
+  .cookie-login-trigger {min-height:44px;padding:0;border:0;background:transparent;color:var(--v7-link);font:inherit;cursor:pointer}
   .cookie-login-trigger:hover {text-decoration:underline;text-underline-offset:3px}
   .cookie-login-trigger:focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
   .workspace-content { min-width:0; padding:0; margin:0; border:0; }
@@ -2402,7 +2397,7 @@
   .workspace-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
   .workspace-head h1 { margin-bottom: 0; font-size: var(--v7-text-figure); letter-spacing: 0; }
   .workspace-actions { display: flex; flex-wrap: wrap; max-width: 100%; align-items: end; gap: 10px; }
-  .eyebrow { margin-bottom: 7px; color: var(--v7-accent); font-size: var(--v7-text-xs); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .eyebrow { margin-bottom: 7px; color:var(--v7-link); font-size: var(--v7-text-xs); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
   .tenant-picker { min-width: 220px; }
   .operator-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, .9fr); gap: 24px; padding: 20px; margin-bottom: 20px; background: var(--v7-tint); border: 1px solid var(--v7-tint-line); border-radius: var(--v7-radius-control); }
   .operator-panel h2 { margin-bottom: 8px; font-size: var(--v7-text-lg); }
@@ -2500,7 +2495,6 @@
   .agent-starter-controls { display: flex; align-items: end; gap: 12px; }
   .agent-starter-controls label { flex: 1; min-width: 0; }
   .agent-starter-controls button { flex-shrink: 0; }
-  .agent-starter small { color: var(--v7-muted); }
   @media (max-width: 720px) { .agent-starter-controls { align-items: stretch; flex-direction: column; } }
   .agent-wide { grid-column: 1 / -1; }
   .qualification-editor { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid var(--v7-line); }
@@ -2537,15 +2531,11 @@
   }
   @media (max-width: 420px) { .delivery-rule { grid-template-columns: minmax(0, 1fr); } }
   .widget-workspace {display:grid;gap:20px;min-width:0}
-  .widget-workspace-intro {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:20px 22px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}
-  .widget-workspace-intro h2 {margin:6px 0 8px;font-size:var(--v7-text-xl);letter-spacing:-.025em}
-  .widget-workspace-intro p {margin:0;font-size:var(--v7-text-xs);color:var(--v7-muted);line-height:1.6}
-  .widget-workspace-intro .eyebrow {font-size:var(--v7-text-xs);color:var(--v7-accent);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
-  .widget-workspace-intro a {display:inline-flex;align-items:center;min-height:44px;font-size:var(--v7-text-xs);color:var(--v7-accent);text-underline-offset:3px}
   .widget-workspace-tabs {display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}
   .widget-workspace-tabs button {min-height:44px;border:1px solid transparent;border-radius:var(--v7-radius-control);background:transparent;padding:10px 15px;font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-muted)}
-  .widget-workspace-tabs button.active {color:var(--v7-accent);background:var(--v7-soft);border-color:var(--v7-line)}
-  .widget-workspace-tabs>span {margin-inline-start:auto;padding:8px 12px;font-size:var(--v7-text-xs);color:var(--v7-muted)}
+  .widget-workspace-tabs button.active {color:var(--v7-link);background:var(--v7-soft);border-color:var(--v7-line)}
+  .widget-workspace-tabs>a {margin-inline-start:auto;padding:8px 12px;font-size:var(--v7-text-sm);font-weight:600;color:var(--v7-link)}
+  .widget-workspace-tabs>span {padding:8px 12px;font-size:var(--v7-text-xs);color:var(--v7-muted)}
   .widget-extra {padding:6px 16px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}
   .widget-extra summary {min-height:44px;align-content:center;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}
   .widget-extra :global(section) {margin-bottom:10px}
@@ -2554,11 +2544,11 @@
   .widget-save-notice {display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0;padding:12px 16px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);background:var(--v7-soft);font-size:var(--v7-text-xs);line-height:1.6}
   .widget-save-notice button {padding:8px 10px;min-height:44px;border:1px solid var(--v7-control-line);background:var(--v7-surface);border-radius:var(--v7-radius-control);font-size:var(--v7-text-xs)}
   @media(max-width:900px){.widget-install-grid {grid-template-columns:1fr}}
-  @media(max-width:600px){.widget-workspace-intro {padding:16px}.widget-workspace-tabs>span {width:100%;margin-inline-start:0}.widget-workspace-tabs button {padding:10px;font-size:var(--v7-text-xs)}.widget-install-grid .form-footer {align-items:start;flex-direction:column}.widget-install-grid .form-footer button {width:100%}}
+  @media(max-width:600px){.widget-workspace-tabs>span {width:100%;margin-inline-start:0}.widget-workspace-tabs button {padding:10px;font-size:var(--v7-text-xs)}.widget-install-grid .form-footer {align-items:start;flex-direction:column}.widget-install-grid .form-footer button {width:100%}}
   .company-row { display:flex; flex-wrap:wrap; gap:16px; align-items:center; padding:16px; border-bottom:1px solid var(--v7-line); }
   .password-field {display:flex;position:relative}
   .password-field input {padding-inline-end:124px}
-  .password-field button {position:absolute;inset-inline-end:6px;top:6px;bottom:6px;min-height:30px;padding:4px 8px;border:0;border-radius:var(--v7-radius-control);background:var(--v7-soft);color:var(--v7-accent);font-size:var(--v7-text-xs);max-width:118px}
+  .password-field button {position:absolute;inset-inline-end:6px;top:6px;bottom:6px;min-height:30px;padding:4px 8px;border:0;border-radius:var(--v7-radius-control);background:var(--v7-soft);color:var(--v7-link);font-size:var(--v7-text-xs);max-width:118px}
   .remember-choice {display:flex;align-items:flex-start;gap:10px;font-size:var(--v7-text-sm);line-height:1.5;font-weight:600}
   .remember-choice input {width:17px;min-height:17px;margin:2px 0 0;flex-shrink:0}
   .remember-choice span {color:var(--v7-ink)}
@@ -2567,7 +2557,7 @@
   .provider-divider::before,.provider-divider::after {content:'';height:1px;flex:1;background:var(--v7-line)}
   .provider-buttons {display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .login .provider-help,.login .login-policy {font-size:var(--v7-text-xs);line-height:1.5}
-  .login-policy a {color:var(--v7-accent)}
+  .login-policy a {color:var(--v7-link)}
   .app-shell {grid-template-columns:238px minmax(0,1fr)}
   .workspace {padding:28px clamp(20px,2.6vw,40px) 48px;background:var(--v7-canvas);min-width:0}
   .workspace-head {align-items:center;padding-bottom:22px;border-bottom:1px solid var(--v7-line);margin-bottom:24px;gap:18px}
@@ -2591,10 +2581,10 @@
   input:focus,textarea:focus,select:focus {border-color:var(--v7-accent);outline:2px solid var(--v7-focus-ring);outline-offset:1px}
   label {font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-ink)}
   small,.field-note,.form-status {color:var(--v7-muted);line-height:1.6}
-  .eyebrow {color:var(--v7-accent)}
+  .eyebrow {color:var(--v7-link)}
   .notice {background:var(--v7-soft);color:var(--v7-brand);border:1px solid var(--v7-tint-line);padding:12px;border-radius:var(--v7-radius-control)}
   .notice.error {background:var(--v7-danger-soft);color:var(--v7-danger);border-color:#f1c5c6}
-  .skip-link {position:fixed;inset-inline-start:16px;top:12px;z-index:100;transform:translateY(-200%);padding:12px 18px;background:var(--v7-soft);color:var(--v7-brand);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);font-weight:600}
+  .skip-link {position:fixed;inset-inline-start:16px;top:12px;z-index:100;transform:translateY(-200%);padding:12px 18px;background:var(--v7-soft);color:var(--v7-link);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);font-weight:600}
   .skip-link:focus {transform:translateY(0)}
   .metric-grid {padding:0;gap:0;border-bottom:1px solid var(--v7-line)}
   .metric-grid > div {min-height:120px;padding:22px;border:0;border-radius:0;background:var(--v7-surface);gap:8px}
@@ -2625,9 +2615,9 @@
   .activation-icon svg {stroke:var(--v7-accent)}
   .activation-notice strong {font-size:var(--v7-text-xs);color:var(--v7-ink);font-weight:650}
   .activation-notice p {font-size:var(--v7-text-xs);line-height:1.5;margin-top:3px}
-  .activation-notice a {font-size:var(--v7-text-xs);font-weight:600;border-color:var(--v7-control-line);border-radius:var(--v7-radius-control);color:var(--v7-accent);padding:8px 12px}
+  .activation-notice a {font-size:var(--v7-text-xs);font-weight:600;border-color:var(--v7-control-line);border-radius:var(--v7-radius-control);color:var(--v7-link);padding:8px 12px}
   .activation-notice a:hover {background:var(--v7-soft)}
-  .password-field button,.login-policy a {color:var(--v7-accent)}
+  .password-field button,.login-policy a {color:var(--v7-link)}
   :global(body) {background:var(--v7-canvas)}
   @media(max-width:1100px){.workspace-title{flex-basis:100%}.workspace-actions{justify-content:flex-start}}
   @media(max-width:720px){.app-shell{grid-template-columns:1fr}.workspace{padding:22px 16px 40px}.workspace-head{gap:16px;padding-bottom:20px}.workspace-title{flex-basis:auto}.workspace-head h1{font-size:var(--v7-text-2xl)}.workspace-actions{justify-content:flex-start;align-items:end;gap:12px}.tenant-picker{min-width:0;flex:1 1 130px}}
@@ -2654,19 +2644,19 @@
  .catalog-category{margin:0 24px 20px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-canvas);overflow:hidden}.catalog-category>summary{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:17px 19px;min-height:54px;cursor:pointer;font-size:var(--v7-text-sm);font-weight:600;list-style:none}.catalog-category>summary::after{content:'⌄';font-size:var(--v7-text-lg);color:var(--v7-muted)}.catalog-category>summary small{margin-inline-start:auto;font-size:var(--v7-text-xs);color:var(--v7-muted);font-weight:400}.category-settings{padding:0 18px 18px;display:flex;align-items:flex-start;flex-wrap:wrap;gap:16px}.category-settings>label{flex:1;min-width:180px}.category-settings>.editor-advanced{flex:1;min-width:180px;margin:0;background:var(--v7-surface)}.category-settings>.danger{min-height:44px}.offering-cards{display:grid;grid-template-columns:1fr;gap:12px;padding:0 18px}.offering-card{background:var(--v7-surface);padding:20px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel)}.offering-main{display:grid;grid-template-columns:minmax(0,2fr) minmax(100px,.6fr) minmax(90px,.7fr) auto;gap:14px;align-items:end}.offering-main .stock-toggle{min-height:44px;padding:8px}.offering-advanced{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.offering-footer{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-top:10px}.offering-footer small{font-size:var(--v7-text-xs);color:var(--v7-muted)}.catalog-category>.add-row{margin:12px 18px 18px;width:calc(100% - 36px)}.catalog-category .editor-advanced{background:var(--v7-canvas)}.workspace-toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:20px}.workspace-toolbar>label:first-child{flex:1;min-width:160px}.workspace-toolbar select{min-width:120px}
  @media(max-width:1100px){.offering-main{grid-template-columns:repeat(2,minmax(0,1fr))}.offering-name{grid-column:1/-1}.offering-main .stock-toggle{grid-column:1/-1;justify-self:start}}
  @media(max-width:600px){.catalog-category{margin:0 16px 16px}.category-settings{padding:0 14px 14px}.offering-cards{padding:0 12px}.offering-card{padding:16px}.offering-advanced{grid-template-columns:1fr}.category-settings>.editor-advanced{flex-basis:100%}}
-.message-views{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.message-views button{min-height:44px;border:1px solid var(--v7-line);background:var(--v7-surface);color:var(--v7-muted);padding:10px 14px;border-radius:var(--v7-radius-control);font:inherit;font-size:var(--v7-text-xs)}.message-views button.active{background:var(--v7-tint);border-color:var(--v7-tint-line);color:var(--v7-accent)}
+.message-views{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}.message-views button{min-height:44px;border:1px solid var(--v7-line);background:var(--v7-surface);color:var(--v7-muted);padding:10px 14px;border-radius:var(--v7-radius-control);font:inherit;font-size:var(--v7-text-xs)}.message-views button.active{background:var(--v7-tint);border-color:var(--v7-tint-line);color:var(--v7-link)}
 
 
- .profile-group{border:0;border-bottom:1px solid var(--v7-line);margin:0;padding:0 0 26px;display:grid;gap:20px;min-width:0}.profile-group legend{font-size:var(--v7-text-md);font-weight:600;margin:0 0 20px;padding:0;color:var(--v7-ink)}.profile-disclosure{padding:0;border:0}.profile-disclosure>summary{font-size:var(--v7-text-sm);min-height:44px;cursor:pointer;line-height:44px;color:var(--v7-accent);font-weight:600}.profile-disclosure[open]{padding-bottom:22px;border-bottom:1px solid var(--v7-line)}.profile-disclosure[open]>label,.profile-disclosure[open]>.two-fields{margin-top:18px}.profile-group .field-note{margin:0}.faq-editor{display:block}.faq-editor>summary{min-height:44px;line-height:1.7;display:flex;align-items:center;cursor:pointer;font-size:var(--v7-text-sm);font-weight:550;gap:16px}.faq-editor>summary::after{content:'⌄';margin-inline-start:auto;color:var(--v7-muted)}.faq-fields{display:grid;gap:16px;padding-top:18px}.advanced-controls{border:1px solid var(--v7-line);background:var(--v7-surface);padding:18px 22px;border-radius:var(--v7-radius-panel);margin-bottom:22px}.advanced-controls>summary{cursor:pointer;font-size:var(--v7-text-sm);line-height:1.5;min-height:30px;align-content:center;color:var(--v7-accent);font-weight:600}.advanced-controls[open]>summary{margin-bottom:20px}.workspace-business-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);font-size:var(--v7-text-xs);margin-bottom:20px}.workspace-business-link a{color:var(--v7-accent);font-weight:600;text-decoration:none;min-height:44px;display:flex;align-items:center}.component-loading{border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);padding:24px;color:var(--v7-muted);font-size:var(--v7-text-sm)}
+ .profile-group{border:0;border-bottom:1px solid var(--v7-line);margin:0;padding:0 0 26px;display:grid;gap:20px;min-width:0}.profile-group legend{font-size:var(--v7-text-md);font-weight:600;margin:0 0 20px;padding:0;color:var(--v7-ink)}.profile-disclosure{padding:0;border:0}.profile-disclosure>summary{font-size:var(--v7-text-sm);min-height:44px;cursor:pointer;line-height:44px;color:var(--v7-link);font-weight:600}.profile-disclosure[open]{padding-bottom:22px;border-bottom:1px solid var(--v7-line)}.profile-disclosure[open]>label,.profile-disclosure[open]>.two-fields{margin-top:18px}.profile-group .field-note{margin:0}.faq-editor{display:block}.faq-editor>summary{min-height:44px;line-height:1.7;display:flex;align-items:center;cursor:pointer;font-size:var(--v7-text-sm);font-weight:550;gap:16px}.faq-editor>summary::after{content:'⌄';margin-inline-start:auto;color:var(--v7-muted)}.faq-fields{display:grid;gap:16px;padding-top:18px}.advanced-controls{border:1px solid var(--v7-line);background:var(--v7-surface);padding:18px 22px;border-radius:var(--v7-radius-panel);margin-bottom:22px}.advanced-controls>summary{cursor:pointer;font-size:var(--v7-text-sm);line-height:1.5;min-height:30px;align-content:center;color:var(--v7-link);font-weight:600}.advanced-controls[open]>summary{margin-bottom:20px}.workspace-business-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:17px 20px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);font-size:var(--v7-text-xs);margin-bottom:20px}.workspace-business-link a{color:var(--v7-link);font-weight:600;text-decoration:none;min-height:44px;display:flex;align-items:center}.component-loading{border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);padding:24px;color:var(--v7-muted);font-size:var(--v7-text-sm)}
 .profile-form{grid-template-columns:minmax(0,1fr)}.profile-group{grid-column:1/-1}.editor-permission{border:0;margin:0;padding:0;min-width:0;display:contents}.editor-permission:disabled{opacity:.85}
-.customer-question-report{margin-top:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);padding:18px}.customer-question-report>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:var(--v7-text-sm);font-weight:600;color:var(--v7-accent)}.customer-question-report[open]>summary{margin-bottom:18px}.workspace-toolbar>a{display:flex;align-items:center;text-decoration:none;font-size:var(--v7-text-xs)}
+.customer-question-report{margin-top:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);padding:18px}.customer-question-report>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:var(--v7-text-sm);font-weight:600;color:var(--v7-link)}.customer-question-report[open]>summary{margin-bottom:18px}.workspace-toolbar>a{display:flex;align-items:center;text-decoration:none;font-size:var(--v7-text-xs)}
 
   /* ---- November 2026 refresh: sign-in ---- */
   .login-shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);place-items:stretch;min-height:100dvh;padding:0;background:var(--v7-surface)}
   .login-content{order:1;display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:var(--v7-space-6);width:100%;max-width:28rem;margin-inline:auto;padding:var(--v7-space-6) var(--v7-space-5)}
   .login-logo{display:inline-flex;align-self:flex-start;margin:0;border-radius:var(--v7-radius-control);text-decoration:none}
   .login-content>div{display:grid;gap:var(--v7-space-4)}
-  .login-content>div>.secondary{justify-self:start;border:0;background:none;padding:0;color:var(--v7-accent);text-decoration:underline;text-decoration-color:var(--v7-mint);text-decoration-thickness:2px;text-underline-offset:.3em}
+  .login-content>div>.secondary{justify-self:start;border:0;background:none;padding:0;color:var(--v7-link);text-decoration:underline;text-decoration-color:var(--v7-mint);text-decoration-thickness:2px;text-underline-offset:.3em}
   .login{width:100%;max-width:none;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;gap:var(--v7-space-4)}
   .login h1{margin:0;color:var(--v7-ink);font-size:var(--v7-text-2xl);font-weight:600;line-height:1.15;letter-spacing:-.03em}
   .login>p{margin:calc(var(--v7-space-2) * -1) 0 var(--v7-space-2);font-size:var(--v7-text-md);line-height:1.5;color:var(--v7-muted)}
@@ -2677,9 +2667,9 @@
   .login .primary{min-height:48px;font-size:var(--v7-text-md);transition:background-color .15s,transform .15s var(--v7-ease-out)}
   .login .primary:active{transform:translateY(1px)}
   .password-field input{padding-inline-end:132px}
-  .password-field button{top:4px;bottom:4px;inset-inline-end:4px;padding:4px 10px;background:transparent;color:var(--v7-accent);font-size:var(--v7-text-sm);font-weight:600;max-width:none}
+  .password-field button{top:4px;bottom:4px;inset-inline-end:4px;padding:4px 10px;background:transparent;color:var(--v7-link);font-size:var(--v7-text-sm);font-weight:600;max-width:none}
   .password-field button:hover{background:var(--v7-mint-soft)}
-  .text-action{justify-self:start;min-height:44px;padding:0;border:0;background:none;color:var(--v7-accent);font-size:var(--v7-text-sm);font-weight:600;text-decoration:underline;text-decoration-color:var(--v7-mint);text-decoration-thickness:2px;text-underline-offset:.3em}
+  .text-action{justify-self:start;min-height:44px;padding:0;border:0;background:none;color:var(--v7-link);font-size:var(--v7-text-sm);font-weight:600;text-decoration:underline;text-decoration-color:var(--v7-mint);text-decoration-thickness:2px;text-underline-offset:.3em}
   .text-action:hover{color:var(--v7-accent-hover);text-decoration-color:var(--v7-accent)}
   .login .login-switch{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--v7-text-sm);color:var(--v7-ink-soft)}
   .remember-choice{padding:var(--v7-space-3) 0;border-block:1px solid var(--v7-line);font-weight:600}

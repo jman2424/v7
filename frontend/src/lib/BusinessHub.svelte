@@ -1,7 +1,8 @@
 <script lang="ts">
   import {recordAnchor} from './workspaceSearch';
   import { businessLabel } from './businessLabel';
-  import {onMount,onDestroy} from 'svelte';
+  import {onMount,onDestroy,createEventDispatcher} from 'svelte';
+  import {hubStatus,type Pane} from './channelStatus';
   import SupportRequests from './SupportRequests.svelte';
   export let ownerSetup=false;
   import BusinessEmailSetup from './BusinessEmailSetup.svelte';
@@ -17,13 +18,18 @@
   export let channel:Channel|''='';
   export let presentation:'all'|'activity'='all';
   export let showRules=true;
+  /** The visible tab when a channel page hosts this hub. Empty shows everything. */
+  export let pane:Pane|''='';
+  export let billingHref='';
+  const dispatch=createEventDispatcher<{open:Pane}>();
+  $: progress=channel&&settings?hubStatus(channel,settings[channel],readiness[channel],grants[channel],workerEnabled):null;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
   export let initialReview = false;
   let activitySearch='',activityState=initialReview?'needs_review':'';
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
-  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
+  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;voice?:'natural'|'standard';provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
   type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
   let savedSettings='',savedDrafts='';
   let confirmation:ConfirmDialog;
@@ -32,15 +38,12 @@
   let grants: Record<Channel,boolean> = {email:false,phone:false};
   let readiness: Record<Channel,{configured:boolean;recipients:string[];in_plan?:boolean;checks?:Record<string,boolean>;provider_cleanup_available?:boolean}> = {email:{configured:false,recipients:[]},phone:{configured:false,recipients:[]}};
   let emailNotice='';
-  const checkNames:Record<string,string>={permission:'Channel permission and module switch',routing:'Provider routing',worker:'Processing worker',business_active:'Business active',privacy:'Privacy information confirmed'};
   const operationReasons:Record<string,string>={email_receipt_sent:'V7 automatically acknowledged this email. Review the enquiry and send the customer a substantive reply.',email_human_followup:'A person needs to take over this conversation. Check the customer’s question and the draft before replying.',email_thread_limit:'This thread reached the automatic reply limit. A person needs to check the conversation.',reply_review_required:'Review this draft and check its business details before approving it.',call_followup_required:'The assistant could not complete the request. Review the caller’s message and follow up.',call_reply_timed_out:'The live call ended before a verified reply was ready. Follow up with the caller.',channel_processing_failed:'The enquiry could not be processed safely. Check the connection and prepare a reply manually.',call_transcript_unclear:'The caller was difficult to understand twice. Check the transcript with them before acting.',call_message_received:'A caller left a message for your team. No automatic action was taken.',call_handed_over:'A caller asked to speak to a person and the call was passed to your hand-over number. If nobody answered, a separate message from the caller may follow.',channel_disabled:'Handling was disabled. Review this enquiry manually.',channel_route_changed:'The provider route changed. Ask the operator to check it before sending.',channel_sender_changed:'The verified sender changed. Check the email connection.',channel_invalid_answer:'The reply did not pass validation. Prepare a checked reply manually.',channel_unapproved_link:'An unapproved link was blocked. Use only your verified business links.',send_window_expired:'The safe sending window expired. Check the provider before replying manually.'};
   let workerEnabled = false;
   let moduleInitialized = false;
   let phoneWebhook = '';
   let metaPhoneWebhook = '';
   let phoneProvider: 'twilio' | 'meta' = 'twilio';
-  let phoneGuideStep = 1;
-  let phoneStepsDone: Record<number, boolean> = {1:false, 2:false, 3:false, 4:false};
   let operations:Operation[] = [];
   let drafts:Record<string,string> = {};
   let actionFor = '';
@@ -50,7 +53,7 @@
   let disposed = false;
   let generation = 0;
   const controllers = new Set<AbortController>();
-  const channelNames:Record<Channel,string> = {email:'Email assistant',phone:'Phone assistant'};
+  const channelNames:Record<Channel,string> = {email:'Email',phone:'Phone'};
   const stateNames:Record<string,string> = {queued:'Queued',processing:'Preparing reply',needs_review:'Needs your review',approved:'Approved for sending',sending:'Sending',completed:'Completed',failed:'Failed',uncertain:'Outcome needs checking',rejected:'Declined / skipped'};
   const errorMessages:Record<string,string> = {operation_changed:'This item changed. Refresh activity before continuing.',
     channel_storage_unavailable:'Channel storage is not available yet. Email setup can be prepared; live processing is awaiting platform provisioning.',
@@ -173,161 +176,118 @@
 </script>
 
 <DraftGuard {dirty}/><ConfirmDialog bind:this={confirmation}/>
-<section class="hub" aria-labelledby="business-hub-title">
-  <div class="heading"><div><div class="title-row"><h2 id="business-hub-title">{presentation==='activity'?'Review and follow up':channel==='email'?'Your email assistant':channel==='phone'?'Your phone assistant':'Email, calls and follow-ups'}</h2>{#if channel==='phone'}<span class="experimental-badge">Experimental</span>{/if}</div><p>{channel==='phone'?'AI phone calling is experimental and included in the Scale plan. Connect via Meta WhatsApp Calling or Twilio Voice, test in review mode first, and keep full control over hand-overs.':'Use the same saved business knowledge across your website, email and phone. Review important requests and confirmed outcomes here.'}</p></div><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh activity and drafts</button></div>
-  {#if channel==='phone'}<div class="experimental-callout" role="note"><strong>Experimental channel</strong><p>Phone calling is in active experimental release. Callers always hear an AI and synthetic-voice notice and can press 0 to reach your team. Start in <strong>Review first</strong> mode to take messages before enabling automatic answers.</p></div>{/if}
-  {#if isPlatform && channel==='phone' && presentation!=='activity'}<details><summary>Test a phone call in your browser</summary><p>Simulate an automatic call using your phone assistant. Type or dictate the caller’s words. Enter 0 for the team or 9 to hang up. Transfers are simulated.</p>{#await import('./AgentTest.svelte') then test}<svelte:component this={test.default} {tenant} {csrf} {apiPrefix} phonePreview={true}/>{/await}</details>{/if}
+<section class="hub" aria-label={channel?channelNames[channel]:'Email, calls and follow-ups'} hidden={Boolean(pane)&&!['setup','settings','activity'].includes(pane)}>
+  {#if !channel}<div class="heading"><h2>{presentation==='activity'?'Review and follow up':'Email, calls and follow-ups'}</h2></div>{/if}
   {#if status}<p role="status" class:error>{status}</p>{/if}
-  {#if loading}<p role="status">Loading your business hub…</p>{/if}
+  {#if loading}<p role="status">Loading…</p>{/if}
   {#if settings && presentation!=='activity'}
-    {#if channel}<nav class="channel-workflow" aria-label={channel+' setup steps'}><a href="#channel-connect"><span>1</span>Connect</a><a href="#channel-settings"><span>2</span>Configure</a><a href="#enable-channel-{channel}"><span>3</span>Enable</a><a href="#channel-test"><span>4</span>Test</a><a href="#hub-activity"><span>5</span>Monitor</a></nav><div class="channel-readiness" id="channel-connect"><strong>{readiness[channel].configured?'Provider routing configured':'Connect your provider first'}</strong><p>{readiness[channel].in_plan===false?(channel==='email'?'Email is included from the Business plan. Change your plan in Billing to use it.':'Calls (experimental) are included in the Scale plan. Change your plan in Billing to use it.'):!grants[channel]?'The platform operator must permit this channel before you can enable it.':!workerEnabled?'Configuration can be saved, but the platform worker must be enabled for live handling.':readiness[channel].configured?'Choose Review first, confirm your privacy notice, enable the channel and save. Then test an enquiry.':'Complete the provider connection below before enabling customer handling.'}</p></div>{/if}
     {#if showRules}<AgentModules {tenant} {csrf} {canManage} {isPlatform} {apiPrefix} onReady={(value)=>moduleInitialized=value} onSaved={load}/>{/if}
-    {#if !channel||channel==='email'}
-      <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix}/>
-      {#if canManage}
-        {#await import('./EmailCampaigns.svelte')}
-          <p role="status">Loading email campaigns…</p>
-        {:then campaignPanel}
-          <svelte:component this={campaignPanel.default} {tenant} {csrf} {canManage} {apiPrefix}/>
-        {:catch}
-          <p role="alert">Email campaigns could not be loaded. Reload the page to try again.</p>
-        {/await}
-      {/if}
-    {/if}
-    {#if !channel||channel==='phone'}<section class="interactive-guide" aria-labelledby="phone-setup-title">
-      <div class="guide-header">
-        <div>
-          <div class="title-row"><h3 id="phone-setup-title">Interactive phone setup guide</h3><span class="experimental-badge">Experimental</span></div>
-          <p class="hint">Follow the 4 steps below to connect your business phone number via Meta or Twilio. Tick each step as you go.</p>
-        </div>
-        <div class="provider-tabs" role="tablist" aria-label="Phone connection provider">
-          <button type="button" role="tab" aria-selected={phoneProvider==='meta'} class:active-tab={phoneProvider==='meta'} on:click={()=>{phoneProvider='meta';}}>Meta (WhatsApp Calling)</button>
-          <button type="button" role="tab" aria-selected={phoneProvider==='twilio'} class:active-tab={phoneProvider==='twilio'} on:click={()=>{phoneProvider='twilio';}}>Twilio Voice</button>
-        </div>
-      </div>
-      {#if readiness.phone?.recipients?.length}
-        <p class="hint">Assigned phone line(s): {#each readiness.phone.recipients as line}<a href={'tel:'+line}>{line}</a> {/each}</p>
-      {:else if ownerSetup}
-        <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="phone" canManageBilling={ownerSetup}/>
-      {/if}
-      <div class="guide-stepper" role="tablist" aria-label="Phone setup steps">
-        {#each [[1,'Prepare number'],[2,'Connect webhook'],[3,'Set rules & language'],[4,'Test a live call']] as [num, label]}
-          <button type="button" class="step-pill" class:current-step={phoneGuideStep===num} class:done-step={phoneStepsDone[Number(num)]} on:click={()=>{phoneGuideStep=Number(num);}}>
-            <span class="step-num">{phoneStepsDone[Number(num)]?'✓':num}</span>
-            <span>{label}</span>
-          </button>
-        {/each}
-      </div>
-      <div class="guide-body">
-        {#if phoneGuideStep===1}
-          <h4>Step 1: Prepare your business phone number</h4>
-          {#if phoneProvider==='meta'}
-            <p>Use a verified WhatsApp Business number in your <strong>Meta Business Portfolio</strong> with WhatsApp Business Calling enabled. V7 does not sell phone numbers; any Meta calling/messaging charges are billed separately by Meta.</p>
-            <ol class="guide-list">
-              <li>Open <a href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Meta Business Suite ↗</a> and select your WhatsApp Business Account.</li>
-              <li>Verify your dedicated business phone number and enable <strong>Calling</strong> under Phone Number Settings in Meta.</li>
-              <li>Copy your <strong>Phone Number ID</strong> from <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener noreferrer">Meta App Dashboard → WhatsApp → API Setup ↗</a> and share it with your platform operator.</li>
-            </ol>
-          {:else}
-            <p>Bring a voice-capable <strong>Twilio</strong> phone number you control. Number rental, call minutes, and provider speech charges are billed separately by Twilio.</p>
-            <ol class="guide-list">
-              <li>Sign in to <a href="https://console.twilio.com/" target="_blank" rel="noopener noreferrer">Twilio Console ↗</a> and open <strong>Phone Numbers → Manage → Active numbers</strong>.</li>
-              <li>Confirm the number supports <strong>Voice</strong> in your country and note its full international format (e.g. <code>+447700900123</code>).</li>
-              <li>Share the exact number with your platform operator so they can assign it to your workspace.</li>
-            </ol>
-          {/if}
-        {:else if phoneGuideStep===2}
-          <h4>Step 2: Paste your webhook URL into {phoneProvider==='meta'?'Meta':'Twilio'}</h4>
-          {#if phoneProvider==='meta'}
-            <p>In your Meta App Dashboard, go to <strong>WhatsApp → Configuration → Webhook</strong>, click <strong>Edit</strong>, and paste the webhook URL below with your operator’s verification token. Subscribe to both <code>messages</code> and <code>calls</code> events.</p>
-            <label>Meta webhook URL<input readonly dir="ltr" value={metaPhoneWebhook}/></label>
-            <div class="guide-actions"><button type="button" on:click={()=>copyWebhook(metaPhoneWebhook,'Meta webhook URL')}>Copy Meta webhook URL</button><a href="https://developers.facebook.com/docs/whatsapp/cloud-api/calling" target="_blank" rel="noopener noreferrer">Meta WhatsApp Calling docs ↗</a></div>
-          {:else}
-            <p>In Twilio Console, open your active number → <strong>Voice Configuration</strong> → set <strong>A call comes in</strong> to <strong>Webhook</strong> using <strong>HTTP POST</strong> and paste the URL below.</p>
-            <label>Twilio incoming call webhook<input readonly dir="ltr" value={phoneWebhook}/></label>
-            <div class="guide-actions"><button type="button" on:click={()=>copyWebhook(phoneWebhook,'Incoming call webhook')}>Copy call webhook</button><a href="https://www.twilio.com/docs/voice/quickstart" target="_blank" rel="noopener noreferrer">Twilio inbound voice setup ↗</a></div>
-          {/if}
-        {:else if phoneGuideStep===3}
-          <h4>Step 3: Choose language, handover number &amp; safety mode</h4>
-          <p>Scroll down to <strong>Phone assistant</strong> settings below to configure how calls are handled:</p>
-          <ol class="guide-list">
-            <li>Start in <strong>Review first</strong> mode so your assistant takes structured messages for your team until you verify its answers.</li>
-            <li>Set an optional <strong>Hand-over number</strong> (e.g. <code>+447700900123</code>) so callers who press <code>0</code> are transferred to a person for 20 seconds before leaving a message.</li>
-            <li>Select your <strong>Call language</strong>, confirm your privacy notice, and click <strong>Save channel settings</strong>.</li>
-          </ol>
-        {:else}
-          <h4>Step 4: Place a live test call before publishing</h4>
-          <p>Call your connected business number from a separate phone and verify:</p>
-          <ol class="guide-list">
-            <li>You hear the AI and synthetic-voice notice in the right language.</li>
-            <li>Pressing <code>0</code> rings your hand-over number (or takes a message if left blank).</li>
-            <li>The call appears cleanly under <strong>Activity and approvals</strong> below with no errors.</li>
-          </ol>
+    <div class="stack" data-pane="setup" hidden={Boolean(pane)&&pane!=='setup'}>
+      {#if progress}<section class="progress" id="channel-connect" data-state={progress.state}>
+        <h2>{progress.state==='live'?'Your '+(channel==='phone'?'phone line':'email')+' is live':progress.title}{#if channel==='phone'}<span class="badge">Experimental</span>{/if}</h2>
+        <ol>{#each progress.steps as step}{@const next=step===progress.steps.find(row=>!row.done)}<li class:done={step.done} class:next><span class="mark" aria-hidden="true">{step.done?'✓':''}</span><span>{next?step.task:step.label}<span class="sr">{step.done?' (done)':' (to do)'}</span></span>
+          {#if next&&step.pane==='billing'}<a href={billingHref}>See plans</a>{:else if next&&step.pane==='settings'}<button type="button" on:click={()=>dispatch('open','settings')}>Open settings</button>{/if}</li>{/each}</ol>
+      </section>{/if}
+      {#if !channel||channel==='email'}
+        <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix}/>
+        {#if canManage&&!channel}
+          <details class="card"><summary>Email campaigns</summary>{#await import('./EmailCampaigns.svelte')}<p role="status">Loading email campaigns…</p>{:then campaignPanel}<svelte:component this={campaignPanel.default} {tenant} {csrf} {canManage} {apiPrefix}/>{:catch}<p role="alert">Email campaigns could not be loaded. Reload the page to try again.</p>{/await}</details>
         {/if}
-        <div class="guide-footer">
-          <label class="check"><input type="checkbox" bind:checked={phoneStepsDone[phoneGuideStep]}/>Mark step {phoneGuideStep} complete</label>
-          <div class="guide-nav">
-            <button type="button" disabled={phoneGuideStep<=1} on:click={()=>{phoneGuideStep-=1;}}>← Previous</button>
-            <button type="button" disabled={phoneGuideStep>=4} on:click={()=>{phoneGuideStep+=1;}}>Next step →</button>
+      {/if}
+      {#if !channel||channel==='phone'}
+        {#if readiness.phone?.recipients?.length}
+          <section class="number"><h3>Your number</h3>{#each readiness.phone.recipients as line}<a href={'tel:'+line}>{line}</a>{/each}{#if progress?.state==='live'}<p class="hint">Call it from another phone to hear your assistant.</p>{/if}</section>
+        {:else if ownerSetup}
+          <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="phone" canManageBilling={ownerSetup}/>
+        {/if}
+        <details class="guide"><summary id="phone-setup-title">Connect it yourself with Twilio or Meta</summary>
+          <div class="provider-tabs" role="group" aria-label="Phone provider">
+            <button type="button" aria-pressed={phoneProvider==='twilio'} on:click={()=>phoneProvider='twilio'}>Twilio</button>
+            <button type="button" aria-pressed={phoneProvider==='meta'} on:click={()=>phoneProvider='meta'}>WhatsApp Calling</button>
           </div>
-        </div>
-      </div>
-    </section>{/if}
-    <div class="notice"><strong>Provider connections and costs</strong><p>Email needs a verified sender, incoming mail routing and a signed webhook. Phone needs a connected business number and signed call routing. AI replies use this business’s prepaid AI credit. Email delivery, number rental, calls and provider speech services have separate provider charges. No number or subscription is purchased here.</p><p>{workerEnabled?'The channel worker is enabled.':'The platform operator must enable the channel worker before live handling can start.'}</p></div>
-    {#if isPlatform&&!moduleInitialized}<fieldset><legend>Platform permissions for {$businessLabel || tenant}</legend><p>These permissions make a channel available to this business. The business must still configure and enable it.</p>{#each ['email','phone'] as key}<label class="check"><input type="checkbox" bind:checked={grants[key as Channel]} disabled={saving}/>{channelNames[key as Channel]} allowed</label>{/each}<button type="button" on:click={saveGrants} disabled={saving}>Save platform permissions</button></fieldset>{/if}
+          {#if phoneProvider==='twilio'}<ol>
+            <li>Open <a href="https://console.twilio.com/" target="_blank" rel="noopener noreferrer">Twilio ↗</a> and choose a number that supports Voice.</li>
+            <li>Under <strong>A call comes in</strong>, choose Webhook, HTTP POST and paste this address:
+              <div class="copy"><input readonly dir="ltr" aria-label="Twilio call webhook" value={phoneWebhook}/><button type="button" on:click={()=>copyWebhook(phoneWebhook,'Webhook address')}>Copy</button></div></li>
+            <li>Send the number to Vertex Seven so it can be linked to your business.</li>
+          </ol>{:else}<ol>
+            <li>In <a href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Meta Business Suite ↗</a>, turn on Calling for your verified WhatsApp number.</li>
+            <li>Under <strong>WhatsApp → Configuration</strong>, subscribe to <code>messages</code> and <code>calls</code> with this address:
+              <div class="copy"><input readonly dir="ltr" aria-label="Meta webhook" value={metaPhoneWebhook}/><button type="button" on:click={()=>copyWebhook(metaPhoneWebhook,'Webhook address')}>Copy</button></div></li>
+            <li>Send your Phone Number ID to Vertex Seven so it can be linked to your business.</li>
+          </ol>{/if}
+          <p class="hint">Your provider bills number rental and call minutes separately.</p>
+        </details>
+      {/if}
+    </div>
+    {#if isPlatform&&!moduleInitialized}<fieldset><legend>Platform permissions for {$businessLabel || tenant}</legend>{#each ['email','phone'] as key}<label class="check"><input type="checkbox" bind:checked={grants[key as Channel]} disabled={saving}/>{channelNames[key as Channel]} allowed</label>{/each}<button type="button" on:click={saveGrants} disabled={saving}>Save platform permissions</button></fieldset>{/if}
 
-    <form id="channel-settings" on:submit|preventDefault={save}>
-      <div class="channels">{#each visibleChannels as key}{@const channel=key as Channel}
-        <fieldset><legend>{channelNames[channel]}</legend>
-          <p class="connection">{readiness[channel].configured?'Provider routing configured':'Awaiting provider connection'} · {grants[channel]?'Permitted by platform':'Not yet permitted by platform'}</p>
-          {#if readiness[channel].checks}<ul class="readiness-checks" aria-label={channel+' configuration checks'}>{#each Object.entries(readiness[channel].checks||{}) as [name,ready]}<li><strong>{ready?'Ready':'Needs attention'}</strong> · {checkNames[name]||name}</li>{/each}</ul><p class="hint">These are configuration checks. Confirm queue availability in Activity and test actual delivery before going live. AI credit and provider charges still apply.</p>{/if}
-          {#each readiness[channel].recipients as recipient}<p><code>{recipient}</code></p>{/each}
-          <label class="check"><input type="checkbox" id={"enable-channel-"+channel} bind:checked={settings[channel].enabled} disabled={!canManage||(!settings[channel].enabled && (!grants[channel]||readiness[channel].in_plan===false||!readiness[channel].configured||!workerEnabled))}/>Enable this channel</label>
-          <label>Handling mode<select bind:value={settings[channel].mode} disabled={!canManage}><option value="review">Review first</option><option value="automatic">Answer routine questions automatically</option></select></label>
-          <p class="hint">{channel==='email'?'Review mode prepares drafts for your approval. Automatic mode sends routine replies. Resend Inbox can answer from your public FAQs, catalogue and business directory. Check Activity for conversations that need you, including attachments or questions the AI cannot answer.':'Review mode takes a message. Automatic mode answers routine questions during the call; important requests are saved for the team. No audio recording is created by V7.'}</p>
-          {#if channel==='email'}<p class="hint">Every sent assistant reply includes the non-editable notice: “AI-assisted reply. Please check important details with the business team.” This also applies to edited and approved drafts.</p>{/if}
-          <label>Daily inbound {channel==='phone'?'call turns':'messages'}<input type="number" min="1" max="1000" bind:value={settings[channel].daily_limit} disabled={!canManage} required/></label>
-          <label>Keep {channel==='email'?'V7 email':'hub message'} content for (days)<input type="number" min="1" max="90" bind:value={settings[channel].retention_days} disabled={!canManage} required/></label><p class="hint">{channel==='email'?'The worker removes expired email text, drafts and email conversation memory. New email bodies are not duplicated into CRM history.':'Content is removed by the channel worker after this period.'} Hashed delivery identifiers stay for up to 90 days to prevent duplicate replies. Customer records, action requests, audit records and provider copies have separate retention.</p>
-          {#if channel==='email'}
-            <label>Cleanup of the connected inbox<select bind:value={settings.email.provider_cleanup} disabled={!canManage}>
-              <option value="keep">Keep provider copies; delete V7 content only</option>
-              <option value="trash_handled" disabled={!readiness.email.provider_cleanup_available}>Also trash old, handled Resend Inbox conversations</option>
-            </select></label>
-            <p class="hint">Optional inbox cleanup uses the same retention period. It skips unhandled, recent, unrecognised or incomplete threads. Resend moves eligible conversations (including replies) to Trash and schedules permanent deletion 30 days later. Gmail/Outlook originals and forwarded copies are not deleted by this setting; configure retention with that provider.</p>
-            {#if settings.email.provider_cleanup==='trash_handled'}<label class="check"><input type="checkbox" bind:checked={settings.email.cleanup_confirmed} disabled={!canManage} required/>I am authorised to apply this retention policy to handled conversations in the connected inbox.</label>{/if}
+    <form id="channel-settings" data-pane="settings" hidden={Boolean(pane)&&pane!=='settings'} on:submit|preventDefault={save}>
+      <div class="channels">{#each visibleChannels as key}{@const channel=key as Channel}{@const locked=!settings[channel].enabled&&(!grants[channel]||readiness[channel].in_plan===false||!readiness[channel].configured||!workerEnabled)}
+        <section class="settings" aria-label={channelNames[channel]+' settings'}>
+          <div class="setting"><div><h3>Answer {channel==='phone'?'calls':'emails'}</h3><p class="hint">{locked?'Finish setup first.':settings[channel].enabled?'On':'Off'}</p></div>
+            <label class="switch"><input type="checkbox" role="switch" id={"enable-channel-"+channel} aria-label={'Answer '+(channel==='phone'?'calls':'emails')} bind:checked={settings[channel].enabled} disabled={!canManage||locked}/></label></div>
+
+          <fieldset class="choices"><legend>How should it handle {channel==='phone'?'calls':'emails'}?</legend>
+            <label class:on={settings[channel].mode==='review'}><input type="radio" name={'mode-'+channel} value="review" bind:group={settings[channel].mode} disabled={!canManage}/><span><strong>{channel==='phone'?'Take a message':'Draft for me to approve'}</strong><small>{channel==='phone'?'Your team calls back.':'Nothing is sent without you.'}</small></span></label>
+            <label class:on={settings[channel].mode==='automatic'}><input type="radio" name={'mode-'+channel} value="automatic" bind:group={settings[channel].mode} disabled={!canManage}/><span><strong>Answer routine questions</strong><small>Anything important still comes to your team.</small></span></label>
+          </fieldset>
+
+          {#if channel==='phone'}
+            <fieldset class="choices"><legend>Voice</legend>
+              <label class:on={settings.phone.voice==='natural'}><input type="radio" name="voice" value="natural" bind:group={settings.phone.voice} disabled={!canManage}/><span><strong>Natural</strong><small>Most lifelike. Twilio charges more for it.</small></span></label>
+              <label class:on={settings.phone.voice==='standard'}><input type="radio" name="voice" value="standard" bind:group={settings.phone.voice} disabled={!canManage}/><span><strong>Standard</strong><small>Clear and cheaper to run.</small></span></label>
+            </fieldset>
+            <div class="fields">
+              <label>Call language<select bind:value={settings.phone.language} disabled={!canManage}><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option></select></label>
+              <label>Your team’s number<input type="tel" bind:value={settings.phone.handover_number} placeholder="+447700900123" maxlength="16" disabled={!canManage}/></label>
+              <label>Backup number (optional)<input type="tel" bind:value={settings.phone.backup_number} placeholder="+447700900124" maxlength="16" disabled={!canManage}/></label>
+            </div>
+            <p class="hint">Callers hear that it is an AI and can press 0 to ring your team. If nobody answers in 20 seconds, they can leave a message.</p>
+            <label class="check"><input type="checkbox" bind:checked={settings.phone.auto_transfer} disabled={!canManage}/>Also ring my team when the AI cannot answer</label>
           {/if}
-          {#if channel==='phone'}<label>Owner or team phone number<input type="tel" bind:value={settings.phone.handover_number} placeholder="+447700900123" maxlength="16" disabled={!canManage}/></label><label>Backup phone number (optional)<input type="tel" bind:value={settings.phone.backup_number} placeholder="+447700900124" maxlength="16" disabled={!canManage}/></label><label class="check"><input type="checkbox" bind:checked={settings.phone.auto_transfer} disabled={!canManage}/>Transfer automatically when the AI cannot answer</label><p class="hint">Pressing 0 also requests the team. Each number rings for up to 20 seconds. If nobody answers, the caller can leave a message. Forwarded calls incur provider charges. Use numbers that do not forward back to V7.</p>{/if}
-          <label class="check"><input type="checkbox" bind:checked={settings[channel].privacy_confirmed} disabled={!canManage}/>Our privacy notice covers this channel and its saved messages.</label>
-          {#if channel==='phone'}<p class="hint"><a href={'/privacy?tenant='+encodeURIComponent(tenant)+'#phone-calls'} target="_blank" rel="noopener noreferrer">View the caller privacy notice</a>. Check the business’s privacy contact, lawful basis and retention details before enabling calls.</p>{/if}
-        </fieldset>
+
+          <label class="check"><input type="checkbox" bind:checked={settings[channel].privacy_confirmed} disabled={!canManage}/><span>My <a href={'/privacy?tenant='+encodeURIComponent(tenant)+(channel==='phone'?'#phone-calls':'')} target="_blank" rel="noopener noreferrer">privacy notice</a> covers {channel==='phone'?'calls and saved messages':'email and saved messages'}.</span></label>
+
+          <details><summary>Limits and storage</summary>
+            <div class="fields">
+              <label>{channel==='phone'?'Questions answered':'Emails handled'} per day<input type="number" min="1" max="1000" bind:value={settings[channel].daily_limit} disabled={!canManage} required/></label>
+              <label>Delete saved content after (days)<input type="number" min="1" max="90" bind:value={settings[channel].retention_days} disabled={!canManage} required/></label>
+              {#if channel==='email'}<label>Messages in the connected inbox<select bind:value={settings.email.provider_cleanup} disabled={!canManage}>
+                <option value="keep">Keep them</option>
+                <option value="trash_handled" disabled={!readiness.email.provider_cleanup_available}>Move old, handled ones to Trash</option>
+              </select></label>{/if}
+            </div>
+            <p class="hint">Customer records and your provider’s own copies are kept separately.</p>
+            {#if channel==='email'&&settings.email.provider_cleanup==='trash_handled'}<p class="hint">Works with Resend Inbox only. Trash is permanently deleted after 30 days.</p><label class="check"><input type="checkbox" bind:checked={settings.email.cleanup_confirmed} disabled={!canManage} required/>I am authorised to delete old, handled conversations in this inbox.</label>{/if}
+          </details>
+        </section>
       {/each}</div>
-      <button type="submit" disabled={!canManage||saving}>{saving?'Saving…':'Save channel settings'}</button>
+      <div class="save"><button type="submit" class="go" disabled={!canManage||saving}>{saving?'Saving…':'Save settings'}</button>{#if savedSettings&&savedSettings!==JSON.stringify(settings)}<span class="hint">Unsaved changes</span>{/if}</div>
     </form>
-    {#if channel}<section class="channel-test" id="channel-test"><h3>Test the saved connection</h3><p>{channel==='email'?'With the channel enabled in review mode, send a normal enquiry to your connected business inbox from a separate address. In review mode, check the draft in Activity, approve it only when correct, and verify receipt in the sender’s inbox. A provider-accepted result does not establish inbox delivery.':'Call your connected number and check the AI disclosure and language. Review mode should take a message for your team; automatic mode may answer permitted routine questions. Check the recorded activity and the follow-up path before publishing your number.'}</p><p class="hint">This page does not send a test email or place a call. Provider charges may apply to your own test. Check Activity after your test and confirm the result before sharing the address or number with customers.</p></section>{/if}
   {/if}
-  <section class="activity" aria-labelledby="hub-activity"><h3 id="hub-activity">Activity and approvals</h3><p>Refresh reloads drafts. “Completed” records a prepared call response, a provider-accepted email, or an item your team marked as handled; it does not establish inbox delivery or a completed external booking.</p>
-    <p class="hint">{reviewCount} awaiting review · Search covers the latest {channelOperations.length} loaded items.</p>
-    <div class="activity-filters"><label>Search enquiries<input type="search" bind:value={activitySearch} placeholder="Sender, subject or enquiry"/></label><label>Activity status<select bind:value={activityState}><option value="">All statuses</option>{#each Object.entries(stateNames) as [value,label]}<option {value}>{label}</option>{/each}</select></label></div>
-    {#if !visibleOperations.length&&!loading&&!error}<p>{channelOperations.length?'No enquiries match these filters.':'No channel activity yet. Connect and enable a channel to start receiving enquiries.'}</p>{/if}
+  <section class="activity" data-pane="activity" hidden={Boolean(pane)&&pane!=='activity'} aria-labelledby="hub-activity"><div class="row"><h3 id="hub-activity">{reviewCount?reviewCount+' waiting for you':'Nothing waiting for you'}</h3><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh</button></div>
+    <div class="activity-filters"><label>Search<input type="search" bind:value={activitySearch} placeholder="Sender, subject or enquiry"/></label><label>Status<select bind:value={activityState}><option value="">All statuses</option>{#each Object.entries(stateNames) as [value,label]}<option {value}>{label}</option>{/each}</select></label></div>
+    {#if !visibleOperations.length&&!loading&&!error}<p>{channelOperations.length?'No matches.':'Enquiries appear here once the channel is live.'}</p>{/if}
     {#each visibleOperations as row (row.id)}
       <article id={recordAnchor('operations',row.id)}><div class="row"><strong>{row.channel==='email'?'Email':row.channel==='phone'?'Phone':'Workflow'} · {stateNames[row.state]||row.state}</strong><time datetime={new Date(row.created*1000).toISOString()}>{new Date(row.created*1000).toLocaleString()}</time></div>
         <p>{row.source_address}</p>{#if row.payload.subject}<h4>{row.payload.subject}</h4>{/if}
         {#if row.payload.text}<pre>{row.payload.text}</pre>{/if}
         {#if row.error_code}<p class="hint">{operationReasons[row.error_code]||'This item needs a review. Check its state and connection before taking further action.'} <span>Reference: {row.error_code.replaceAll('_',' ')}</span></p>{/if}
-        {#if row.state==='needs_review'&&row.channel==='email'}<label for={'draft-'+row.id}>Reply to {row.source_address}<textarea id={'draft-'+row.id} bind:value={drafts[row.id]} maxlength="6000" rows="6" disabled={!canManage||Boolean(busyId)}></textarea></label><p class="hint">Approving sends this reply only to the original sender, from the verified business support address.</p><details class="email-preview"><summary>Preview final email</summary><p><strong>To:</strong> {row.source_address}</p><p><strong>Subject:</strong> {emailSubject(row.payload.subject||'')}</p><pre>{emailPreview(drafts[row.id]||'')}</pre></details>{:else if row.reply}<pre>{row.reply}</pre>{/if}
+        {#if row.state==='needs_review'&&row.channel==='email'}<label for={'draft-'+row.id}>Reply to {row.source_address}<textarea id={'draft-'+row.id} bind:value={drafts[row.id]} maxlength="6000" rows="6" disabled={!canManage||Boolean(busyId)}></textarea></label><details class="email-preview"><summary>Preview final email</summary><p><strong>To:</strong> {row.source_address}</p><p><strong>Subject:</strong> {emailSubject(row.payload.subject||'')}</p><pre>{emailPreview(drafts[row.id]||'')}</pre></details>{:else if row.reply}<pre>{row.reply}</pre>{/if}
         {#if isPlatform&&row.provider_id}<p class="hint">Result reference: <code>{row.provider_id}</code></p>{/if}
         {#if row.state==='uncertain'}<p>Check the provider before taking further action. V7 will not automatically repeat this send.</p>{/if}
         {#if row.state==='needs_review'&&canManage}<div class="buttons">{#if row.channel==='email'}<button type="button" disabled={Boolean(busyId)||!drafts[row.id]?.trim()} on:click={()=>decide(row,'approve')}>Approve and send reply</button>{/if}<button type="button" disabled={Boolean(busyId)} on:click={()=>prepareAction(row)}>Prepare business action</button><button type="button" disabled={Boolean(busyId)} on:click={()=>decide(row,'complete')}>Mark handled by our team</button><button type="button" disabled={Boolean(busyId)} on:click={()=>decide(row,'reject')}>Decline</button></div>{/if}
         {#if row.state==='needs_review'&&actionFor===row.id&&canManage}
           <form on:submit|preventDefault={()=>performAction(row)}>
             <h4>Review and confirm a business action</h4>
-            <p>This uses your existing enabled V7 action tools. A callback or quote records a request. A consultation is confirmed only when an available V7 slot is supplied. External website bookings need their own integration. This does not send an email or call the customer.</p>
+            <p class="hint">This saves a request for your team. It does not contact the customer.</p>
             <label>Action<select bind:value={actionType}><option value="callback">Callback request</option><option value="quote">Quote request</option><option value="consultation">Consultation request / V7 appointment</option></select></label>
             <label>Customer name<input bind:value={actionName} maxlength="120" required/></label>
             <label>Contact details<input bind:value={actionContact} maxlength="254" required/></label>
             <label>Request details<textarea bind:value={actionDetails} maxlength="2000" rows="3"></textarea></label>
-            {#if actionType==='consultation'}<label>Existing V7 slot ID (optional)<input bind:value={actionSlot} maxlength="64"/></label><p class="hint">Leave blank to request a consultation without confirming an appointment. Only your configured, available V7 slots can be booked.</p>{/if}
-            <label class="check"><input type="checkbox" bind:checked={actionConsent} required/>I checked the enquiry: the customer requested this action and agreed to use these contact details.</label>
+            {#if actionType==='consultation'}<label>Existing V7 slot ID (optional)<input bind:value={actionSlot} maxlength="64"/></label><p class="hint">Leave blank to save a request without booking a time.</p>{/if}
+            <label class="check"><input type="checkbox" bind:checked={actionConsent} required/>The customer asked for this and agreed to use these contact details.</label>
             <div class="buttons"><button type="submit" disabled={Boolean(busyId)||!actionConsent}>Confirm and run action</button><button type="button" disabled={Boolean(busyId)} on:click={()=>actionFor=''}>Cancel action</button></div>
           </form>
         {/if}
@@ -337,10 +297,15 @@
 </section>
 
 <style>
-  .activity-filters{display:flex;gap:1rem;flex-wrap:wrap}.activity-filters label{flex:1;min-width:min(100%,220px)}.readiness-checks{padding-left:1.2rem;font-size:.85rem;line-height:1.8}.email-preview{margin:.8rem 0;padding:1rem;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control)}.email-preview summary{cursor:pointer;font-weight:600;min-height:28px}.email-preview pre{margin-bottom:0}
-  .hub{display:grid;gap:1.25rem;color:var(--v7-ink)}.heading,.row{display:flex;justify-content:space-between;gap:1rem;align-items:start}.heading p{max-width:65ch}h2,h3,h4,p{margin:.35rem 0 .75rem}.channels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:1rem}fieldset,article,.notice{padding:1.2rem;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}legend{font-weight:700;padding:0 .4rem}label{display:grid;gap:.35rem;margin:.8rem 0}.check{display:flex;gap:.6rem;align-items:flex-start}.check input{width:auto;margin-top:.2rem}input,select,textarea,button{font:inherit}input,select,textarea{max-width:100%;padding:.65rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink)}textarea{width:100%;box-sizing:border-box}button{padding:.65rem .9rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);color:var(--v7-link);background:var(--v7-canvas);cursor:pointer;min-height:44px}button:disabled{opacity:.55;cursor:not-allowed}.hint,.connection,time{font-size:.85rem;color:var(--v7-muted)}article{margin:1rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.5}code{overflow-wrap:anywhere}.buttons{display:flex;flex-wrap:wrap;gap:.5rem}.error{color:var(--v7-danger)}.notice{background:var(--v7-tint);border-color:var(--v7-tint-line)}@media(max-width:640px){.heading,.row{display:block}.heading button{width:100%}}
-
- .channel-workflow{display:flex;gap:8px;overflow-x:auto;margin:20px 0;padding-bottom:7px}.channel-workflow a{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 13px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);color:var(--v7-accent);font-size:var(--v7-text-xs);font-weight:600;text-decoration:none;white-space:nowrap}.channel-workflow span{width:21px;height:21px;border-radius:50%;display:grid;place-items:center;background:var(--v7-soft);font-size:var(--v7-text-xs)}.channel-readiness{padding:18px 20px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);margin-bottom:22px}.channel-readiness strong{font-size:var(--v7-text-sm)}.channel-readiness p,.channel-test p{font-size:var(--v7-text-sm);line-height:1.8;margin:9px 0 0;color:var(--v7-muted)}.channel-test{padding:22px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);margin-block:22px;background:var(--v7-canvas)}.channel-test h3{margin:0;font-size:var(--v7-text-md)}.channel-test .hint{font-size:var(--v7-text-xs)}.channel-workflow a:focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px}
- .title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.experimental-badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:var(--v7-warning-soft);border:1px solid var(--v7-warning-line);color:var(--v7-warning-ink);font-size:var(--v7-text-xs);font-weight:700}.experimental-callout{padding:16px 20px;border:1px solid var(--v7-warning-line);border-radius:var(--v7-radius-panel);background:var(--v7-warning-soft);color:var(--v7-ink)}.experimental-callout p{margin:6px 0 0;font-size:var(--v7-text-sm);color:var(--v7-ink-soft)}
- .interactive-guide{padding:22px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);display:grid;gap:18px}.guide-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.provider-tabs{display:flex;gap:8px;flex-wrap:wrap}.provider-tabs button.active-tab{background:var(--v7-brand);color:var(--v7-on-brand);border-color:var(--v7-brand)}.guide-stepper{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.step-pill{display:flex;align-items:center;gap:8px;justify-content:flex-start;text-align:start;font-size:var(--v7-text-xs);font-weight:600;background:var(--v7-canvas)}.step-pill.current-step{border-color:var(--v7-accent);background:var(--v7-mint-soft,var(--v7-tint));color:var(--v7-ink)}.step-pill.done-step .step-num{background:var(--v7-accent);color:#fff}.step-num{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--v7-soft);color:var(--v7-accent);flex:none;font-size:var(--v7-text-xs)}.guide-body{padding:18px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-canvas)}.guide-list{margin:10px 0 16px;padding-inline-start:20px;display:grid;gap:8px;font-size:var(--v7-text-sm);color:var(--v7-ink-soft)}.guide-actions,.guide-nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.guide-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--v7-line)}@media(max-width:700px){.guide-stepper{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .hub,.stack,form,.channels{display:grid;gap:20px;min-width:0;color:var(--v7-ink)}.hub[hidden],[data-pane][hidden]{display:none}h2,h3,h4,p{margin:0}h2{font-size:var(--v7-text-xl);font-weight:600}h3{font-size:var(--v7-text-md);font-weight:600}p,li{line-height:1.6}.hint,time{font-size:var(--v7-text-sm);color:var(--v7-muted)}
+  .progress,.settings,.number,.guide,fieldset,article{padding:22px 24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);min-width:0;box-sizing:border-box}.progress h2{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.badge{padding:3px 10px;border-radius:999px;background:var(--v7-warning-soft);color:var(--v7-warning-ink);font-size:var(--v7-text-xs);font-weight:600;letter-spacing:0;font-family:var(--v7-font-body)}
+  .progress ol{list-style:none;margin:16px 0 0;padding:0}.progress li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:44px;font-size:var(--v7-text-sm);color:var(--v7-muted)}.progress li.next{color:var(--v7-ink);font-weight:600}.progress li>a,.progress li>button{margin-inline-start:auto}.mark{display:grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border:1.5px solid var(--v7-control-line);border-radius:50%;font-size:12px;flex:none}.done .mark{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}.next .mark{border:6px solid var(--v7-accent)}
+  .number{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}.number a{font-size:var(--v7-text-xl);font-weight:600;color:var(--v7-ink);font-variant-numeric:tabular-nums}.number .hint{width:100%}.settings{display:grid;gap:22px}.setting{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .switch{display:inline-flex;align-items:center;min-height:44px}.switch input{appearance:none;width:52px;height:30px;margin:0;border:1px solid var(--v7-control-line);border-radius:999px;background:var(--v7-soft);position:relative;cursor:pointer;transition:background-color .15s;padding:0}.switch input::after{content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:var(--v7-control-line);transition:transform .15s}.switch input:checked{background:var(--v7-accent);border-color:var(--v7-accent)}.switch input:checked::after{transform:translateX(22px);background:#fff}.switch input:disabled{opacity:.5;cursor:not-allowed}
+  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:0;border:0;background:none}legend{padding:0;margin-bottom:10px;font-size:var(--v7-text-sm);font-weight:600}.choices label{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);cursor:pointer}.choices label.on{border-color:var(--v7-accent);background:var(--v7-mint-soft);color:var(--v7-on-mint)}.choices label.on small{color:inherit}.choices input{margin-top:4px;accent-color:var(--v7-accent)}.choices span{display:grid;gap:2px}.choices strong{font-size:var(--v7-text-sm);font-weight:600}small{font-size:var(--v7-text-sm);color:var(--v7-muted);line-height:1.45}
+  .fields,.activity-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}label{display:grid;gap:8px;font-size:var(--v7-text-sm);font-weight:600;min-width:0}.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;line-height:1.5}.check input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--v7-accent)}
+  input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-weight:400}button{min-height:44px;padding:8px 16px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}button:hover:not(:disabled){background:var(--v7-soft)}button:disabled{opacity:.55;cursor:not-allowed}.go{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}.go:hover:not(:disabled){background:var(--v7-accent-hover)}a{color:var(--v7-link)}
+  .save{display:flex;align-items:center;gap:14px;position:sticky;bottom:0;padding:12px 0;background:var(--v7-canvas)}summary{min-height:44px;align-content:center;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer;color:var(--v7-link)}.settings details .fields{margin:8px 0 12px}.guide{padding-block:8px}.guide ol{display:grid;gap:12px;margin:16px 0;padding-inline-start:20px;font-size:var(--v7-text-sm)}.guide .hint{padding-bottom:12px}.provider-tabs{display:flex;gap:8px;margin-top:8px}.provider-tabs button[aria-pressed=true]{background:var(--v7-mint-soft);border-color:var(--v7-accent);color:var(--v7-on-mint)}.copy{display:flex;gap:8px;margin-top:8px;max-width:620px}
+  .heading,.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}.activity{display:grid;gap:18px}article{display:grid;gap:12px}article form{gap:14px;padding-top:14px;border-top:1px solid var(--v7-line)}pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:var(--v7-text-sm);line-height:1.6}code{overflow-wrap:anywhere}.buttons{display:flex;flex-wrap:wrap;gap:8px}.error{color:var(--v7-danger)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px}@media(max-width:600px){.progress,.settings,.number,.guide,article{padding-inline:18px}.save button{flex:1}}@media(prefers-reduced-motion:reduce){.switch input,.switch input::after{transition:none}}
 </style>

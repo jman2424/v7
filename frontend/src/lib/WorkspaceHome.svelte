@@ -33,7 +33,7 @@
    {$t(activation?(active?'Live and ready':'Activation pending'):'Checking status')}
   </span>
   <h2 id="home-welcome-title">{$t('Welcome back, {name}',{name})}</h2>
-  <p>{$t('Manage your saved knowledge, connect customer channels, and track enquiries from one workspace.')}</p>
+  <p>{$t(active?'Answers come from your saved business information.':'Finish these steps to start answering customers.')}</p>
  </div>
  <div class="welcome-actions">
   {#if may('business_settings.read') || !active}
@@ -49,32 +49,32 @@
 <section class="channels-strip" aria-label={$t('Customer channels')}>
  <header class="strip-head">
   <h3>{$t('Customer channels')}</h3>
-  <span class="strip-sub">{$t('Connect each channel with step-by-step interactive guides')}</span>
+  <a href={workspaceHref(base,'channels','overview',tenant)}>{$t('Status and testing')} →</a>
  </header>
  <div class="channel-grid">
   {#if may('business_settings.read')}
    <a class="channel-row" href={workspaceHref(base,'channels','website',tenant)}>
     <span class="ch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg></span>
-    <span class="ch-info"><strong>{$t('Website chat')}</strong><small>{$t('Starter, Business & Scale · No phone number needed')}</small></span>
+    <span class="ch-info"><strong>{$t('Website chat')}</strong></span>
     <span class="ch-go" aria-hidden="true">→</span>
    </a>
    <a class="channel-row" href={workspaceHref(base,'channels','email',tenant)}>
     <span class="ch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span>
-    <span class="ch-info"><strong>{$t('Email assistant')}</strong><small>{$t('Business & Scale · No phone number needed')}</small></span>
+    <span class="ch-info"><strong>{$t('Email')}</strong></span>
     <span class="ch-go" aria-hidden="true">→</span>
    </a>
   {/if}
   {#if may('integrations.read')}
    <a class="channel-row" href={sectionHref(base,'whatsapp-qr',tenant)}>
     <span class="ch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-5.1A8.5 8.5 0 1 1 21 11.5Z"/></svg></span>
-    <span class="ch-info"><strong>{$t('WhatsApp · Meta & Twilio')}</strong><small>{$t('Business & Scale · Requires your business number')}</small></span>
+    <span class="ch-info"><strong>{$t('WhatsApp')}</strong></span>
     <span class="ch-go" aria-hidden="true">→</span>
    </a>
   {/if}
   {#if may('business_settings.read')}
    <a class="channel-row" href={workspaceHref(base,'channels','phone',tenant)}>
     <span class="ch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1Z"/></svg></span>
-    <span class="ch-info"><strong class="ch-title-inline">{$t('Phone calling')} <span class="exp-pill">{$t('Experimental')}</span></strong><small>{$t('Scale · Meta & Twilio · Requires your business number')}</small></span>
+    <span class="ch-info"><strong class="ch-title-inline">{$t('Phone')} <span class="exp-pill">{$t('Experimental')}</span></strong></span>
     <span class="ch-go" aria-hidden="true">→</span>
    </a>
   {/if}
@@ -84,13 +84,7 @@
 
 <div class="home-layout">
  <div class="home-main">
-  {#if may('business_settings.read') && may('customers.read')}
-   <section class="home-panel tasks" aria-label={$t('Review enquiries')}>
-    <header><h3>{$t('Review enquiries')}</h3></header>
-    <a href={workspaceHref(base,'channels','email',tenant,'review')}>{$t('Review email enquiries')}</a>
-    <a href={workspaceHref(base,'channels','phone',tenant,'review')}>{$t('Review phone enquiries')}</a>
-   </section>
-  {/if}
+  {#if tasks.length}<section class="home-panel tasks"><header><h3>{$t('Next steps')}</h3><span>{$t('{count} to review',{count:tasks.length})}</span></header>{#each tasks as task}<a href={sectionHref(base,task.section,tenant)}><div><strong>{$t(task.label)}</strong><small>{$t(task.hint)}</small></div><span aria-hidden="true">→</span></a>{/each}</section>{/if}
   {#if analytics&&!activityReady}<section class="home-panel"><h3>{$t(activityLoading?'Loading activity…':'Activity is not available')}</h3><p>{$t('Recorded activity will appear when the report is available. Unavailable totals are not shown as zero.')}</p>{#if !activityLoading}<button type="button" on:click={refreshActivity}>{$t('Refresh')}</button>{/if}</section>{/if}
   {#if analytics && activityReady}<section class="overview-metrics" aria-label={$t('Activity in the last 7 days')}><div><span>{$t('Customer messages')}</span><strong>{insights.kpis.inbound}</strong><small>{$t('Last 7 days')}</small></div><div><span>{$t('Active leads')}</span><strong>{insights.sales_funnel.active}</strong><small>{$t('Current pipeline')}</small></div><div><span>{$t('Won leads')}</span><strong>{insights.sales_funnel.won}</strong><small>{$t('Recorded outcomes')}</small></div></section>{/if}
   {#if analytics && activityReady}
@@ -98,19 +92,18 @@
     <div class="activity-grid">{#each insights.channelActivity as row}<div><strong>{$t(row.name)}</strong><b>{row.value===null?'—':row.value.toLocaleString()}</b><small>{$t(row.value===null?'Unavailable':row.detail)}</small>{#if row.secondary!==null}<small>{$t(row.secondaryLabel)} · {row.secondary.toLocaleString()}</small>{/if}</div>{/each}</div>
    </section>
   {/if}
-  {#if tasks.length}<section class="home-panel tasks"><header><h3>{$t('Next steps')}</h3><span>{$t('{count} to review',{count:tasks.length})}</span></header>{#each tasks as task}<a href={sectionHref(base,task.section,tenant)}><div><strong>{$t(task.label)}</strong><small>{$t(task.hint)}</small></div><span aria-hidden="true">→</span></a>{/each}</section>{/if}
-  {#if analytics && activityReady}<section class="home-panel"><header><div><h3>{$t('Recent enquiries')}</h3><p>{$t('Your latest recorded leads. Open Sales to manage the next step.')}</p></div><a href={sectionHref(base,'pipeline',tenant)}>{$t('View sales')} →</a></header><div class="enquiries">{#each insights.leads.slice(0,5) as lead}<a href={sectionHref(base,'pipeline',tenant)}><span class="person" aria-hidden="true">{(lead.name||'?').charAt(0).toUpperCase()}</span><div><strong>{lead.name||lead.phone||$t('Customer enquiry')}</strong><small>{new Date(lead.updated_utc).toLocaleDateString()}</small></div><span class="lead-status">{lead.status}</span></a>{:else}<div class="empty"><h4>{$t('Ready for your first enquiry')}</h4><p>{$t('Customer leads will appear here when contact details are shared with your assistant.')}</p></div>{/each}</div></section>{/if}
-  <section class="home-panel"><header><h3>{$t('Quick actions')}</h3></header><div class="quick-actions">{#if may('conversations.read')}<a href={sectionHref(base,'conversations',tenant)}><span>{$t('View messages')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('offerings.read')}<a href={sectionHref(base,'catalog',tenant)}><span>{$t('Update products & services')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('business_settings.read')}<a href={workspaceHref(base,'channels','website',tenant,'test')}><span>{$t('Test my assistant')}</span><span aria-hidden="true">→</span></a><a href={sectionHref(base,'faqs',tenant)}><span>{$t('Update an answer')}</span><span aria-hidden="true">→</span></a>{/if}{#if may('integrations.read')}<a href={sectionHref(base,'whatsapp-qr',tenant)}><span>{$t('Connect WhatsApp')}</span><span aria-hidden="true">→</span></a>{/if}<a href={sectionHref(base,'account',tenant)}><span>{$t('Manage account security')}</span><span aria-hidden="true">→</span></a></div></section>
-  {#if may('business_settings.read')}<section class="home-panel tasks"><header><h3>{$t('Before going live')}</h3></header><p>{$t('Business activation enables service. Review these steps before sending customers to your assistant.')}</p><a href={sectionHref(base,'profile',tenant)}>{$t('Review current prices, policies and contact details')} →</a><a href={workspaceHref(base,'channels','website',tenant,'test')}>{$t('Test answers, follow-up questions and human handoff')} →</a><a href={sectionHref(base,'website',tenant)}>{$t('Install and test your widget on mobile and desktop')} →</a>{#if may('view_costs')}<a href={sectionHref(base,'budget',tenant)}>{$t('Check AI funds, the selected model and spending alerts')} →</a>{/if}<p>{$t('Complete these checks again after changing your knowledge, integrations or plan.')}</p></section>{/if}
+  {#if analytics && activityReady}<section class="home-panel"><header><div><h3>{$t('Recent enquiries')}</h3></div><a href={sectionHref(base,'pipeline',tenant)}>{$t('View sales')} →</a></header><div class="enquiries">{#each insights.leads.slice(0,5) as lead}<a href={sectionHref(base,'pipeline',tenant)}><span class="person" aria-hidden="true">{(lead.name||'?').charAt(0).toUpperCase()}</span><div><strong>{lead.name||lead.phone||$t('Customer enquiry')}</strong><small>{new Date(lead.updated_utc).toLocaleDateString()}</small></div><span class="lead-status">{lead.status}</span></a>{:else}<div class="empty"><h4>{$t('Ready for your first enquiry')}</h4><p>{$t('Customer leads will appear here when contact details are shared with your assistant.')}</p></div>{/each}</div></section>{/if}
  </div>
  <aside class="home-side">
   {#if may('view_costs')}{#key tenant}<BillingOverview {tenant} compact canViewCosts {apiPrefix}/>{/key}{/if}
-  <section class="home-panel knowledge-card">
-   <span class="knowledge-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg></span>
-   <h3>{$t('Good answers start with your business')}</h3>
-   <p>{$t('Keep prices, opening hours and frequently asked questions up to date. Your assistant uses this saved information across connected channels.')}</p>
-   {#if may('business_settings.read')}<a href={sectionHref(base,'profile',tenant)}>{$t('Review my business')} →</a>{/if}
-  </section>
+  {#if may('business_settings.read') && may('customers.read')}
+   <section class="home-panel tasks" aria-label={$t('Review enquiries')}>
+    <header><h3>{$t('Review enquiries')}</h3></header>
+    <a href={workspaceHref(base,'channels','email',tenant,'review')}><span>{$t('Review email enquiries')}</span><span aria-hidden="true">→</span></a>
+    <a href={workspaceHref(base,'channels','phone',tenant,'review')}><span>{$t('Review phone enquiries')}</span><span aria-hidden="true">→</span></a>
+   </section>
+  {/if}
+  {#if may('business_settings.read')}<section class="home-panel tasks"><header><h3>{$t(active?'Keep it accurate':'Before going live')}</h3></header><a href={sectionHref(base,'profile',tenant)}><span>{$t('Check prices, policies and contact details')}</span><span aria-hidden="true">→</span></a><a href={sectionHref(base,'faqs',tenant)}><span>{$t('Update an answer')}</span><span aria-hidden="true">→</span></a><a href={workspaceHref(base,'channels','overview',tenant)}><span>{$t('Test your channels')}</span><span aria-hidden="true">→</span></a></section>{/if}
  </aside>
 </div>
 
@@ -133,15 +126,14 @@
  .channels-strip{margin-bottom:24px;padding:20px 24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}
  .strip-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
  .strip-head h3{margin:0;font-size:var(--v7-text-md);font-weight:600;letter-spacing:-.02em}
- .strip-sub{font-size:var(--v7-text-xs);color:var(--v7-muted)}
- .channel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .strip-head a{color:var(--v7-link);font-size:var(--v7-text-sm);font-weight:600;text-decoration:none}
+ .channel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
  .channel-row{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);background:var(--v7-canvas);color:var(--v7-ink);text-decoration:none;min-height:56px;transition:border-color .14s ease,background-color .14s ease}
  .channel-row:hover{border-color:var(--v7-accent);background:var(--v7-tint)}
- .ch-icon{width:36px;height:36px;border-radius:var(--v7-radius-control);display:grid;place-items:center;background:var(--v7-surface);border:1px solid var(--v7-line);color:var(--v7-accent);flex:none}
+ .ch-icon{width:36px;height:36px;border-radius:var(--v7-radius-control);display:grid;place-items:center;background:var(--v7-surface);border:1px solid var(--v7-line);color:var(--v7-link);flex:none}
  .ch-info{display:grid;gap:3px;min-width:0}
  .ch-info strong{font-size:var(--v7-text-sm);font-weight:600}
  .ch-title-inline{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}
- .ch-info small{font-size:var(--v7-text-xs);color:var(--v7-muted);line-height:1.4}
  .ch-go{margin-inline-start:auto;color:var(--v7-link);font-weight:600}
  .exp-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--v7-warning-soft);border:1px solid var(--v7-warning-line);color:var(--v7-warning-ink);font-size:11px;font-weight:700}
 
@@ -164,28 +156,21 @@
  .home-panel header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:14px}
  .home-panel h3{font-size:var(--v7-text-md);font-weight:600;letter-spacing:-.02em;margin:0}
  .home-panel p{color:var(--v7-muted);font-size:var(--v7-text-xs);line-height:1.65;margin:6px 0 0}
- .home-panel a{color:var(--v7-accent);text-decoration:none;font-size:var(--v7-text-xs);font-weight:600;min-height:44px}
+ .home-panel a{color:var(--v7-link);text-decoration:none;font-size:var(--v7-text-xs);font-weight:600;min-height:44px}
  .home-panel header>a{display:flex;align-items:center;white-space:nowrap}
  .tasks header>span{font-size:var(--v7-text-xs);color:var(--v7-muted)}
  .tasks>a{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--v7-line);padding-block:12px;color:var(--v7-ink)}
  .tasks>a>div{display:grid;gap:3px}
  .tasks>a small{color:var(--v7-muted);font-weight:400}
  .enquiries>a{display:flex;align-items:center;gap:12px;padding-block:14px;border-top:1px solid var(--v7-line);color:var(--v7-ink)}
- .person{display:grid;place-items:center;background:var(--v7-tint);color:var(--v7-accent);border-radius:var(--v7-radius-control);width:36px;height:36px;font-size:var(--v7-text-sm);font-weight:650;flex:none}
+ .person{display:grid;place-items:center;background:var(--v7-tint);color:var(--v7-link);border-radius:var(--v7-radius-control);width:36px;height:36px;font-size:var(--v7-text-sm);font-weight:650;flex:none}
  .enquiries a>div{display:grid;gap:4px}
  .enquiries small{color:var(--v7-muted);font-size:var(--v7-text-xs);font-weight:400}
  .lead-status{margin-inline-start:auto;font-size:var(--v7-text-xs);border-radius:var(--v7-radius-control);padding:4px 9px;background:var(--v7-soft);color:var(--v7-muted)}
  .empty{text-align:center;padding:24px 10px}
  .empty h4{margin:0;font-size:var(--v7-text-sm)}
- .quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .quick-actions>a{border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);padding:12px 14px;display:flex;align-items:center;justify-content:space-between;font-size:var(--v7-text-xs)}
- .quick-actions>a:hover{background:var(--v7-soft);border-color:var(--v7-accent)}
- .knowledge-card{background:var(--v7-tint)}
- .knowledge-icon{width:40px;height:40px;border-radius:var(--v7-radius-control);display:grid;place-items:center;background:var(--v7-surface);color:var(--v7-accent);margin-bottom:14px;border:1px solid var(--v7-line)}
- .knowledge-card a{display:inline-flex;align-items:center;margin-top:12px}
  a:focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px}
  @media(prefers-reduced-motion:reduce){.cta-signal,.cta-outline,.channel-row{transition:none}.cta-signal:hover{transform:none}}
  @media(max-width:1100px){.home-layout{grid-template-columns:1fr}.home-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
- @media(max-width:750px){.channel-grid{grid-template-columns:1fr}}
- @media(max-width:600px){.welcome-field{padding:22px 20px}.home-layout,.home-main,.home-side{gap:16px}.home-side{grid-template-columns:1fr}.overview-metrics{gap:8px}.overview-metrics>div{padding:14px 12px}.overview-metrics strong{font-size:var(--v7-text-2xl)}.home-panel,.channels-strip{padding:18px}.quick-actions{grid-template-columns:1fr}}
+ @media(max-width:600px){.welcome-field{padding:22px 20px}.home-layout,.home-main,.home-side{gap:16px}.home-side{grid-template-columns:1fr}.overview-metrics{gap:8px}.overview-metrics>div{padding:14px 12px}.overview-metrics strong{font-size:var(--v7-text-2xl)}.home-panel,.channels-strip{padding:18px}}
 </style>

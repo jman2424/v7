@@ -54,7 +54,7 @@
 
 <section class="limit" aria-labelledby={`message-limit-${channel}`}>
   <h3 id={`message-limit-${channel}`}>Customer message limit</h3>
-  <p class="hint">How many {where} messages one customer can send each day. It resets at midnight UTC. When a customer reaches it, they are told to try again tomorrow and given your contact email, and no AI is used.</p>
+  <p class="hint">Stops one person using up your AI credit. Resets at midnight UTC.</p>
   {#if loading}<p role="status">Loading…</p>{:else if settings}
     <form on:submit|preventDefault={save}>
       <label class="toggle"><input type="checkbox" bind:checked={unlimited} disabled={!canEdit||busy}/> Unlimited</label>
@@ -64,7 +64,7 @@
           disabled={!canEdit||busy||unlimited} aria-valuetext={`${value} messages per customer per day`}/>
         <span class="scale"><span>{settings.minimum}</span><span>{settings.maximum}</span></span>
       </label>
-      {#if channel==='web'}<p class="hint">A visitor who restarts the chat keeps the same count. One internet connection, such as an office, can send up to five customers’ worth.</p>{/if}
+      {#if channel==='web'}<p class="hint">A shared connection, such as an office, gets five times this limit.</p>{/if}
       {#if canEdit}<button type="submit" disabled={busy||!changed}>{busy?'Saving…':'Save limit'}</button>
       {:else}<p class="hint">Ask your business owner for permission to change business settings.</p>{/if}
     </form>

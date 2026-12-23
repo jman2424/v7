@@ -205,7 +205,7 @@ def test_revoked_console_session_redirects_to_sign_in(client, compiled_console):
 
 @pytest.mark.parametrize('workspace,view,section', [
     ('home','overview','home'),('business','products','catalog'),
-    ('customers','messages','conversations'),('channels','website','website'),
+    ('customers','messages','conversations'),('channels','website','website'),('channels','overview','channels-overview'),
     ('billing','budget','budget'),('settings','security','account'),
 ])
 def test_canonical_workspaces_serve_authorised_views(client, compiled_console, workspace, view, section):
@@ -261,8 +261,9 @@ def test_default_workspace_selects_first_permitted_view(client, compiled_console
     assert client.get('/console/billing?view=budget').status_code==200
 
 
-def test_channel_microphone_policy_only_applies_to_website_view(client, compiled_console):
+def test_channel_microphone_policy_only_applies_to_views_with_spoken_tests(client, compiled_console):
     sign_in(client)
-    assert 'microphone=(self)' in client.get('/console/channels?view=website').headers['Permissions-Policy']
-    for view in ['email','phone','whatsapp']:
+    for view in ['overview','website','phone']:
+        assert 'microphone=(self)' in client.get('/console/channels?view='+view).headers['Permissions-Policy']
+    for view in ['email','whatsapp']:
         assert 'microphone=()' in client.get('/console/channels?view='+view).headers['Permissions-Policy']

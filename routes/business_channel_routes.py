@@ -8,9 +8,10 @@ import json
 import math
 import os
 import re
+from threading import BoundedSemaphore
 import time
 
-from flask import Blueprint, Response, abort, current_app, jsonify, request
+from flask import Blueprint, Response, abort, current_app, g, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import VoiceResponse
@@ -27,6 +28,9 @@ _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
 _MAX_CALL_TURNS = 12
 _MAX_CALL_POLLS = 20
 _MAX_INLINE_WAIT_MS = 2500
+_POLL_WAIT_SECONDS = 5.0
+# Held callbacks occupy web threads. Leave at least half for other channels.
+_WAIT_SLOTS = BoundedSemaphore(max(1, int(os.getenv('WEB_THREADS', '8')) // 2))
 
 
 def _phone_inline_wait_seconds() -> float:
@@ -46,6 +50,44 @@ def _phone_inline_wait_seconds() -> float:
     clamped = max(0, min(_MAX_INLINE_WAIT_MS, default_ms))
     return clamped / 1000.0
 
+
+def _wait_for_reply(call, job, seconds):
+    """Hold this callback until the reply is ready. Returns (latest job, whether it waited)."""
+    if seconds <= 0 or job['state'] not in {'queued', 'processing'} or not _WAIT_SLOTS.acquire(blocking=False):
+        channel_worker.wake()
+        return job, False
+    waiter = None
+    try:
+        waiter = channel_worker.register_job_waiter(job['id'])
+        channel_worker.wake()
+        if waiter is None:
+            return job, False
+        deadline = time.monotonic() + seconds
+        while True:
+            left = deadline - time.monotonic()
+            signalled = waiter.wait(timeout=max(0, min(0.5, left)))
+            # A worker in another process cannot signal our local event, so the
+            # durable result is checked on every slice.
+            job = operations.get(call.tenant, job['id']) or job
+            if signalled or job['state'] not in {'queued', 'processing'} or left <= 0.5:
+                return job, True
+    finally:
+        if waiter is not None:
+            channel_worker.release_job_waiter(job['id'], waiter)
+        _WAIT_SLOTS.release()
+
+
+# Twilio's generative voices are the most lifelike. They cost more per character
+# than the neural ones, so a business can choose the 'standard' voice instead.
+_NATURAL_VOICES = {
+    'en-gb': 'Polly.Amy-Generative',
+    'en-us': 'Polly.Joanna-Generative',
+    'en-au': 'Polly.Olivia-Generative',
+    'en': 'Polly.Amy-Generative',
+    'fr': 'Polly.Lea-Generative',
+    'es': 'Polly.Lucia-Generative',
+    'de': 'Polly.Vicki-Generative',
+}
 # Twilio Amazon Polly Neural voices for natural telephony speech per language.
 _NEURAL_VOICES = {
     'en-gb': 'Polly.Amy-Neural',
@@ -75,19 +117,25 @@ _SPOKEN_HANDOVER = re.compile(
 )
 
 
-def _voice_for(language):
-    if not isinstance(language, str) or not language:
-        return 'Polly.Amy-Neural'
-    low = language.strip().lower()
-    return _NEURAL_VOICES.get(low) or _NEURAL_VOICES.get(low.split('-', 1)[0], 'Polly.Amy-Neural')
+def _voice_for(language, style='standard'):
+    low = language.strip().lower() if isinstance(language, str) and language else 'en-gb'
+    for voices in (_NATURAL_VOICES, _NEURAL_VOICES) if style == 'natural' else (_NEURAL_VOICES,):
+        voice = voices.get(low) or voices.get(low.split('-', 1)[0])
+        if voice:
+            return voice
+    return 'Polly.Amy-Neural'
 
 
 def _say(target, text, language, *, disclosure=False):
     if language.startswith('en'):
         text = re.sub(r'\bV7\b', 'V Seven', text)
-        target.say(language=language, voice=_voice_for(language)).prosody(text, rate='110%' if disclosure else '120%')
+    style = g.get('phone_voice', 'standard')
+    voice = _voice_for(language, style)
+    if style != 'natural' and language.startswith('en'):
+        target.say(language=language, voice=voice).prosody(text, rate='110%' if disclosure else '120%')
     else:
-        target.say(text, language=language, voice=_voice_for(language))
+        # Generative voices pace themselves. Speeding them up makes them sound robotic.
+        target.say(text, language=language, voice=voice)
 
 
 @dataclass(frozen=True)
@@ -258,6 +306,7 @@ def _phone_context():
     if not channels.active(container.storage, tenant, 'phone'):
         trace_event('phone', 'skipped', 'blocked', source='twilio', reason='channel_disabled')
         abort(503)
+    g.phone_voice = channels.settings(container.storage, tenant)['phone']['voice']
     return container, _PhoneCall(tenant, called, call, source)
 
 
@@ -273,9 +322,15 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
         hints = 'monthly pricing,per month,opening hours,customer service'
         if call.tenant == getattr(get_container().settings, 'PLATFORM_MARKETING_TENANT', ''):
             hints += ',Vertex Seven,V Seven'
+    # Twilio does not support speechTimeout="auto" with a speech model (error 13335).
+    # Answer quickly after a question; leave room for pauses in numbers and messages.
+    pause = 3 if handoff or call_mode == 'review' else 2 if callback else 1
+    # The telephone model covers English, French and Spanish, not German.
+    model = ({'speech_model': 'default'} if language.startswith('de')
+             else {'speech_model': 'phone_call', 'enhanced': True})
     gather = response.gather(input='speech dtmf', action='/channels/phone/turn?token='+proof,
-                             method='POST', language=language, speech_model='phone_call',
-                             enhanced=True, hints=hints, speech_timeout='auto', timeout=6,
+                             method='POST', language=language, **model,
+                             hints=hints, speech_timeout=str(pause), timeout=6,
                              num_digits=1, action_on_empty_result=True)
     _say(gather, prompt, language)
     _say(response, phone_copy(language, 'silent' if turn == 1 else 'end'), language)
@@ -319,7 +374,7 @@ def _end_call(response, language, key):
     return _xml(response)
 
 
-def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
+def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=False):
     language, mode = config['language'], config['mode']
     if not job or job['state'] == 'expired':
         return _end_call(response, language, 'unavailable')
@@ -371,8 +426,9 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0):
         return _end_call(response, language, 'end')
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
-        delay = min(1 if polls < 3 else 2, max(1, math.ceil(remaining)))
-        response.pause(length=delay)
+        if not waited:
+            # The next callback holds until the reply is ready. Only pause when none could wait.
+            response.pause(length=min(1 if polls < 3 else 2, max(1, math.ceil(remaining))))
         token = call.proof(job=job['id'], turn=turn, poll=polls+1)
         response.redirect('/channels/phone/poll?token='+token, method='POST')
         return _xml(response)
@@ -503,23 +559,13 @@ def phone_turn():
                 'public_answer' if public_answer else ('queued' if created else 'duplicate'),
                 source='twilio', trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
                 elapsed_ms=(time.time() - turn_started) * 1000)
+    waited = False
     if job['state'] in {'queued', 'processing'}:
         inline_wait = _phone_inline_wait_seconds() if (not review and config['mode'] == 'automatic') else 0.0
-        waiter = channel_worker.register_job_waiter(job['id']) if inline_wait > 0 else None
-        channel_worker.wake()
-        if waiter is not None:
-            try:
-                waiter.wait(timeout=inline_wait)
-                # A worker in another process cannot signal our local event.
-                # Check the durable result before asking Twilio to pause again.
-                refreshed = operations.get(call.tenant, job['id'])
-                if refreshed:
-                    job = refreshed
-            finally:
-                channel_worker.release_job_waiter(job['id'], waiter)
+        job, waited = _wait_for_reply(call, job, inline_wait)
     if low_confidence and not handoff and call_mode == 'automatic' and _automatic_transfer(config, call):
         return _hand_over(response, call, turn, config, call_mode)
-    return _reply_to_phone_job(response, call, job, turn, config)
+    return _reply_to_phone_job(response, call, job, turn, config, waited=waited)
 
 
 def _automatic_transfer(config, call):
@@ -615,4 +661,11 @@ def phone_poll():
     config = channels.settings(container.storage, call.tenant)['phone']
     if operations.phone_turn_superseded(call.tenant, job):
         return Response(status=204)
-    return _reply_to_phone_job(VoiceResponse(), call, job, turn, config, polls=polls)
+    waited = False
+    if config['mode'] == payload.get('mode_at_intake') == 'automatic' and _phone_inline_wait_seconds() > 0:
+        # Never hold past the reply window: the caller is then offered a follow-up.
+        remaining = operations.PHONE_REPLY_WINDOW - (time.time() - job['created'])
+        job, waited = _wait_for_reply(call, job, min(_POLL_WAIT_SECONDS, remaining))
+        # Settings can change while waiting. Never speak under a stale mode.
+        config = channels.settings(container.storage, call.tenant)['phone']
+    return _reply_to_phone_job(VoiceResponse(), call, job, turn, config, polls=polls, waited=waited)
