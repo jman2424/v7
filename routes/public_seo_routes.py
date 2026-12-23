@@ -130,22 +130,22 @@ def solution_page(slug):
 @bp.get("/robots.txt")
 def robots():
     return Response(build_robots_txt(_site_origin(), NON_INDEXABLE_PREFIXES),
-                    mimetype="text/plain; charset=utf-8")
+                    mimetype="text/plain")
 
 
 @bp.get("/llms.txt")
 def llms_txt():
-    return Response(build_llms_txt(_site_origin()), mimetype="text/plain; charset=utf-8")
+    return Response(build_llms_txt(_site_origin()), mimetype="text/plain")
 
 
 @bp.get("/llms-full.txt")
 def llms_full_txt():
-    return Response(build_llms_full_txt(_site_origin()), mimetype="text/plain; charset=utf-8")
+    return Response(build_llms_full_txt(_site_origin()), mimetype="text/plain")
 
 
 @bp.get("/.well-known/security.txt")
 def security_txt():
-    return Response(build_security_txt(_site_origin()), mimetype="text/plain; charset=utf-8")
+    return Response(build_security_txt(_site_origin()), mimetype="text/plain")
 
 
 @bp.get("/<string:filename>.txt")
@@ -153,7 +153,7 @@ def indexnow_key_file(filename):
     key = active_indexnow_key(_site_origin())
     if not key or not hmac.compare_digest(filename, key):
         abort(404)
-    return Response(key, mimetype="text/plain; charset=utf-8")
+    return Response(key, mimetype="text/plain")
 
 
 @bp.get("/about")

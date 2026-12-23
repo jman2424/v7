@@ -88,7 +88,7 @@ ABOUT: Solution = {
     "audience": "For retailers, online stores, service businesses and companies with multiple branches.",
     "sections": [
         {"heading": "What does V7 Agents do?", "paragraphs": [
-            "V7 Agents helps website visitors explore products or services, ask questions about business policies, and find a useful next step. Businesses configure the information behind the conversation: catalog, prices, FAQs, opening hours, branches, delivery rules and contact paths.",
+            "V7 Agents helps website visitors explore products or services, ask questions about business policies, and find a useful next step. Businesses configure the information behind the conversation: catalogue, prices, FAQs, opening hours, branches, delivery rules and contact paths.",
             "The product includes a business management workspace and an embeddable website chat widget. Teams can tailor response tone, conversation goals, welcome messages, colours and widget appearance, then test customer questions before publishing.",
         ]},
         {"heading": "How does it fit different business models?", "paragraphs": [

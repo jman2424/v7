@@ -16,8 +16,10 @@ Canonical, social-preview and sitemap URLs use validated `BASE_URL`, never the
 request Host or query parameters. Production should set this to the preferred
 HTTPS origin (`https://vertex-seven.com` for the current deployment).
 
-`/sitemap.xml` includes only the homepage, `/about`, `/faqs`, the setup guide and
-the eight allowlisted solution pages. `/robots.txt` permits public content and static assets, and excludes
+`/sitemap.xml` includes the homepage, `/about`, `/faqs`, the setup guide, pricing,
+the allowlisted solution, resource and comparison pages, and the indexable legal
+pages `/privacy`, `/terms`, `/cookies` and `/acceptable-use`. `/contact` stays out
+because it is noindex. `/robots.txt` permits public content and static assets, and excludes
 operational, account and chat paths. Those paths also receive `X-Robots-Tag:
 noindex, nofollow`. These search directives supplement authentication; they are
 not access controls. No tenant data is used to render public product content.
