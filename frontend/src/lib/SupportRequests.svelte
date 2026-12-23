@@ -41,12 +41,12 @@
 </script>
 
 <section id={setupChannel?setupChannel+"-managed-setup":"billing-support"} class="support" aria-label={setupChannel?channelName+" setup":"Setup and billing support"}>
-  <h2>{setupChannel?'Ask Vertex Seven to connect '+channelName:'Setup and billing support'}</h2>
+  <h2>{setupChannel?'Let us connect '+channelName+' for you':'Setup and billing support'}</h2>
   {#if setupChannel}
-    <p>{setupChannel==='phone'?'Keep your published number and forward calls to your V7 line, or request a new line for customers to call directly.':'Request a WhatsApp sender for this business. You may need to confirm ownership of the number with Meta.'}  {setupChannel==='whatsapp'?(provider==='meta'?'For Meta, have the business owner verify the number and share the phone number ID with V7.':'For Twilio, register the WhatsApp sender and share the approved sender number with V7.'):'Once your V7 line is assigned, call it before enabling forwarding on your existing number.'} Track the setup request and the team’s reply here. Any number rental or usage charges are confirmed separately.</p>
+    <p>{setupChannel==='phone'?'Keep your published number and forward calls to your assistant, or ask for a new line.':'Use your existing business number or ask for a new one. You may need to confirm it with Meta.'} We confirm any number charges first.</p>
   {:else}
-  <p>Ask for setup assistance, help with a payment or account access. Never include passwords, card details or customer records.</p>
-  <p>For an urgent access problem, email <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a> with your business name and request reference.</p>{/if}
+  <p>Never include passwords, card details or customer records.</p>
+  <p>Locked out? Email <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a>.</p>{/if}
   {#if error}<p role="alert">{error}</p>{/if}{#if notice}<p role="status">{notice}</p>{/if}
   {#if canManageBilling&&!pending}<form on:submit|preventDefault={send}>
     {#if setupChannel}
@@ -63,5 +63,6 @@
 </section>
 
 <style>
-  .support{padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);scroll-margin-top:24px}h2{margin:0 0 12px}p{line-height:1.6;color:var(--v7-muted)}form,label{display:grid;gap:10px}form{gap:16px}input,textarea,select,button{font:inherit;box-sizing:border-box;max-width:100%;padding:12px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);min-height:44px}button{cursor:pointer;justify-self:start}button:disabled{opacity:.5}article{border-top:1px solid var(--v7-line);padding:16px 0}.message{white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--v7-accent)}
+  .support{padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);scroll-margin-top:24px}h2{margin:0 0 12px}p{line-height:1.6;color:var(--v7-muted)}form,label{display:grid;gap:10px}form{gap:16px}input,textarea,select,button{font:inherit;box-sizing:border-box;max-width:100%;padding:12px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);min-height:44px}button{cursor:pointer;justify-self:start}button:disabled{opacity:.5}article{border-top:1px solid var(--v7-line);padding:16px 0}.message{white-space:pre-wrap;overflow-wrap:anywhere}a{color:var(--v7-link)}
+  .support form{max-width:560px}
 </style>

@@ -52,7 +52,7 @@
   article { min-width:0; padding:22px; border:1px solid var(--v7-line, var(--v7-line)); border-radius:var(--v7-radius-panel); background:var(--v7-surface, #fff); box-shadow:none; }
   h3 { margin:0; color:var(--v7-muted, var(--v7-muted)); font-size:var(--v7-text-xs); font-weight:500; line-height:1.5; }
   strong { display:block; margin:14px 0 10px; color:var(--v7-ink, var(--v7-ink)); font-size:var(--v7-text-figure); line-height:1.15; letter-spacing:-.045em; font-variant-numeric:tabular-nums; }
-  article:first-child strong { color:var(--v7-accent, var(--v7-accent)); }
+  article:first-child strong { color:var(--v7-link); }
   p { margin-bottom:0; color:var(--v7-muted, var(--v7-muted)); font-size:var(--v7-text-xs); line-height:1.6; }
   .hint { margin:0; }
   label { display:grid; gap:7px; padding:16px; border:1px solid var(--v7-line, var(--v7-line)); border-radius:var(--v7-radius-control); background:var(--v7-surface, #fff); font-size:var(--v7-text-xs); font-weight:600; }

@@ -108,7 +108,7 @@ export function sectionDestination(fragment:string){
 export function revealSearchTarget(){
   const id=location.hash.slice(1);
   const sectionTarget=id.startsWith('sec-');
-  if(!sectionTarget && !/^(?:record-|jump-)/.test(id))return;
+  if(!sectionTarget && !/^(?:record-|jump-|cancel-subscription$|setup-assistance$|billing-support$|business-referrals$)/.test(id))return;
   const targetId=id.replace(/^jump-/,'');
   const reveal=()=>{
     let node:HTMLElement|null=null;

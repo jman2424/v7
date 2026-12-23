@@ -36,8 +36,12 @@ def register_channel_routes(
     @bp.get('/business-channels')
     def api_business_channels_get():
         require_channel_owner_fn()
+        from service import channel_controls
         from service.business_channels import readiness
-        response = jsonify(readiness(get_container(), tenant_fn()))
+        tenant = tenant_fn()
+        # One read shows every channel's state, so the overview stays well inside the rate limit.
+        delivery = {name: channel_controls.read(storage_fn(), tenant, name)['mode'] for name in channel_controls.CHANNELS}
+        response = jsonify(**readiness(get_container(), tenant), delivery=delivery)
         response.headers['Cache-Control'] = 'no-store'
         return response
 

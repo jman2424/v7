@@ -47,8 +47,7 @@
 
 <section class="authenticator-card" aria-labelledby="authenticator-heading">
   <h3 id="authenticator-heading">{$t('Two-factor authentication')}</h3>
-  <p>{$t('Add another phone to the same account without replacing your current authenticator.')}</p>
-  <p>{$t('Both phones generate the same codes. A code can only be used once; wait for a fresh code after signing in. Keep setup details private.')}</p>
+  <p>{$t('Add a second phone. Both show the same codes.')}</p>
   {#if !open}
     <button type="button" on:click={() => { open = true; }}>{$t('Add another authenticator')}</button>
   {:else if setupKey}
@@ -66,7 +65,7 @@
     </form>
   {/if}
   {#if error}<p role="alert">{$t(error)}</p>{/if}
-  <p class="note">{$t('Lost access to your authenticator? Contact the platform operator for identity-verified recovery. Password resets do not bypass two-factor authentication.')}</p>
+  <p class="note">{$t('Lost your phone? Contact Vertex Seven. A password reset does not skip this step.')}</p>
 </section>
 
 <style>

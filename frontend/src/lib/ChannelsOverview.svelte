@@ -1,0 +1,84 @@
+<script lang="ts">
+  import {onMount,onDestroy} from 'svelte';
+  import {hubStatus,whatsappStatus,websiteStatus,type ChannelKey,type ChannelStatus} from './channelStatus';
+  import type {TestChannel} from './testScenarios';
+  export let tenant:string;
+  export let csrf:string;
+  export let apiPrefix='';
+  /** Channels this person may open. */
+  export let available:ChannelKey[]=[];
+  export let testChannels:TestChannel[]=[];
+  export let link:(channel:ChannelKey,pane?:string)=>string;
+  export let billingHref='';
+  export let answersHref='';
+  const names:Record<ChannelKey,string>={website:'Website chat',whatsapp:'WhatsApp',phone:'Phone',email:'Email'};
+  const about:Record<ChannelKey,string>={website:'Chat on your own site',whatsapp:'Replies on your business number',phone:'Answers calls and takes messages',email:'Replies from your support address'};
+  let rows:Partial<Record<ChannelKey,ChannelStatus>>={};
+  let loading=true;
+  const controller=new AbortController();
+  async function read(path:string) {
+    const response=await fetch(`${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}`,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+    if(!response.ok)throw new Error('unavailable');
+    return response.json();
+  }
+  const unknown=():ChannelStatus=>({state:'unknown',title:'Status unavailable',next:'Open the channel to check it',pane:null,steps:[]});
+  async function load() {
+    loading=true;
+    const hub=available.includes('phone')||available.includes('email')?read('business-channels').catch(()=>null):null;
+    await Promise.all(available.map(async channel=>{
+      let status=unknown();
+      try {
+        if(channel==='website'){
+          const [data,shared]=await Promise.all([read('widget'),hub]);status=websiteStatus(data.widget.allowed_origins||[],shared?.delivery.web);
+        } else if(channel==='whatsapp'){
+          const [data,shared]=await Promise.all([read('integrations'),hub]);
+          if(data.tenant===tenant)status=whatsappStatus(data.whatsapp,shared?shared.delivery.whatsapp==='enabled':true);
+        } else {
+          const data=await hub;
+          if(data)status=hubStatus(channel,data.settings[channel],data.channels[channel],data.grants[channel],data.worker_enabled,data.delivery[channel]==='enabled');
+        }
+      } catch {/* Shown as unavailable; the other channels still load. */}
+      if(!controller.signal.aborted)rows={...rows,[channel]:status};
+    }));
+    if(!controller.signal.aborted)loading=false;
+  }
+  function action(channel:ChannelKey,status:ChannelStatus) {
+    if(status.pane==='billing')return {label:'See plans',href:billingHref};
+    if(status.state==='setup')return {label:'Continue setup',href:link(channel,status.pane||'')};
+    return {label:'Manage',href:link(channel)};
+  }
+  const progress=(status:ChannelStatus)=>status.steps.filter(step=>step.done).length;
+  onMount(load);
+  onDestroy(()=>controller.abort());
+</script>
+
+<section class="overview" aria-label="Your channels" aria-busy={loading}>
+  <ul>
+    {#each available as channel}{@const status=rows[channel]}
+      <li>
+        <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{#if channel==='website'}<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/>{:else if channel==='whatsapp'}<path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-5.1A8.5 8.5 0 1 1 21 11.5Z"/>{:else if channel==='phone'}<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.8 2.1Z"/>{:else}<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>{/if}</svg></span>
+        <div class="name"><h2><a href={link(channel)} data-sveltekit-reload={channel==='website'||undefined}>{names[channel]}</a></h2><p>{about[channel]}</p></div>
+        <div class="status" data-state={status?.state||'loading'}>
+          {#if status}<strong><span class="dot" aria-hidden="true"></span>{status.title}{#if status.state==='setup'&&status.steps.length>1}<small>{progress(status)} of {status.steps.length} done</small>{/if}</strong><p>{status.next}</p>{:else}<p role="status">Checking…</p>{/if}
+        </div>
+        <div class="actions">
+          {#if status}{@const next=action(channel,status)}<a class="button" class:go={status.state==='setup'} href={next.href} data-sveltekit-reload={channel==='website'||undefined}>{next.label}<span class="sr">&nbsp;{names[channel]}</span></a>{/if}
+        </div>
+      </li>
+    {/each}
+  </ul>
+</section>
+{#if testChannels.length}
+  <section class="try" aria-labelledby="try-title"><h2 id="try-title">Try your assistant</h2><p>Private test. Nothing reaches customers.</p>
+    {#await import('./ChannelTester.svelte')}<p role="status">Loading…</p>{:then tester}<svelte:component this={tester.default} {tenant} {csrf} {apiPrefix} channels={testChannels} {answersHref}/>{:catch}<p role="alert">The tester could not be loaded. Reload the page to try again.</p>{/await}
+  </section>
+{/if}
+
+<style>
+  ul{list-style:none;margin:0;padding:0;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}li{display:grid;grid-template-columns:auto minmax(150px,1fr) minmax(200px,1.3fr) auto;align-items:center;gap:8px 20px;padding:18px 22px}li+li{border-top:1px solid var(--v7-line)}
+  .icon{display:grid;place-items:center;width:44px;height:44px;border-radius:var(--v7-radius-control);background:var(--v7-tint);color:var(--v7-link)}h2{margin:0;font-size:var(--v7-text-md);font-weight:600;letter-spacing:-.01em}h2 a{color:var(--v7-ink);text-decoration:none}h2 a:hover{text-decoration:underline;text-underline-offset:3px}p{margin:2px 0 0;font-size:var(--v7-text-sm);line-height:1.5;color:var(--v7-muted)}
+  .status strong{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--v7-text-sm);font-weight:600}.status small{color:var(--v7-muted);font-size:var(--v7-text-xs);font-weight:500}.dot{width:9px;height:9px;border-radius:50%;background:var(--v7-control-line)}[data-state=live] .dot{background:var(--v7-accent)}[data-state=setup] .dot,[data-state=paused] .dot{background:var(--v7-signal);box-shadow:0 0 0 1px var(--v7-warning)}[data-state=waiting] .dot{background:var(--v7-surface);box-shadow:inset 0 0 0 2px var(--v7-warning)}
+  .button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:128px;box-sizing:border-box;padding:8px 16px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);color:var(--v7-ink);font-size:var(--v7-text-sm);font-weight:600;text-decoration:none}.button:hover{background:var(--v7-soft)}.button.go{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}.button.go:hover{background:var(--v7-accent-hover)}a:focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px;border-radius:4px}
+  .try{margin-top:36px}.try h2{font-size:var(--v7-text-xl)}.try>p{margin-bottom:16px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  @media(max-width:860px){li{grid-template-columns:auto minmax(0,1fr);padding:18px}.status{grid-column:1/-1}.actions{grid-column:1/-1}.button{width:100%}}
+</style>

@@ -40,8 +40,8 @@
     try{data=await read();code ||= data?.signup_code || '';}catch(err){error=err instanceof Error?err.message:'Could not update referrals. Please refresh and try again.';}
   });
 </script>
-<section id="business-referrals" class="referrals" aria-labelledby="referral-heading">
-  <header><h3 id="referral-heading">{$t('Refer a business')}</h3>{#if data}<span>{$t(data.program.enabled?'Open to new referrals':'New referrals paused')}</span>{/if}</header>
+<details id="business-referrals" class="referrals">
+  <summary>{$t('Refer a business')}{#if data}<span>{$t(data.program.enabled?'Open to new referrals':'New referrals paused')}</span>{/if}</summary>
   {#if error}<p role="alert">{$t(error)}</p>{/if}{#if message}<p role="status">{$t(message)}</p>{/if}
   {#if data}
     <p>{$t('Both businesses receive {percent}% off one subscription month.',{percent:data.program.percent})}</p>
@@ -62,7 +62,7 @@
     {/if}
     {#if isPlatform}<div class="settings"><button disabled={busy} on:click={()=>action('program',{enabled:!data?.program.enabled})}>{$t(data.program.enabled?'Pause new referrals':'Enable new referrals')}</button><p class="hint">{$t('Pausing stops new claims. Accepted offers and earned rewards stay saved.')}</p></div>{/if}
   {/if}
-</section>
+</details>
 <style>
-  .referrals{border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:1.5rem;background:var(--v7-surface);color:var(--v7-ink);margin:1.5rem 0}header{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}h3{margin:0}bdi{overflow-wrap:anywhere}header span,.hint{font-size:.9rem;color:var(--v7-muted)}input{width:100%;min-width:0;padding:.75rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);margin:.4rem 0;box-sizing:border-box}form div{display:flex;align-items:center;gap:.6rem}button{padding:.75rem 1rem;border:0;border-radius:var(--v7-radius-control);background:var(--v7-accent);color:white;cursor:pointer}button:hover:not(:disabled){background:var(--v7-accent-hover)}button:disabled{opacity:.55;cursor:default}.settings{border-top:1px solid var(--v7-line);margin-top:1.2rem;padding-top:1.2rem}li{margin:.4rem 0}@media(max-width:550px){form div{flex-wrap:wrap}.referrals{padding:1rem}}
+  .referrals{border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:8px 20px;background:var(--v7-surface);color:var(--v7-ink);margin:0;scroll-margin-top:24px}.referrals[open]{padding-bottom:20px}summary{min-height:44px;align-content:center;font-weight:600;cursor:pointer}summary span{margin-inline-start:.75rem;font-weight:400}bdi{overflow-wrap:anywhere}summary span,.hint{font-size:.9rem;color:var(--v7-muted)}input{width:100%;min-width:0;padding:.75rem;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);margin:.4rem 0;box-sizing:border-box}form div{display:flex;align-items:center;gap:.6rem}button{padding:.75rem 1rem;border:0;border-radius:var(--v7-radius-control);background:var(--v7-accent);color:white;cursor:pointer}button:hover:not(:disabled){background:var(--v7-accent-hover)}button:disabled{opacity:.55;cursor:default}.settings{border-top:1px solid var(--v7-line);margin-top:1.2rem;padding-top:1.2rem}li{margin:.4rem 0}@media(max-width:550px){form div{flex-wrap:wrap}}
 </style>

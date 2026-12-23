@@ -22,6 +22,9 @@ from service.request_trace import trace_event
 
 _lock, _stop = Lock(), Event()
 _wake_events = {lane: Event() for lane in ('phone', 'background')}
+# Callers wait in silence, so simultaneous calls must not queue behind each other.
+# Leases in operations.claim() stop two threads taking the same job.
+_LANE_THREADS = {'phone': 3, 'background': 2}
 _threads = {}
 _retention_thread = None
 _pid = None
@@ -506,7 +509,8 @@ def start(app):
     if os.getenv('V7_CHANNEL_WORKER', 'false') != 'true' or app.testing:
         return
     with _lock:
-        if (_pid == os.getpid() and all(lane in _threads and _threads[lane].is_alive() for lane in _wake_events)
+        slots = [(lane, index) for lane in _wake_events for index in range(_LANE_THREADS[lane])]
+        if (_pid == os.getpid() and all(slot in _threads and _threads[slot].is_alive() for slot in slots)
                 and _retention_thread and _retention_thread.is_alive()):
             return
         if _pid != os.getpid():
@@ -517,16 +521,21 @@ def start(app):
         def loop(lane, signal):
             while not _stop.is_set():
                 signal.clear()
+                handled = 0
                 try:
                     with app.app_context():
-                        run_pending(app.container, lane=lane)
+                        handled = run_pending(app.container, lane=lane)
                 except Exception as exc:
                     app.logger.warning('Business channel worker failed (%s)', type(exc).__name__)
-                signal.wait(3)
-        for lane, signal in _wake_events.items():
-            if lane not in _threads or not _threads[lane].is_alive():
-                _threads[lane] = Thread(target=loop, args=(lane, signal), name=f'v7-channel-{lane}', daemon=True)
-                _threads[lane].start()
+                # Finished work often leaves a next step, such as sending a drafted email.
+                if not handled:
+                    signal.wait(3)
+        for lane, index in slots:
+            slot = lane, index
+            if slot not in _threads or not _threads[slot].is_alive():
+                _threads[slot] = Thread(target=loop, args=(lane, _wake_events[lane]),
+                                        name=f'v7-channel-{lane}-{index}', daemon=True)
+                _threads[slot].start()
         def retention_loop():
             while not _stop.is_set():
                 try:

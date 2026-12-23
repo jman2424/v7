@@ -10,8 +10,12 @@ does not establish that a remote page still exists.
 
 ## Owner workflow
 
-Open Channels as the business owner. Website retains the existing widget
-tester. Phone, WhatsApp and email have Test Assistant. Use fictional details.
+Open Channels as the business owner. Overview shows the state and next step of
+every channel, with one tester for all of them. Each channel page also has a
+Test tab. Have a conversation tests one channel at a time; Run a quick check
+sends the chosen questions to several channels and shows each reply, its time
+and outcome. Good and Needs fixing are notes for that check and are not saved.
+One check is limited to 20 messages. Use fictional details.
 The signed test session is isolated from the live CRM, message queues and
 provider sends. Model usage can apply. A trace identifies a preview only.
 The displayed version identifies the checked public snapshot, not proof that

@@ -40,8 +40,8 @@ def test_phone_inline_wait_returns_fast_worker_reply_without_polling_redirect(cl
     assert elapsed_ms < 1000
 
 
-def test_phone_inline_wait_falls_back_cleanly_to_redirect_when_worker_is_slow(client, app, configured, monkeypatch):
-    """If the worker exceeds V7_PHONE_INLINE_WAIT_MS, phone_turn falls back seamlessly to <Pause><Redirect>."""
+def test_phone_inline_wait_hands_over_without_an_added_pause_when_worker_is_slow(client, app, configured, monkeypatch):
+    """If the worker exceeds V7_PHONE_INLINE_WAIT_MS, the next callback holds, so no silence is added."""
     monkeypatch.setenv("V7_PHONE_INLINE_WAIT_MS", "40")
     monkeypatch.setattr(subscriptions, "internal_business", lambda tenant: False)
     fake_answer(monkeypatch, configured, verified=True)
@@ -53,7 +53,7 @@ def test_phone_inline_wait_falls_back_cleanly_to_redirect_when_worker_is_slow(cl
     assert resp.status_code == 200
     xml = ET.fromstring(resp.data)
     assert xml.find("Redirect") is not None
-    assert xml.find("Pause") is not None
+    assert xml.find("Pause") is None
 
 
 def test_widget_embed_returns_etag_304_deduplicates_hourly_writes_and_respects_deactivation(client, app, monkeypatch):

@@ -25,7 +25,7 @@ loads. Existing legacy theme colours and font stacks remain supported.
 
 ## Testing and voice
 
-Test conversation uses saved business information in a separate private test
+Test uses saved business information in a separate private test
 session. It does not create sales leads; provider calls still count toward API
 usage. Website knowledge and customer next steps are available below the test.
 

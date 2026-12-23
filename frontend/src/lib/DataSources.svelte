@@ -355,7 +355,7 @@
   .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   button{min-block-size:44px;padding:8px 14px;border:1px solid var(--v7-control-line,var(--v7-line));border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-weight:600;cursor:pointer}
   button.primary{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}
-  button.quiet{border-color:transparent;color:var(--v7-accent);padding-inline:8px}
+  button.quiet{border-color:transparent;color:var(--v7-link);padding-inline:8px}
   button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--v7-focus);outline-offset:2px}
   .attention{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;background:var(--v7-danger-soft,var(--v7-soft))}
   .attention div{display:grid;gap:4px}.attention span{font-size:var(--v7-text-sm)}

@@ -111,7 +111,7 @@
 
 <section class="controls" aria-labelledby="service-controls-title">
   <h3 id="service-controls-title">Service controls for {$businessLabel || tenant}</h3>
-  <p>Pause the AI assistant without changing any settings. While it is paused, customers who message or call are told how to contact you by email. Nothing is deleted.</p>
+  <p>Pause without losing settings. Customers are told how to reach you by email.</p>
   {#if loading}<p role="status">Loading service controls…</p>{:else if state}
     {#if state.suspended_by_platform}<p class="notice error" role="status"><strong>Suspended by the platform.</strong> The platform operator has stopped this business’s AI. Contact them to restore it.</p>{/if}
     <div class="all">
@@ -131,7 +131,7 @@
 
   {#if platform && !loading}
     <h3>Platform kill switch</h3>
-    <p class="hint">For incidents and abuse. A suspension here cannot be lifted by the business. It takes effect within a few seconds on every server, and every change is audited.</p>
+    <p class="hint">For incidents and abuse. The business cannot lift it. Applies within seconds and is audited.</p>
     {#if controls.length}<ul>{#each controls as control}
       <li><span>{describe(control.scope)}</span><span class="status">{control.reason} · {new Date(control.updated*1000).toLocaleString()}</span><button disabled={busy} on:click={()=>restore(control)}>Restore</button></li>
     {/each}</ul>{:else}<p class="hint">Nothing is suspended.</p>{/if}
@@ -146,7 +146,7 @@
   {/if}
   {#if platform && !loading}
     <h3>Emergency sign-out</h3>
-    <p class="hint">Ends sign-in sessions, remembered devices and MCP connections. People sign in again with their password and authenticator. The reason is kept in the audit log.</p>
+    <p class="hint">Ends sessions, remembered devices and MCP connections. The reason is audited.</p>
     <form on:submit|preventDefault={signOut}>
       <label>Who<select bind:value={signOutScope} disabled={busy}><option value="business">Everyone signed in to this business</option><option value="all">Every business account on the platform</option></select></label>
       <label>Reason<input bind:value={signOutReason} maxlength="500" required minlength="5" disabled={busy}/></label>

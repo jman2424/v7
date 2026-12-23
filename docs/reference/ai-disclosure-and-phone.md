@@ -36,3 +36,17 @@ storage: notice order and languages, silence retries, DTMF review, intake-mode
 preservation, conflicting input rejection, call/turn isolation, email envelope
 and idempotency, WhatsApp deduplication, custom branding and JSON/SSE disclosure.
 Real email and telephone delivery require separately authorised live tests.
+
+## Voice and reply timing
+
+Phone settings offer two voices. `natural` (the default) uses Amazon Polly
+generative voices through Twilio where the call language has one, and falls back
+to the standard voice where it does not. Twilio lists generative voices as a
+public beta and charges more for them. `standard` keeps the earlier voices.
+The dashboard test reads replies with the browser's own voice, so only a real
+call plays the selected voice.
+
+The call webhook waits up to five seconds for the queued reply before asking
+Twilio to poll again. At most half of the web threads may wait at once; further
+calls use the earlier pause-and-poll behaviour. The microphone is allowed on the
+Channels overview, Website and Phone views, for the console's own origin only.

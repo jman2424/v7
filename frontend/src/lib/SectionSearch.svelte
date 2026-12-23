@@ -143,7 +143,7 @@
     min-height:44px; padding-inline:var(--v7-space-3); cursor:text;
     background:var(--v7-surface); border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-control);
   }
-  .search-icon { flex:none; color:var(--v7-accent); }
+  .search-icon { flex:none; color:var(--v7-link); }
   .search-field:focus-within {
     border-color:var(--v7-accent); outline:3px solid var(--v7-mint-line); outline-offset:1px;
   }
@@ -178,7 +178,7 @@
   p { color:var(--v7-muted); }
   button {
     width:100%; min-height:44px; border:0; border-top:1px solid var(--v7-line);
-    background:var(--v7-canvas); color:var(--v7-accent); font-family:inherit; font-weight:600; cursor:pointer;
+    background:var(--v7-canvas); color:var(--v7-link); font-family:inherit; font-weight:600; cursor:pointer;
   }
   @media(prefers-reduced-motion:no-preference){
     .section-results{animation:search-appear 110ms var(--v7-ease-out)}

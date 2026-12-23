@@ -16,7 +16,7 @@
       ('/security', 'Review access and data handling', 'Understand account permissions, session memory and retention responsibilities.'),
       ('/guides/business-use-cases', 'Plan your business workflow', 'Choose practical retail, service, consultation and branch enquiries.')
     ] %}
-      {% if canonical_url != site_origin ~ path %}<a href="{{ path }}"><strong>{{ title }} <span aria-hidden="true">→</span></strong><span>{{ detail }}</span></a>{% endif %}
+      {% if canonical_url != site_origin ~ path %}<a href="{{ path }}"><strong>{{ title }} <span aria-hidden="true">→</span></strong></a>{% endif %}
     {% endfor %}
     {% if comparison_pages is defined and comparison_pages %}
       {% for cmp_path, cmp_page in comparison_pages.items() %}

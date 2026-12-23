@@ -6,8 +6,8 @@ Verified against the code in December 2026. Remove an entry when it is resolved.
 
 - **One web worker.** Conversation memory, rate-limit buckets and the per-tenant
   container cache are held in process memory. Keep `WEB_CONCURRENCY=1` until these
-  move to shared storage. The default process also uses two request threads
-  (`WEB_THREADS=2`).
+  move to shared storage. The default process uses eight request threads
+  (`WEB_THREADS=8`); phone callbacks may hold at most half of them.
 - **WhatsApp replies are generated inside the webhook request.** Meta Cloud API
   processing waits for the assistant before returning HTTP 200. Twilio replies
   are returned as TwiML in the same request. Moving generation off the request

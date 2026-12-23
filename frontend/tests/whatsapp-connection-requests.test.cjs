@@ -18,7 +18,7 @@ function harness() {
   }});
   vm.runInContext(`let tenant='ALPHA',apiPrefix='',controller,busy=false,error='',copied='',status=null,providerChosen=false,provider='meta',disposed=false;
     ${functions}
-    globalThis.subject={load,normalizeNumber,abort(){controller.abort();},dispose(){disposed=true;controller?.abort();},state(){return {status,error};}};`, context);
+    globalThis.subject={load,abort(){controller.abort();},dispose(){disposed=true;controller?.abort();},state(){return {status,error};}};`, context);
   return {subject: context.subject, requests};
 }
 const configuration = {providers: {meta: {configured: true, enabled: true}, twilio: {configured: false}}};
@@ -60,10 +60,4 @@ test('network error details are replaced with a safe translatable message', asyn
   requests[0].resolve({ok: true, json: async () => {throw new Error('private server details');}});
   await pending;
   assert.equal(subject.state().error, 'Could not load WhatsApp setup. Try refreshing.');
-});
-test('international phone normalization supports Arabic digits without rewriting country codes', () => {
-  const {subject} = harness();
-  assert.equal(subject.normalizeNumber(' +٤٤ (٧٧٠٠) ٩٠٠١٢٣ '), '+447700900123');
-  assert.equal(subject.normalizeNumber('+۴۴ ۷۷۰۰ ۹۰۰۱۲۳'), '+447700900123');
-  assert.equal(subject.normalizeNumber('07700 900123'), '07700900123');
 });

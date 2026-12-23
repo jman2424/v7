@@ -4,7 +4,7 @@ import os
 # default so the same command remains convenient outside its environment.
 bind = os.getenv("BIND") or f"0.0.0.0:{os.getenv('PORT', '10000')}"
 workers = int(os.getenv("WEB_CONCURRENCY", "1"))  # Agent memory is process-local.
-threads = int(os.getenv("WEB_THREADS", "2"))
+threads = int(os.getenv("WEB_THREADS", "8"))  # Replies mostly wait on the AI provider.
 
 # Worker class & timeouts
 worker_class = "gthread"

@@ -183,6 +183,9 @@
 .plan-comparison tbody th small { font-weight: 400; color: var(--v7-muted); }
 .plan-comparison td { color: var(--v7-ink-soft); }
 .plan-comparison tbody tr:hover > * { background: var(--v7-canvas); }
+.plan-details { margin-block-start: var(--v7-space-6); }
+.plan-details > summary { min-height: 2.75rem; align-content: center; font-weight: 600; color: var(--v7-link); cursor: pointer; }
+.plan-details[open] .plan-comparison { margin-block-start: var(--v7-space-4); }
 .pricing-api { margin-block-start: var(--v7-space-5); padding: var(--v7-space-5) var(--v7-space-6); border: 1px solid var(--v7-line); border-radius: var(--v7-radius-panel); background: var(--v7-surface); }
 .pricing-api h3 { font-size: var(--v7-text-lg); }
 .pricing-api p { max-width: 90ch; margin-block-start: var(--v7-space-2); font-size: var(--v7-text-sm); color: var(--v7-muted); }
