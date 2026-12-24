@@ -75,6 +75,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/channels/phone/handover` | POST | `routes/business_channel_routes.py` · `phone_handover` |
 | `/channels/phone/incoming` | POST | `routes/business_channel_routes.py` · `phone_incoming` |
 | `/channels/phone/poll` | POST | `routes/business_channel_routes.py` · `phone_poll` |
+| `/channels/phone/status` | POST | `routes/business_channel_routes.py` · `phone_status` |
 | `/channels/phone/turn` | POST | `routes/business_channel_routes.py` · `phone_turn` |
 | `/export_catalog_csv` | GET | `routes/catalog_routes.py` · `export_catalog_csv` |
 | `/whatsapp/status` | GET, POST | `routes/whatsapp_routes.py` · `whatsapp_status` |

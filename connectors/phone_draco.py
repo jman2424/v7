@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -32,6 +33,9 @@ _COOLDOWN_SECONDS = 60
 _LIMITED_COOLDOWN_SECONDS = 300
 # Threads start on first use, so nothing is shared across worker forks.
 _POOL = ThreadPoolExecutor(max_workers=9, thread_name_prefix="draco")
+_PREPARE_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="draco-ready")
+_CLAIM_LOCK = threading.Lock()
+_PREPARE_SLOTS = threading.BoundedSemaphore(2)
 _paused_until = 0.0
 _failures = 0
 _LOG = logging.getLogger(__name__)
@@ -200,6 +204,64 @@ def _synthesise(text: str, account: str, token: str, deadline: float) -> bytes:
     if len(audio) < 64 or not (audio.startswith(b"ID3") or audio[0] == 0xFF and audio[1] & 0xE0 == 0xE0):
         raise _Rejected("invalid_mp3", status)
     return bytes(audio)
+
+
+def enabled(tenant: str, language: str) -> bool:
+    return bool(tenant and tenant == os.getenv("V7_DRACO_TENANT", "").strip()
+                and language.lower() in {"en", "en-gb"})
+
+
+def _job_audio(operation, text, language, tenant, standard, *, prepare=False):
+    """Share a verified job across web and worker processes on the same clip store.
+
+    The short lease holds only a digest and opaque clip IDs. A failed or abandoned
+    producer falls back to Twilio, never a second charge for the same poll.
+    """
+    key = hashlib.sha256(json.dumps([tenant, operation, language, text]).encode()).hexdigest()
+    deadline = time.monotonic() + _TOTAL_SECONDS
+    try:
+        # Serialize cold WAL setup when the worker and callback both arrive first.
+        with _CLAIM_LOCK, closing(_db()) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS prepared (id TEXT PRIMARY KEY, expires REAL, result TEXT)")
+            now = time.time()
+            db.execute("DELETE FROM prepared WHERE expires<=?", (now,))
+            owner = db.execute("INSERT OR IGNORE INTO prepared VALUES (?,?,NULL)",
+                               (key, now + _TTL_SECONDS / 2)).rowcount
+        if owner:
+            clips = speak(text, language, tenant, standard)
+            with closing(_db()) as db, db:
+                db.execute("UPDATE prepared SET result=? WHERE id=?", (json.dumps(clips), key))
+            return clips
+        if not prepare:
+            with closing(_db()) as db:
+                while time.monotonic() < deadline:
+                    row = db.execute("SELECT result FROM prepared WHERE id=? AND expires>?",
+                                     (key, time.time())).fetchone()
+                    if not row:
+                        break
+                    if row[0] is not None:
+                        return json.loads(row[0])
+                    time.sleep(0.03)
+    except Exception:
+        _LOG.warning("draco_fallback reason=preparation_failed")
+    return None
+
+
+def prepare(operation, text, language, tenant, standard):
+    """Begin TTS on verified completion without blocking the phone queue."""
+    if not enabled(tenant, language) or not _PREPARE_SLOTS.acquire(blocking=False):
+        return
+    try:
+        future = _PREPARE_POOL.submit(_job_audio, operation, text, language, tenant, standard, prepare=True)
+        future.add_done_callback(lambda _: _PREPARE_SLOTS.release())
+    except RuntimeError:
+        _PREPARE_SLOTS.release()
+
+
+def playback(operation, text, language, tenant, standard):
+    if operation and enabled(tenant, language):
+        return _job_audio(operation, text, language, tenant, standard)
+    return speak(text, language, tenant, standard)
 
 
 def speak(text: str, language: str, tenant: str, standard: Collection[str] = ()) -> list[str] | None:

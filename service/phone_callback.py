@@ -98,7 +98,7 @@ def step(container, call, turn, text, ref, config, uncertain):
     job, _ = business_operations.enqueue(call.tenant, 'phone', call.sid+':'+str(turn), 'phone:'+call.sid,
         call.source, {'recipient':call.recipient, 'call':call.sid, 'turn':turn, 'text':description,
                       'mode_at_intake':'review','language':config['language'],'confirmed_callback':True},
-        daily_limit=config['daily_limit'])
+        daily_limit=config['daily_limit'], turn_limit=config.get('turn_limit', 12))
     if not job or job['payload'].get('text') != description or not job['payload'].get('confirmed_callback'):
         return None
     identifier = 'phone:callback:' + job['id']
@@ -112,5 +112,6 @@ def step(container, call, turn, text, ref, config, uncertain):
     if len(rows) != 1 or rows[0]['phone'] != state['phone'] or rows[0]['name'] != state.get('name'):
         return '', 'I could not verify that request. Please contact the team directly.', 1
     from service.channel_activity import record
-    record(call.tenant,'phone',job['id'],'received','verified','routed','needs_review',reason='callback_confirmed')
+    record(call.tenant, 'phone', job['id'], 'received', 'verified', 'routed', 'needs_review',
+           reason='callback_confirmed', call_milestone=(call.sid, 'callback_saved'))
     return '', 'Callback request saved for team review.', 1

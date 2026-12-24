@@ -22,11 +22,25 @@ Before promotion, use an authorized test account to measure Polly.Amy-Neural dis
 
 Run the signed synthetic tests in tests/test_voice_turns.py. The latency probe times recognized HTTP input through returned TwiML. The old-path comparison immediately runs the worker with a stubbed unverified draft and follows the redirect without waiting for the provider. It does not time speech recognition, the model, polling pauses or first audio.
 
-The privacy disclosure precedes input collection. Ordinary answers and follow-up questions are inside the next [Twilio Gather](https://www.twilio.com/docs/voice/twiml/gather). Speech and DTMF are collected during that prompt. The English disclosure requests 110% speed. English prompts and answers request 120% [Polly speaking rate](https://www.twilio.com/docs/voice/twiml/say/text-speech). The final turn ends the call. No input is collected during webhook processing or polling pauses.
+The privacy disclosure precedes input collection. Ordinary answers and follow-up questions are inside the next [Twilio Gather](https://www.twilio.com/docs/voice/twiml/gather). Speech and DTMF are collected during that prompt. In standard English mode the disclosure requests 110% speed. English prompts and answers in that mode request 120% [Polly speaking rate](https://www.twilio.com/docs/voice/twiml/say/text-speech). The final turn ends the call. No input is collected during webhook processing or polling pauses.
 
 On an authorized test line, check the disclosure and price intelligibility, interrupt a sentence by speaking and by pressing zero, and try a noisy line. Check for a single clarification, stale audio and incorrect handoffs. Measure from speech end to the first audible word separately from server preparation. Do not store recordings.
 
 There is no streaming path in this release. If native prompt interruption is insufficient, gate a separately approved [ConversationRelay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) trial behind a new V7_PHONE_RELAY_ENABLED switch, off by default. Require signed WebSocket setup bound to the active tenant and call, one cancellable generation per turn, stale-token rejection, DTMF fallback and privacy review before opting in. Keep the existing Gather path on failure.
+
+### Phone quality and recovery
+
+Open **Phone → Voice quality** as the owner. The dashboard covers the last 14 days of tenant activity. Every signed opening creates a call trace. An answer means the server prepared playback. Provider receipts, caller disconnects, connected transfers, confirmed callback requests and callback leads marked Won are separate outcomes. Calls with no ending or receipt stay unknown. Playback timing includes speech preparation from the saved turn. Neither the network nor the caller's experience is measured by this timer.
+
+- Set a limit from 2 to 30 questions in Phone settings. The default stays at 12. Team transfers and confirmed callbacks use the same operation budget. Sender and daily limits still apply.
+- To receive final call status, set the inbound number's **Call status changes** callback to POST to the public base URL with path `/channels/phone/status`. Keep the incoming voice URL unchanged. Unsigned and cross-account requests fail. Only a matching inbound call can acquire a receipt.
+- **Check recent calls** reads up to five retained inbound calls with saved questions older than two minutes. Charges are average inbound leg amounts by currency from [Twilio Call records](https://www.twilio.com/docs/voice/api/call-resource). Missing prices stay unavailable. No calls are placed.
+- Leave `V7_PHONE_INSIGHTS` disabled unless the operator already has [Voice Insights Advanced Features](https://www.twilio.com/docs/voice/voice-insights/api/call/call-summary-resource). Enabling reads the disconnecting side on demand only. An ordinary completed receipt cannot identify who hung up.
+- For the existing opted-in Draco tenant, speech preparation starts when the worker commits a verified answer. The worker and webhook share an expiring job fingerprint in the local clip store. A changed prompt cannot reuse the old audio. A provider or store failure keeps the signed Gather on Twilio speech. Only fixed phrases can be cached across calls.
+
+### Streaming evaluation
+
+Keep Gather for the current release. V7 verifies whole answers and stores an operation before speaking. Sending partial model output could disclose an unverified price or promise an action before it was approved. The current Flask routes also finish each request independently. A [ConversationRelay interrupt](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages) needs a live socket and cancellation of the superseded reply. Before moving a line, test the relay on an isolated number with signed setup, stop on interruption, exactly-once callback confirmation, mid-call permission revocation and Gather recovery after socket loss. Compare time to first audible speech and missed interruptions on the same scripts.
 
 ### Assistant identity
 

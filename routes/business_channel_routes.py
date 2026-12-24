@@ -17,15 +17,14 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import VoiceResponse
 
 from connectors import business_email, phone_draco
-from service.channel_activity import key as activity_trace_key, record, receipt
+from service.channel_activity import key as activity_trace_key, record, record_call, receipt
 from service.request_trace import current_request_id, trace_event
 from routes import get_container
 from service import business_channels as channels, business_operations as operations, channel_worker
-from service.ai_disclosure import phone_copy, standard_phone_sentences
+from service.ai_disclosure import draco_text, phone_copy, phone_pronunciation, phone_prompt, standard_phone_sentences
 
 bp = Blueprint('business_channels', __name__, url_prefix='/channels')
 _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
-_MAX_CALL_TURNS = 12
 _MAX_CALL_POLLS = 20
 _MAX_INLINE_WAIT_MS = 2500
 _POLL_WAIT_SECONDS = 5.0
@@ -162,8 +161,7 @@ def _voice_for(language, style='standard'):
 
 
 def _say(target, text, language, *, disclosure=False):
-    if language.startswith('en'):
-        text = re.sub(r'\bV7\b', 'V Seven', text)
+    text = phone_pronunciation(text, language)
     style = g.get('phone_voice', 'standard')
     voice = _voice_for(language, style)
     if style != 'natural' and language.startswith('en'):
@@ -333,15 +331,19 @@ def _phone_context():
     from service.service_controls import blocked
     if not activation(tenant)['active'] or blocked(tenant, 'phone'):
         trace_event('phone', 'skipped', 'blocked', source='twilio', reason='workspace_unavailable')
+        record_call(tenant, call, 'ended_unavailable')
         # A verified call to an unpaid or paused business hears how to reach it; no AI runs.
         response = VoiceResponse()
         _say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
         response.hangup()
         abort(_xml(response))
-    if not channels.active(container.storage, tenant, 'phone'):
+    config = channels.settings(container.storage, tenant)['phone']
+    if not channels.active(container.storage, tenant, 'phone', current=config):
         trace_event('phone', 'skipped', 'blocked', source='twilio', reason='channel_disabled')
         abort(503)
-    g.phone_voice = channels.settings(container.storage, tenant)['phone']['voice']
+    g.phone_settings = config
+    g.phone_voice = g.phone_settings['voice']
+    g.phone_sid, g.phone_tenant = call, tenant
     return container, _PhoneCall(tenant, called, call, source)
 
 
@@ -350,7 +352,7 @@ def _xml(response):
 
 
 def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0,
-            callback=None, repairs=0, hold=False, previous=None):
+            callback=None, repairs=0, hold=False, previous=None, playback=None):
     proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear,
                        repairs=repairs,
                        **({'previous': previous} if previous else {}),
@@ -359,10 +361,10 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
     if language == 'en-GB' and call_mode == 'automatic' and not handoff:
         hints = 'monthly pricing,per month,opening hours,customer service'
         if call.tenant == getattr(get_container().settings, 'PLATFORM_MARKETING_TENANT', ''):
-            hints += ',Vertex Seven,V Seven'
+            hints += ',Vertex Seven,V Seven,WhatsApp,missed calls,quid a month,staff accounts'
     # Twilio does not support speechTimeout="auto" with a speech model (error 13335).
     # Answer quickly after a question; leave room for pauses in numbers and messages.
-    pause = 3 if handoff or call_mode == 'review' else 2 if callback or unclear else 1
+    pause = 3 if handoff or call_mode == 'review' else 2 if callback or unclear or hold or silence else 1
     # The telephone model covers English, French and Spanish, not German.
     model = ({'speech_model': 'default'} if language.startswith('de')
              else {'speech_model': 'phone_call', 'enhanced': True})
@@ -370,8 +372,15 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
                              method='POST', language=language, **model,
                              hints=hints, speech_timeout=str(pause), timeout=20 if hold else 12 if silence else 8,
                              num_digits=1, action_on_empty_result=True)
-    spoken = re.sub(r'\bV7\b', 'V Seven', prompt) if language.startswith('en') else prompt
-    clips = phone_draco.speak(spoken, language, call.tenant, standard_phone_sentences(language))
+    # Static prompts retain their exact cache keys. Expand prices in business answers only.
+    spoken = draco_text(prompt, language) if previous else phone_pronunciation(prompt, language)
+    try:
+        clips = phone_draco.playback(playback, spoken, language, call.tenant, standard_phone_sentences(language))
+    except Exception:
+        clips = None
+        trace_event('phone', 'failed', 'error', source='twilio', reason='speech_unavailable')
+    if phone_draco.enabled(call.tenant, language) and not clips:
+        record_call(call.tenant, playback or call.sid + ':prompt:' + str(turn), 'speech_fallback')
     if clips:
         # The URL contains only an expiring, unguessable ID, never caller text.
         base = get_container().settings.BASE_URL.rstrip('/')
@@ -397,7 +406,8 @@ def phone_audio():
 @bp.post('/phone/incoming')
 def phone_incoming():
     container, call = _phone_context()
-    config = channels.settings(container.storage, call.tenant)['phone']
+    config = g.phone_settings
+    record_call(call.tenant, call.sid, 'started')
     trace_event('phone', 'received', 'opening_prompt', source='twilio',
                 trace_id=activity_trace_key(call.tenant, 'phone', call.sid))
     response = VoiceResponse()
@@ -408,6 +418,14 @@ def phone_incoming():
                         handover=bool(config['handover_number']))
     _gather(response, call, 1, language, prompt, call_mode=config['mode'])
     return _xml(response)
+
+
+@bp.post('/phone/status')
+def phone_status():
+    from service.phone_quality import provider_status
+    _, call = _phone_context()
+    provider_status(call.tenant, call.sid, request.form.get('CallStatus'))
+    return Response(status=204)
 
 
 def _proof(call):
@@ -425,11 +443,26 @@ def _proof(call):
     return proof
 
 
+def _record_end(reason):
+    record_call(g.phone_tenant, g.phone_sid, 'ended_' + reason)
+    trace_event('phone', 'sent', 'call_ended', source='twilio', reason=reason,
+                trace_id=activity_trace_key(g.phone_tenant, 'phone', g.phone_sid))
+
+
 def _end_call(response, language, key, *, reason=None):
-    trace_event('phone', 'sent', 'call_ended', source='twilio', reason=reason or key)
+    _record_end(reason or key)
     _say(response, phone_copy(language, key), language)
     response.hangup()
     return _xml(response)
+
+
+def _offers_callback(container, call):
+    from service import agent_modules
+    try:
+        return agent_modules.effective_actions(container.storage, call.tenant)['callback']['enabled']
+    except Exception:
+        # An unavailable optional action must not disconnect a caller in review recovery.
+        return False
 
 
 def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=False, acknowledged=False):
@@ -444,11 +477,13 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
     remaining = operations.PHONE_REPLY_WINDOW - (time.time() - job['created'])
     timed_out = pending and automatic_intake and (polls >= _MAX_CALL_POLLS or remaining <= 0)
     def review_notice():
-        record(call.tenant, 'phone', job['id'], 'needs_review',
+        record(call.tenant, 'phone', job['id'], 'needs_review', call_milestone=(call.sid, 'deferred'),
                reason=reason if mode_changed or timed_out else job['error_code'])
-        if automatic_intake and mode == 'automatic' and turn < _MAX_CALL_TURNS:
-            _gather(response, call, turn+1, language,
-                    phone_copy(language, 'followup')+' '+phone_copy(language, 'anything_else'),
+        if automatic_intake and mode == 'automatic' and turn < config['turn_limit']:
+            next_step = phone_copy(language, 'anything_else')
+            if language == 'en-GB' and _offers_callback(get_container(), call):
+                next_step = 'To request a callback, say call me back. Or ask another question.'
+            _gather(response, call, turn+1, language, phone_copy(language, 'followup')+' '+next_step,
                     call_mode='automatic')
             return _xml(response)
         return _end_call(response, language, 'followup')
@@ -468,21 +503,19 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
 
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
-        record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'])
+        if turn < config['turn_limit']:
+            prompt = phone_prompt(job['reply'], turn, config)
+            _gather(response, call, turn+1, language, prompt, call_mode='automatic',
+                    previous=job['id'], playback=job['id'])
+        else:
+            _say(response, job['reply'], language)
+        record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'],
+               call_milestone=(call.sid, 'answered'))
         trace_event('phone', 'sent', 'playback_requested', source='twilio',
                     trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
                     elapsed_ms=(time.time() - job['created']) * 1000)
-        if turn < _MAX_CALL_TURNS:
-            # Start listening before the first word, including on declarative answers.
-            prompt = job['reply'].rstrip()
-            # Introduce the open mic once. Subsequent turns already listen via Gather.
-            if turn == 1 and not prompt.endswith(('?', '؟', '？')):
-                prompt += ' ' + phone_copy(language, 'anything_else')
-            if turn + 1 == _MAX_CALL_TURNS:
-                prompt += ' ' + phone_copy(language, 'last_turn')
-            _gather(response, call, turn+1, language, prompt, call_mode='automatic', previous=job['id'])
+        if turn < config['turn_limit']:
             return _xml(response)
-        _say(response, job['reply'], language)
         return _end_call(response, language, 'end', reason='turn_limit')
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
@@ -498,7 +531,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
         return _xml(response)
 
     if not automatic_intake and (pending or job['state'] == 'needs_review'):
-        if mode == 'automatic' and payload.get('resume_after_unclear') is True and turn < _MAX_CALL_TURNS:
+        record_call(call.tenant, call.sid, 'message_saved')
+        if mode == 'automatic' and payload.get('resume_after_unclear') is True and turn < config['turn_limit']:
             _gather(response, call, turn+1, language,
                     phone_copy(language, 'saved')+' '+phone_copy(language, 'try_again'), call_mode=mode)
             return _xml(response)
@@ -553,19 +587,21 @@ def phone_turn():
         except ValueError:
             abort(400)
     digits = request.form.get('Digits', '')
-    if (type(turn) is not int or not 1 <= turn <= _MAX_CALL_TURNS or len(text) > 4000 or '\x00' in text
+    if (type(turn) is not int or not 1 <= turn <= channels.MAX_CALL_TURNS or len(text) > 4000 or '\x00' in text
             or type(silence) is not int or not 0 <= silence <= 2 or type(handoff) is not bool
             or type(repairs) is not int or not 0 <= repairs <= 2
             or type(unclear) is not int or not 0 <= unclear <= 1
             or digits and text):
         abort(400)
-    config = channels.settings(container.storage, call.tenant)['phone']
+    config = g.phone_settings
     # A legacy turn proof cannot establish that the caller heard the automatic-mode notice.
     call_mode = proof.get('call_mode', 'review')
     if call_mode not in ('automatic', 'review'):
         abort(400)
     response = VoiceResponse()
     language = config['language']
+    if turn > config['turn_limit']:
+        return _end_call(response, language, 'end', reason='turn_limit')
     if digits == '9':
         return _end_call(response, language, 'goodbye')
     offer = bool(config['handover_number']) and not handoff
@@ -588,7 +624,7 @@ def phone_turn():
                     callback, prompt, used_turn = next_step
                     if callback:
                         _gather(response, call, turn, language, prompt, call_mode=call_mode, callback=callback)
-                    elif turn + used_turn <= _MAX_CALL_TURNS:
+                    elif turn + used_turn <= config['turn_limit']:
                         _gather(response, call, turn + used_turn, language,
                                 prompt+' '+phone_copy(language, 'anything_else'), call_mode=call_mode)
                     else:
@@ -599,6 +635,12 @@ def phone_turn():
                     return _end_call(response, language, 'unavailable')
             except Exception:
                 trace_event('phone','failed','error',source='twilio',reason='callback_unavailable')
+                if repairs < 2 and turn < config['turn_limit']:
+                    # A partial write may already own this operation key. Never retry a lost confirmation.
+                    _gather(response, call, turn + 1, language,
+                            "I couldn't confirm that callback. Press zero for the team, or ask another question.",
+                            call_mode=call_mode, repairs=repairs + 1)
+                    return _xml(response)
                 return _end_call(response, language, 'unavailable')
     if not text or digits:
         record(call.tenant,'phone',call.sid+':silence:'+str(turn),'verified','empty_speech',account=call.recipient)
@@ -639,6 +681,13 @@ def phone_turn():
         # A support question or a negated phrase must not trigger a transfer.
         if offer and (score is None or score >= 0.8) and _SPOKEN_HANDOVER.fullmatch(text):
             return _hand_over(response, call, turn, config, call_mode)
+    def public_faq():
+        try:
+            return container.for_tenant(call.tenant).handler.h_v7.request_copy()._optional_faq_rows()
+        except Exception:
+            # Optional fast path. Leave normal worker validation in charge if unavailable.
+            return []
+
     review = 'review' in (call_mode, config['mode']) or handoff or low_confidence
     try:
         job, created = operations.enqueue(call.tenant, 'phone', call.sid+':'+str(turn), 'phone:'+call.sid, call.source,
@@ -647,8 +696,8 @@ def phone_turn():
              'mode_at_intake': 'review' if review else 'automatic',
              'transcript_needs_review': low_confidence,
              **({'resume_after_unclear': True} if low_confidence and automatic else {}),
-             'origin_request_id': current_request_id()}, allow_public_answer=True,
-            daily_limit=config['daily_limit'])
+             'origin_request_id': current_request_id()}, allow_public_answer=True, load_faq=public_faq,
+            daily_limit=config['daily_limit'], turn_limit=config['turn_limit'])
     except ValueError as exc:
         code = str(exc)
         if code in {'channel_daily_limit', 'channel_sender_limit', 'call_turn_limit'}:
@@ -696,7 +745,7 @@ def _hand_over(response, call, turn, config, call_mode, *, after_question=False)
         # and the owner sees that a caller asked for a person.
         handover, _ = operations.enqueue(call.tenant, 'phone', call.sid+':handover', 'phone:'+call.sid, call.source,
             {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': '', 'language': language,
-             'mode_at_intake': 'review', 'handover': True}, daily_limit=config['daily_limit'])
+             'mode_at_intake': 'review', 'handover': True}, daily_limit=config['daily_limit'], turn_limit=config['turn_limit'])
     except ValueError as exc:
         code = str(exc)
         if code in {'channel_daily_limit', 'channel_sender_limit', 'call_turn_limit'}:
@@ -709,7 +758,7 @@ def _hand_over(response, call, turn, config, call_mode, *, after_question=False)
     _say(response, phone_copy(language, 'connecting', handover=True), language)
     # A failed automatic transfer needs a fresh message key. The original question
     # already owns this turn, and replay protection would discard the message.
-    message_turn = min(turn + 1, _MAX_CALL_TURNS) if after_question else turn
+    message_turn = min(turn + 1, config['turn_limit']) if after_question else turn
     return _dial_team(response, call, message_turn, call_mode, config['handover_number'], operation=handover['id'])
 
 
@@ -729,10 +778,10 @@ def phone_handover():
     container, call = _phone_context()
     proof = _proof(call)
     turn, call_mode = proof.get('turn'), proof.get('call_mode', 'review')
-    if (proof.get('handover') is not True or type(turn) is not int or not 1 <= turn <= _MAX_CALL_TURNS
+    if (proof.get('handover') is not True or type(turn) is not int or not 1 <= turn <= channels.MAX_CALL_TURNS
             or call_mode not in ('automatic', 'review')):
         abort(403)
-    config = channels.settings(container.storage, call.tenant)['phone']
+    config = g.phone_settings
     language = config['language']
     response = VoiceResponse()
     operation = proof.get('operation')
@@ -741,7 +790,7 @@ def phone_handover():
         outcome = 'connected' if status == 'completed' else 'unanswered'
         record(call.tenant, 'phone', operation, ('backup_' if proof.get('backup') else 'team_') + outcome)
     if request.form.get('DialCallStatus', '') == 'completed':
-        trace_event('phone', 'sent', 'call_ended', source='twilio', reason='transfer_completed')
+        _record_end('transfer_completed')
         response.hangup()
         return _xml(response)
     backup = config.get('backup_number')
@@ -761,7 +810,7 @@ def phone_poll():
     proof = _proof(call)
     polls, turn = proof.get('poll'), proof.get('turn')
     if (type(polls) is not int or not 0 <= polls <= _MAX_CALL_POLLS
-            or type(turn) is not int or not 1 <= turn <= _MAX_CALL_TURNS):
+            or type(turn) is not int or not 1 <= turn <= channels.MAX_CALL_TURNS):
         abort(403)
     try:
         job = operations.get(call.tenant, proof.get('job'))
@@ -770,13 +819,13 @@ def phone_poll():
     if not job or job['conversation_id'] != 'phone:'+call.sid or job['channel'] != 'phone':
         abort(403)
     if job['state'] == 'expired':
-        config = channels.settings(container.storage, call.tenant)['phone']
+        config = g.phone_settings
         return _end_call(VoiceResponse(), config['language'], 'unavailable')
     payload = job['payload']
     if (job['source_address'] != call.source or payload.get('recipient') != call.recipient
             or payload.get('call') != call.sid or payload.get('turn') != turn):
         abort(403)
-    config = channels.settings(container.storage, call.tenant)['phone']
+    config = g.phone_settings
     if operations.phone_turn_superseded(call.tenant, job):
         return Response(status=204)
     waited = False
