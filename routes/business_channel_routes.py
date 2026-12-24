@@ -21,7 +21,7 @@ from service.channel_activity import key as activity_trace_key, record, receipt
 from service.request_trace import current_request_id, trace_event
 from routes import get_container
 from service import business_channels as channels, business_operations as operations, channel_worker
-from service.ai_disclosure import phone_copy
+from service.ai_disclosure import phone_copy, standard_phone_sentences
 
 bp = Blueprint('business_channels', __name__, url_prefix='/channels')
 _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
@@ -352,11 +352,13 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
                              method='POST', language=language, **model,
                              hints=hints, speech_timeout=str(pause), timeout=6,
                              num_digits=1, action_on_empty_result=True)
-    clip = phone_draco.speak(prompt, language, call.tenant)
-    if clip:
+    spoken = re.sub(r'\bV7\b', 'V Seven', prompt) if language.startswith('en') else prompt
+    clips = phone_draco.speak(spoken, language, call.tenant, standard_phone_sentences(language))
+    if clips:
         # The URL contains only an expiring, unguessable ID, never caller text.
         base = get_container().settings.BASE_URL.rstrip('/')
-        gather.play(f'{base}/channels/phone/audio?clip={clip}')
+        for clip in clips:
+            gather.play(f'{base}/channels/phone/audio?clip={clip}')
     else:
         _say(gather, prompt, language)
     _say(response, phone_copy(language, 'silent' if turn == 1 else 'end'), language)

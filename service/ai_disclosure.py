@@ -1,4 +1,5 @@
 """Delivery-owned AI identification, independent of model and tenant copy."""
+import re
 
 AI_LABEL = 'AI assistant'
 WEB_NOTICE = 'Replies may be AI-generated and can contain mistakes.'
@@ -138,6 +139,17 @@ _HANDOVER = {
         'no_answer': 'Leider konnte niemand im Team Ihren Anruf annehmen.',
     },
 }
+
+
+def standard_phone_sentences(language):
+    """Fixed sentences spoken on every call. They never contain caller or business details."""
+    code = language.split('-', 1)[0] if isinstance(language, str) else 'en'
+    return frozenset(
+        sentence
+        for table in (_PHONE.get(code, {}), _HANDOVER.get(code, {}))
+        for text in table.values() if '{' not in text
+        for sentence in re.split(r'(?<=[.!?]) +', text)
+    )
 
 
 def phone_copy(language, key, *, handover=False):
