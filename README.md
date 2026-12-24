@@ -382,7 +382,8 @@ are unchanged. See [security and recovery](docs/operations/security.md).
 
 The `/console/subscription` page shows Starter at GBP 99/month, Business at GBP 199/month and Scale at GBP
 349/month, before VAT. Starter includes website chat, Business adds email and
-WhatsApp, and Scale adds experimental phone calling. Optional one-time setup
+WhatsApp, and Scale adds experimental phone calling. Scale is available to
+purchase. Optional one-time setup
 assistance is GBP 100 before any applicable VAT. Plan tiers set location and staff
 limits. AI processing uses separately purchased prepaid credit in £10, £25 or £50
 packs; no credit is included and monthly conversation and message counters are
