@@ -1,6 +1,6 @@
 // One plain-language status and next step per channel, shared by the overview and each channel page.
 export type ChannelKey = 'website'|'whatsapp'|'phone'|'email';
-export type Pane = 'setup'|'settings'|'campaigns'|'share'|'test'|'activity'|'appearance'|'install'|'billing';
+export type Pane = 'setup'|'settings'|'campaigns'|'share'|'test'|'activity'|'quality'|'appearance'|'install'|'billing';
 /** `label` names the finished state for a checklist; `task` says what to do next. */
 export type Step = {done:boolean;label:string;task:string;pane?:Pane;waiting?:boolean};
 export type ChannelStatus = {state:'live'|'paused'|'setup'|'waiting'|'unknown';title:string;next:string;pane:Pane|null;steps:Step[]};

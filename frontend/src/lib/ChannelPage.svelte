@@ -16,8 +16,8 @@
   export let ownerSetup=false;
   export let answersHref='';
   export let billingHref='';
-  const labels:Record<string,string>={setup:'Set up',settings:'Settings',campaigns:'Campaigns',share:'Link & QR code',test:'Test',activity:'Activity'};
-  $: panes=(channel==='whatsapp'?['setup','settings','share','test']:channel==='email'?['setup','settings','campaigns','test','activity']:['setup','settings','test','activity']).filter(item=>(item!=='test'||canTest)&&(item!=='campaigns'||canManage)&&(item!=='settings'||channel!=='whatsapp'||canReadSettings)) as Pane[];
+  const labels:Record<string,string>={setup:'Set up',settings:'Settings',campaigns:'Campaigns',share:'Link & QR code',test:'Test',activity:'Activity',quality:'Voice quality'};
+  $: panes=(channel==='whatsapp'?['setup','settings','share','test']:channel==='email'?['setup','settings','campaigns','test','activity']:['setup','settings','test','activity','quality']).filter(item=>(item!=='test'||canTest)&&(item!=='campaigns'||canManage)&&(item!=='settings'||channel!=='whatsapp'||canReadSettings)) as Pane[];
   let pane:Pane='setup';
   let testOpened=false,campaignsOpened=false;
   let page:HTMLElement;
@@ -61,6 +61,13 @@
     {#if campaignsOpened}<div data-pane="campaigns" hidden={pane!=='campaigns'}>{#await import('./EmailCampaigns.svelte')}<p role="status">Loading…</p>{:then campaigns}<svelte:component this={campaigns.default} {tenant} {csrf} {canManage} {apiPrefix}/>{:catch}<p role="alert">Campaigns could not be loaded. Reload the page to try again.</p>{/await}</div>{/if}
   {/if}
 
+  {#if channel==='phone' && pane==='quality'}
+    {#key tenant}
+      {#await import('./PhoneQuality.svelte')}<p role="status">Loading call outcomes…</p>
+      {:then quality}<svelte:component this={quality.default} {tenant} {apiPrefix}/>
+      {:catch}<p role="alert">Voice quality could not be loaded. Reload to try again.</p>{/await}
+    {/key}
+  {/if}
   {#if showControls}<div data-pane="settings" hidden={pane!=='settings'}>{#await import('./ChannelTools.svelte') then tools}<svelte:component this={tools.default} {tenant} {csrf} {channel} {apiPrefix}/>{/await}</div>{/if}
   {#if testOpened&&canTest}<div data-pane="test" id="channel-test" hidden={pane!=='test'}>{#await import('./ChannelTester.svelte')}<p role="status">Loading…</p>{:then tester}<svelte:component this={tester.default} {tenant} {csrf} {apiPrefix} {answersHref} channels={[channel as TestChannel]}/>{:catch}<p role="alert">The tester could not be loaded. Reload the page to try again.</p>{/await}</div>{/if}
 </div>

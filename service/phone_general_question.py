@@ -69,7 +69,7 @@ def simple_calculation(question):
     return f"{a + b if op in ('plus', '+') else a - b}."
 
 
-def instant_turn(tenant, payload, previous):
+def instant_turn(tenant, payload, previous, *, load_faq=None):
     """Keep contextual pricing on the worker and bridge instant lists to it."""
     from service.public_faq_content import public_phone_answer
 
@@ -80,6 +80,29 @@ def instant_turn(tenant, payload, previous):
         return calculated, {**payload, 'phone_reply_verified': True,
                             'public_plan_context': bool(previous.get('public_plan_context')),
                             'phone_scope': prior}
+    value = spoken(question)
+    if load_faq and re.fullmatch(r"what (?:are your (?:opening|business) hours|time do you (?:open|close))|"
+                                 r"when do you (?:open|close)", value):
+        from service.faq_integrity import exact_routine_answer
+        answer = exact_routine_answer(value, load_faq)
+        if answer and re.fullmatch(r"[A-Za-z0-9 .,:'’–-]{1,200}", answer) and not re.search(
+                r"\d{5}|\b(?:account|payment|password|booked|refund|invoice|confirmed|private|card|code)\b", answer, re.I):
+            return answer, {**payload, 'phone_reply_verified': True}
+    from service import subscriptions
+    if (prior.get('discovery') or 'calls' in value) and subscriptions.internal_business(tenant):
+        from service.phone_discovery import discovery
+        state = prior.get('discovery', {})
+        if state.get('stage') == 'apply' and value in {'yes', 'yes please', 'yeah', 'go on'}:
+            question = 'how do i apply'
+        else:
+            result = discovery(value, state)
+            if result:
+                reply, facts = result
+                scope = plan_scope(reply, prior)
+                if facts:
+                    scope['discovery'] = facts
+                return reply, {**payload, 'phone_reply_verified': True,
+                               'public_plan_context': bool(scope.get('options')), 'phone_scope': scope}
     dependent = re.search(r'\b(?:it|that|this)\b', question, re.I) and re.search(
         r'\b(?:cost|much|price)\b', question, re.I)
     worker = previous and 'public_plan_context' not in previous
@@ -127,8 +150,10 @@ def consultation_turn(question, history, depth, prior):
             r"(?:to|that can|who can) (?:answer|handle|take) (?:my |our |the )?(?:phone |incoming )?calls", value)
         if calls:
             return 'i need phone calls'
-        corrected = _CORRECTION.sub('', value)
+        corrected = re.sub(r'^make that ', '', _CORRECTION.sub('', value))
         count = rf'(?:[1-9]\d{{0,3}}|{_WORD_ALT})'
+        if corrected != value and re.fullmatch(rf'{count} (?:employees?|people|staff(?: accounts?)?)', corrected):
+            return corrected.split()[0] + ' staff'
         if corrected != value and re.fullmatch(count, corrected) and re.fullmatch(
                 rf'(?:{count})(?: (?:staff(?: accounts?)?|employees?|people))?', previous):
             return corrected + ' staff'

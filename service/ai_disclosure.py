@@ -157,6 +157,36 @@ _HANDOVER = {
 }
 
 
+def phone_prompt(reply, turn, config):
+    """Build the same complete, validated prompt for preparation and delivery."""
+    prompt = reply.rstrip()
+    language = config['language']
+    if turn == 1 and not prompt.endswith(('?', '؟', '？')):
+        prompt += ' ' + phone_copy(language, 'anything_else')
+    if turn + 1 == config['turn_limit']:
+        prompt += ' ' + phone_copy(language, 'last_turn')
+    return prompt
+
+
+def phone_pronunciation(text, language):
+    if not language.startswith('en'):
+        return text
+    text = re.sub(r'\bV7\b', 'V Seven', text)
+    text = re.sub(r'(?<!\w)(?:\+44|0)\d{10}\b', lambda m: ' '.join(m[0].replace('+44', '0')), text)
+    return text
+
+
+def draco_text(text, language):
+    text = phone_pronunciation(text, language)
+    def pounds(match):
+        major, minor = int(match[1]), int(match[2] or 0)
+        amount = f"{major} pound" + ('' if major == 1 else 's')
+        if minor:
+            amount += f" and {minor} " + ('penny' if minor == 1 else 'pence')
+        return amount
+    return re.sub(r'£(\d{1,6})(?:\.(\d{2}))?(?!\d|[,.]\d)', pounds, text) if language.startswith('en') else text
+
+
 def standard_phone_sentences(language):
     """Fixed sentences spoken on every call. They never contain caller or business details."""
     code = language.split('-', 1)[0] if isinstance(language, str) else 'en'

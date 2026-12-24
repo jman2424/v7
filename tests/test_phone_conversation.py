@@ -92,6 +92,51 @@ def test_spoken_headcount_correction_is_retained_by_the_adviser(platform):
     assert '5 staff' in ask('What is included?')
 
 
+def test_missed_job_discovery_budget_and_scoped_corrections(platform, monkeypatch):
+    ask = platform()
+    first = ask("I run a plumbing company and I'm constantly missing calls.", instant=True)
+    assert 'plumbing' in first and 'new enquiries' in first and first.count('?') == 1
+    assert 'callback request' in ask('Mostly new customers.', instant=True)
+    assert '5 a day' in ask('Around five a day', instant=True)
+    assert 'published prices' in ask('Prices', instant=True)
+    assert '2 staff' in ask('Two', instant=True)
+    monkeypatch.setitem(plan_catalog.PLANS['scale'], 'monthly_pence', 37500)
+    correction = ask('Actually, make that six employees.', instant=True)
+    assert '6 staff' in correction and '375' in correction and '2 staff' not in correction
+    assert 'monthly budget' in ask("That's a bit dear", instant=True)
+    budget = ask('250 quid a month', instant=True)
+    assert '125 over' in budget and '250 budget' in budget and 'website chat' in budget
+    # Six staff puts Business out of scope even after changing channel.
+    assert "can't match" in ask('Yeah', instant=True)
+    assert '125 over' not in platform('2')('How much?')
+    ask('Change my subscription and refund me', review=True)
+
+
+def test_missed_calls_never_becomes_an_action(platform, monkeypatch):
+    from service import business_applications
+    monkeypatch.setattr(business_applications, 'settings', lambda **kw: {'intake_enabled': False})
+    ask = platform()
+    ask('We keep missing calls', instant=True)
+    assert 'opening hours' in ask('Existing customers', instant=True)
+    assert 'experimental phone' in ask('How much is it?', instant=True)
+    assert 'how to apply' in ask('Six', instant=True)
+    assert 'closed' in ask('Yes please', instant=True)
+    ask('We keep missing calls. Refund my invoice.', review=True)
+    assert not any(r['payload'].get('confirmed_callback') for r in business_operations.listing('EXAMPLE'))
+
+
+def test_live_hours_fast_path_is_public_and_exact(calls, service_owner):
+    for index, hour in enumerate(('eight', 'nine')):
+        service_owner.storage.write_json('EXAMPLE', 'faq.json', [
+            {'q': 'When do you open?', 'a': f'We open at {hour}.'},
+            {'q': 'When do you open?', 'a': 'Private.', 'public': False},
+        ])
+        service_owner.invalidate_tenant('EXAMPLE')
+        ask = calls(str(index))
+        assert hour in ask('When do you open?', instant=True)
+        ask('When do you open? Refund my invoice.', review=True, instant=False)
+
+
 def test_ambiguous_followup_clarifies_then_resolves_without_guessing(platform):
     ask = platform()
     assert 'Business' in ask('Plans', instant=True)

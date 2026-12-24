@@ -696,6 +696,24 @@ def get_kpis(*, tenant: str, minutes: int = 1440, start_at=None, end_at=None) ->
 
 
 
+def phone_wins(tenant: str) -> list[str]:
+    """Return only inbound call identifiers for callback leads explicitly marked Won."""
+    _ensure_ready()
+    tenant = _norm_tenant(tenant)
+    postgres = _using_postgres()
+    table, mark = ('v7_private.leads', '%s') if postgres else ('leads', '?')
+    sql = (f"SELECT last_session_id FROM {table} WHERE tenant={mark} AND status='Won' "
+           f"AND lead_id LIKE {mark} AND last_session_id LIKE {mark}")
+    params = (tenant, 'phone:callback:%', 'phone:CA%')
+    if postgres:
+        with session_store.postgres_connection(tenant) as con:
+            rows = _pg_rows(con, sql, params)
+    else:
+        with _conn() as con:
+            rows = con.execute(sql, params).fetchall()
+    return [row['last_session_id'][6:] for row in rows]
+
+
 def get_sales_funnel(*, tenant: str, minutes: int = 1440) -> dict[str, int]:
     """Return tenant-owned lead stages plus recent human-handoff demand.
 

@@ -17,7 +17,8 @@ DEFAULTS = {channel: {'enabled': False, 'mode': 'review', 'daily_limit': 50,
                       'retention_days': 30, 'privacy_confirmed': False, 'language': 'en-GB'} for channel in CHANNELS}
 DEFAULTS['email'].update(provider_cleanup='keep', cleanup_confirmed=False)
 # Optional number a caller is passed to when they ask for a person.
-DEFAULTS['phone'].update(handover_number='', backup_number='', auto_transfer=False, voice='natural')
+MAX_CALL_TURNS = 30
+DEFAULTS['phone'].update(turn_limit=12, handover_number='', backup_number='', auto_transfer=False, voice='natural')
 VOICES = ('natural', 'standard')
 LANGUAGES = ('en-GB', 'en-US', 'fr-FR', 'es-ES', 'de-DE')
 PHONE = re.compile(r'\+[1-9][0-9]{7,14}\Z')
@@ -67,6 +68,8 @@ def validate(value):
             if row['provider_cleanup'] != 'keep' and not row['cleanup_confirmed']:
                 raise ValueError('email_cleanup_confirmation_required')
         if channel == 'phone':
+            if type(row['turn_limit']) is not int or not 2 <= row['turn_limit'] <= MAX_CALL_TURNS:
+                raise ValueError('invalid_channel_settings')
             if not isinstance(row['voice'], str) or row['voice'] not in VOICES:
                 raise ValueError('invalid_channel_settings')
             number = row['handover_number']

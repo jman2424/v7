@@ -293,6 +293,16 @@ def process_one(container, tenant, *, lane='all'):
         if operations.finish(workspace, operation, token, state, **kwargs):
             # The durable answer is ready. Don't make the caller wait for analytics.
             notify_job_done(operation)
+            if channel == 'phone' and state == 'completed' and (kwargs.get('payload') or {}).get('phone_reply_verified'):
+                from connectors import phone_draco
+                from service.ai_disclosure import draco_text, phone_prompt, standard_phone_sentences
+                turn = kwargs['payload'].get('turn')
+                language = latest['language']
+                if (type(turn) is int and turn < latest['turn_limit']
+                        and phone_draco.enabled(workspace, language)):
+                    prompt = phone_prompt(kwargs['reply'], turn, latest)
+                    phone_draco.prepare(operation, draco_text(prompt, language), language, workspace,
+                                        standard_phone_sentences(language))
             stages = list(timings)
             if kwargs.get('provider_id'):
                 stages.append('receipt_accepted' if kwargs.get('error_code') == 'email_receipt_sent' else 'accepted')

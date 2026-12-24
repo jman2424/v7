@@ -24,7 +24,8 @@ def key(tenant, channel, value):
     return hashlib.sha256(f'{tenant}:{channel}:{value}'.encode()).hexdigest()[:24] if value else ''
 
 
-def record(tenant, channel, identifier, *stages, timings=None, account='', provider='', reason='', started=None):
+def record(tenant, channel, identifier, *stages, timings=None, account='', provider='', reason='', started=None,
+           call_milestone=None):
     """Batch milestones in one transaction. Omit durations when unmeasured."""
     if channel not in ('phone', 'email', 'whatsapp', 'web') or not identifier or not stages:
         return
@@ -44,10 +45,13 @@ def record(tenant, channel, identifier, *stages, timings=None, account='', provi
             rows.extend((tenant, trace, channel, key(tenant, channel, account), stage,
                          (reason if reason in REASONS else 'check_activity') if last and reason else '',
                          key(tenant, channel, provider) if stage in ('accepted','receipt_accepted') else '', at+index/1000000, elapsed))
+        if channel == 'phone' and call_milestone:
+            sid, milestone = call_milestone
+            rows.extend((tenant, key(tenant, channel, sid), channel, '', milestone, '', '', stamp, None))
         with connection(tenant, write=bool(provider)) as db:
             db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
             db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
-                       + ','.join(['(?,?,?,?,?,?,?,?,?)']*len(stages))+' ON CONFLICT DO NOTHING', tuple(rows))
+                       + ','.join(['(?,?,?,?,?,?,?,?,?)']*(len(rows) // 9))+' ON CONFLICT DO NOTHING', tuple(rows))
             if provider and ('accepted' in stages or 'receipt_accepted' in stages):
                 token = key(tenant, channel, provider)
                 for event in db.execute("""SELECT status,stamp FROM channel_feedback

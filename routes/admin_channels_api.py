@@ -185,6 +185,13 @@ def register_channel_routes(
     def api_business_operations_get():
         require_channel_owner_fn()
         from service.business_operations import listing
+        if request.args.get('view') in ('phone_quality', 'phone_provider'):
+            require_permission('integrations.read')
+            from service import phone_quality
+            load = phone_quality.report if request.args['view'] == 'phone_quality' else phone_quality.provider_sample
+            response = jsonify(load(tenant_fn()))
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
         if request.args.get('view') == 'activity':
             from service import channel_activity
             day = request.args.get('day')
