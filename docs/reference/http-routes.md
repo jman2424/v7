@@ -360,3 +360,4 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/data-sources/diagnostics` | GET | `routes/data_sync_routes.py` · `diagnostics` |
 | `/admin/api/data-sources/imports` | POST | `routes/data_sync_routes.py` · `create_import` |
 | `/sync/hooks/<tenant>/<source_id>` | POST | `routes/data_sync_routes.py` · `source_notification` |
+| `/webhook/meta/social/<channel>` | GET, POST | `routes/meta_social_routes.py` · `webhook` |

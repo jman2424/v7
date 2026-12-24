@@ -43,6 +43,7 @@ HTTP endpoints. One Flask blueprint per file.
 | `routes/health_routes.py` | Liveness (/health), readiness (/ready) and an authenticated /version summary. |
 | `routes/mcp_oauth_routes.py` | OAuth discovery and browser consent, using the existing management login. |
 | `routes/mcp_routes.py` | Stateless MCP Streamable HTTP (JSON response mode) on the existing Flask app. |
+| `routes/meta_social_routes.py` | Allowlisted, opt-in Instagram and Messenger pilot for a single tenant per channel. |
 | `routes/mode_routes.py` | Reports the response strategy (v5/v6/v7) a tenant currently runs. |
 | `routes/model_settings_routes.py` | Two explicit confirmation steps before committing a tenant model change. |
 | `routes/oidc_routes.py` | OAuth sign-in uses explicit existing-account links and the normal MFA policy. |

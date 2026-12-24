@@ -236,7 +236,7 @@ def install_csrf(app, settings):
         if request.method == 'POST' and request.path.startswith('/sync/hooks/'):
             return  # Verified with the data source's own signing secret.
         # Webhooks and chat have separate authentication.
-        if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint == 'vertex_api':
+        if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint in {'vertex_api', 'meta_social'}:
             return
         if request.method in {"GET", "HEAD"} and request.path.startswith("/static/"):
             return
