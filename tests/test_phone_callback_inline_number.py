@@ -51,6 +51,22 @@ def test_inline_number_is_confirmed_and_saved_once_without_waiting(client, app, 
     assert len(jobs) == 1 and jobs[0]['payload']['confirmed_callback']
     leads = analytics_db.get_leads(tenant='EXAMPLE', lead_id='phone:callback:' + jobs[0]['id'])
     assert len(leads) == 1 and leads[0]['phone'] == '07700900455'
+    assert 'Goodbye' not in done.text
+    answer = phone(client, app, gather(done).get('action'), SpeechResult='What is two plus three?')
+    assert '5.' in answer.text and len(operations.listing('EXAMPLE')) == 2
+    assert phone(client, app, gather(first).get('action'), SpeechResult='yes').status_code == 204
+
+
+def test_cancel_callback_and_continue_without_a_lead(client, app, configured):
+    configured.storage.write_json('EXAMPLE', 'sales_actions.json', {
+        'consultation': {'enabled': False, 'slots': []}, 'quote': {'enabled': False}, 'callback': {'enabled': True}})
+    path = gather(phone(client, app)).get('action')
+    draft = phone(client, app, path, SpeechResult='Call me back')
+    silent = phone(client, app, gather(draft).get('action'))
+    cancelled = phone(client, app, gather(silent).get('action'), SpeechResult='cancel')
+    assert 'Callback cancelled' in cancelled.text and not operations.listing('EXAMPLE')
+    next_turn = phone(client, app, gather(cancelled).get('action'), SpeechResult='What is two plus three?')
+    assert '5.' in next_turn.text and len(operations.listing('EXAMPLE')) == 1
 
 
 @pytest.mark.parametrize('text', [

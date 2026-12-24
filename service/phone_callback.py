@@ -71,7 +71,7 @@ def advance(text, source, previous=None, *, uncertain=False):
 
 
 def step(container, call, turn, text, ref, config, uncertain):
-    """Keep contact details out of signed URLs. Only confirmed values reach the lead list."""
+    """Return a draft reference, spoken prompt and number of call turns consumed."""
     memory = container.for_tenant(call.tenant).handler.memory
     sid = 'phone-callback:' + call.sid
     prior = memory.get(sid, 'pending_callback') if ref else None
@@ -83,13 +83,13 @@ def step(container, call, turn, text, ref, config, uncertain):
     state, prompt = result
     if not state:
         memory.clear(sid)
-        return '', prompt
+        return '', prompt, 0
     if prompt:
         state['ref'] = secrets.token_hex(12)
         memory.set(sid, 'pending_callback', state, ttl=180)
         if memory.get(sid, 'pending_callback') != state:
-            return '', 'I could not confirm those details. Please contact the team directly.'
-        return state['ref'], prompt
+            return '', 'I could not confirm those details. Please contact the team directly.', 0
+        return state['ref'], prompt, 0
     description = 'Callback requested on ' + state['phone']
     if state.get('name'):
         description += ' for ' + state['name']
@@ -110,7 +110,7 @@ def step(container, call, turn, text, ref, config, uncertain):
                                  name=state.get('name'),phone=state['phone'])
     rows = analytics_db.get_leads(tenant=call.tenant,lead_id=identifier)
     if len(rows) != 1 or rows[0]['phone'] != state['phone'] or rows[0]['name'] != state.get('name'):
-        return '', 'I could not verify that request. Please contact the team directly.'
+        return '', 'I could not verify that request. Please contact the team directly.', 1
     from service.channel_activity import record
     record(call.tenant,'phone',job['id'],'received','verified','routed','needs_review',reason='callback_confirmed')
-    return '', 'Callback request saved for team review. Goodbye.'
+    return '', 'Callback request saved for team review.', 1

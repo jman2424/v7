@@ -87,6 +87,9 @@ def instant_turn(tenant, payload, previous):
         reply = public_phone_answer(tenant, question, plan_context=bool(previous.get('public_plan_context')))
         if reply:
             scope = plan_scope(reply, {}) if reply.startswith('Per month,') or ' includes ' in reply else {}
+            if reply.startswith('AI credit is separate.'):
+                # A side question about included credit doesn't change which plan was selected.
+                scope = prior
             return reply, {**payload, 'phone_reply_verified': True,
                            'public_plan_context': bool(scope), 'phone_scope': scope}
     return '', {**payload, 'phone_prior': prior} if prior else payload
@@ -117,6 +120,13 @@ def consultation_turn(question, history, depth, prior):
 
     def normalize(text, previous):
         value = spoken(text)
+        # Spoken descriptions of a requirement, not a request to place a call.
+        calls = re.fullmatch(
+            r"(?:i(?:'m| am) looking for|we(?:'re| are) looking for|(?:i|we) (?:need|want)) "
+            r"(?:someone|something|an? (?:ai )?(?:assistant|receptionist|bot)) "
+            r"(?:to|that can|who can) (?:answer|handle|take) (?:my |our |the )?(?:phone |incoming )?calls", value)
+        if calls:
+            return 'i need phone calls'
         corrected = _CORRECTION.sub('', value)
         count = rf'(?:[1-9]\d{{0,3}}|{_WORD_ALT})'
         if corrected != value and re.fullmatch(count, corrected) and re.fullmatch(
@@ -138,6 +148,44 @@ def consultation_turn(question, history, depth, prior):
     if depth and _PRICE.fullmatch(value):
         value = 'how much'
     return channel_consultation(value, rows, depth)
+
+
+def _plan_feature(value, prior, plans):
+    """Answer one follow-up about a selected public plan without assuming a purchase."""
+    from service.plan_catalog import get_plan, includes_channel
+
+    feature = re.fullmatch(
+        r"(?:(?:does|would) (?:it|that|this)(?: (?:one|plan))? (?:also )?(?:include|cover|support|come with)|"
+        r"(?:can (?:i|we) (?:use|get)|do (?:i|we) get)) "
+        r"(whats ?app|e-?mail|(?:phone )?calls?|phone(?: answering)?|website chat)"
+        r"(?: (?:too|as well|with (?:it|that|this)))?", value)
+    capacity = re.fullmatch(
+        r"how many (staff(?: members| accounts)?|people|users|locations|branches|sites) "
+        r"(?:(?:can|could) (?:use|access) (?:it|that|this)|(?:can|do) (?:we|i) (?:have|add|get)|"
+        r"(?:does|will) (?:that|it|this) (?:cover|include|support)|are included)(?: (?:on|with) (?:it|that|this))?",
+        value)
+    if not (feature or capacity) or not prior.get('options'):
+        return None
+    plan = next((p for p in plans if p['id'] == prior.get('selected')), None)
+    if not plan:
+        return None if prior.get('clarifying') else _PLAN_QUESTION
+    name = plan['name']
+    if not plan['purchasable']:
+        return f"{name} is not open for new subscriptions."
+    if capacity:
+        if capacity[1] in {'locations', 'branches', 'sites'}:
+            return f"{name} covers up to {plan['locations']} location" + ('s.' if plan['locations'] != 1 else '.')
+        return f"{name} includes up to {plan['staff_accounts']} staff accounts besides the owner."
+    requested = feature[1].replace(' ', '').replace('-', '')
+    channel = {'websitechat': 'web', 'whatsapp': 'whatsapp', 'email': 'email'}.get(requested, 'phone')
+    label = {'web': 'website chat', 'whatsapp': 'WhatsApp', 'email': 'email', 'phone': 'phone answering'}[channel]
+    if includes_channel(get_plan(plan['id']), channel):
+        extra = " You'll need your own number and provider setup. Provider charges are separate." if channel in {
+            'phone', 'whatsapp'} else ''
+        if channel == 'phone':
+            label = 'experimental phone answering'
+        return f"Yes, {name} includes {label}.{extra}"
+    return f"No, {name} doesn't include {label}. It covers {plan['channels'].replace('(experimental)', 'in testing')}."
 
 
 def _plan_prices(plans):
@@ -179,6 +227,9 @@ def platform_turn(tenant, question, prior, history, terms):
         selected = _plan_selection(_recent_buyer_questions(history, full_session=True), set(names))
         prior = {'selected': names[selected.pop()]} if len(selected) == 1 else {}
     options = prior.get('options', [])
+    feature = _plan_feature(value, prior, plans)
+    if feature:
+        return feature
     price = _PRICE.fullmatch(value)
     detail = _DETAIL.fullmatch(value)
     if price and not prior:

@@ -200,3 +200,29 @@ def test_fresh_overview_leads_to_relevant_advice(platform):
     assert 'Business' in ask('WhatsApp and email')
     assert 'Scale' in ask('Seven')
     assert '349' in ask('What would that cost?')
+
+
+def test_plan_followups_use_the_selected_plan_across_credit_and_corrections(platform, monkeypatch):
+    ask = platform()
+    assert 'Starter' in ask('Plans', instant=True)
+    assert 'Which plan' in ask('Does that include phone calls?')
+    assert 'Business' in ask('The second one')
+    assert 'AI credit is separate' in ask('Does that include AI credit?', instant=True)
+    answer = ask('Does it include WhatsApp too?')
+    assert 'Yes, Business' in answer and 'provider' in answer
+    assert "Business doesn't include phone answering" in ask('Can I get phone calls with that?')
+    monkeypatch.setitem(plan_catalog.PLANS['business'], 'staff_accounts', 8)
+    assert '8 staff accounts besides the owner' in ask('And how many staff can use it?')
+    assert 'Scale' in ask('Actually, the third one')
+    assert '15 locations' in ask('How many locations does that cover?')
+    assert 'experimental phone answering' in ask('Does that include calls?')
+    ask('Does that include calls? Switch my plan.', review=True)
+
+
+def test_spoken_need_for_a_receptionist_leads_to_an_appropriate_plan(platform):
+    ask = platform()
+    answer = ask("I'm looking for someone who can answer my phone calls.")
+    assert 'Scale' in answer and 'experimental phone answering' in answer
+    assert answer.count('?') == 1
+    assert 'Scale' in ask('Four')
+    assert '349' in ask('What does that cost?')
