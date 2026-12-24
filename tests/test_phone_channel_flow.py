@@ -1,5 +1,6 @@
 """Signed call continuations, live mode changes and bounded waiting."""
 import json
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from xml.etree import ElementTree
@@ -16,6 +17,18 @@ def _next_path(response, node):
     element = ElementTree.fromstring(response.data).find(node)
     assert element is not None
     return element.attrib['action'] if node == 'Gather' else element.text
+
+
+def _signed_playback(app, response):
+    """Verify and compare all playback state except the signature issuance time."""
+    assert response.status_code == 200
+    root = ElementTree.fromstring(response.data)
+    url = urlsplit(root.find('Gather').attrib.pop('action'))
+    params = parse_qs(url.query, strict_parsing=True)
+    assert set(params) == {'token'} and len(params['token']) == 1
+    with app.app_context():
+        proof = _phone_signer().loads(params['token'][0], max_age=60)
+    return url._replace(query=''), proof, ElementTree.tostring(root)
 
 
 def _change_mode(configured, mode):
@@ -127,7 +140,8 @@ def test_replayed_turn_cannot_reinterpret_a_saved_review_message(client, app, co
     gather = _next_path(retry, 'Gather')
     first = phone(client, app, gather, SpeechResult='Please call me', Confidence='0.3')
     replay = phone(client, app, gather, SpeechResult='Opening hours?', Confidence='0.9')
-    assert phone_copy('en-GB', 'saved') in first.text and first.data == replay.data
+    assert phone_copy('en-GB', 'saved') in first.text
+    assert _signed_playback(app, first) == _signed_playback(app, replay)
     job, = operations.listing('EXAMPLE')
     assert job['payload']['text'] == 'Please call me'
     assert job['payload']['mode_at_intake'] == 'review'
@@ -142,16 +156,7 @@ def test_wait_uses_the_original_job_deadline_on_provider_retry(client, app, conf
     result = phone(client, app, poll)
     assert phone_copy('en-GB', 'followup') in result.text
     assert ElementTree.fromstring(result.data).find('Redirect') is None
-    # The second signed continuation can be issued in a different second.
-    # Verify both signatures, the bound turn and all remaining playback XML.
-    from urllib.parse import parse_qs, urlsplit
-    def playback(response):
-        root = ElementTree.fromstring(response.data)
-        url = urlsplit(root.find('Gather').attrib.pop('action'))
-        with app.app_context():
-            proof = _phone_signer().loads(parse_qs(url.query)['token'][0], max_age=60)
-        return url.path, proof, ElementTree.tostring(root)
-    assert playback(phone(client, app, poll)) == playback(result)
+    assert _signed_playback(app, phone(client, app, poll)) == _signed_playback(app, result)
     assert operations.get('EXAMPLE', job['id'])['error_code'] == 'call_reply_timed_out'
     assert not channel_worker.process_one(configured, 'EXAMPLE')
 
@@ -211,24 +216,104 @@ def test_spoken_answer_invites_another_question_or_keypad_exit(client, app, conf
     assert len(operations.listing('EXAMPLE')) == 1
 
 
-def test_silence_after_a_spoken_answer_uses_the_normal_close(client, app, configured, monkeypatch):
+def test_silence_warns_before_a_bounded_normal_close(client, app, configured, monkeypatch, caplog):
     poll = _start_question(client, app)
     fake_answer(monkeypatch, configured)
     channel_worker.process_one(configured, 'EXAMPLE')
     spoken = phone(client, app, poll)
     retry = phone(client, app, _next_path(spoken, 'Gather'))
-    end = phone(client, app, _next_path(retry, 'Gather'))
+    warning = phone(client, app, _next_path(retry, 'Gather'))
+    assert 'still there' in warning.text
+    assert int(ElementTree.fromstring(warning.data).find('Gather').get('timeout')) >= 10
+    with caplog.at_level('INFO', logger='V7.Trace'):
+        end = phone(client, app, _next_path(warning, 'Gather'))
+    assert ElementTree.fromstring(end.data).find('Hangup') is not None
     assert phone_copy('en-GB', 'end') in end.text
     assert phone_copy('en-GB', 'silent') not in end.text
+    assert '"outcome":"call_ended"' in caplog.text and '"reason":"silence"' in caplog.text
+    assert CALL not in caplog.text and 'When do you open' not in caplog.text
 
 
-def test_both_fast_and_slow_turns_skip_waiting_announcement(client, app, configured):
+def test_unclear_twice_then_clear_stays_on_the_line(client, app, configured, monkeypatch):
+    first = _next_path(phone(client, app), 'Gather')
+    retry = phone(client, app, first, SpeechResult='Hard to hear', Confidence='0.3')
+    saved = phone(client, app, _next_path(retry, 'Gather'), SpeechResult='Noise', Confidence='0.4')
+    assert 'saved for the team' in saved.text
+    assert ElementTree.fromstring(saved.data).find('Hangup') is None
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    unclear, = operations.listing('EXAMPLE')
+    assert unclear['error_code'] == 'call_transcript_unclear'
+    result = phone(client, app, _next_path(saved, 'Gather'), SpeechResult='When do you open?', Confidence='0.96')
+    fake_answer(monkeypatch, configured)
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    spoken = phone(client, app, _next_path(result, 'Redirect'))
+    assert 'starting price' in spoken.text
+    assert len(operations.listing('EXAMPLE')) == 2
+
+
+def test_hold_and_connection_check_allow_another_question(client, app, configured):
+    opening = phone(client, app)
+    hold = phone(client, app, _next_path(opening, 'Gather'), SpeechResult='Hold on a second please.')
+    assert int(ElementTree.fromstring(hold.data).find('Gather').get('timeout')) >= 15
+    check = phone(client, app, _next_path(hold, 'Gather'), SpeechResult='Hello, are you still there?')
+    assert 'here' in check.text and not operations.listing('EXAMPLE')
+    result = phone(client, app, _next_path(check, 'Gather'), SpeechResult='What is two plus three?')
+    assert '5.' in result.text
+    assert len(operations.listing('EXAMPLE')) == 1
+
+
+def test_slow_turn_acknowledged_only_once(client, app, configured):
+    poll = _start_question(client, app)
+    job, = operations.listing('EXAMPLE')
+    with operations.connection('EXAMPLE', write=True) as db:
+        db.execute('UPDATE business_operations SET created=? WHERE tenant=? AND id=?',
+                   (job['created']-5, 'EXAMPLE', job['id']))
+    waiting = phone(client, app, poll)
+    assert ElementTree.fromstring(waiting.data).find('Say') is not None
+    assert ElementTree.fromstring(waiting.data).find('Pause') is None
+    again = phone(client, app, _next_path(waiting, 'Redirect'))
+    assert ElementTree.fromstring(again.data).find('Say') is None
+    assert _next_path(again, 'Redirect')
+
+
+def test_quick_polls_skip_waiting_announcement(client, app, configured, monkeypatch):
+    from routes import business_channel_routes
+    from types import SimpleNamespace
+    import time
+
+    now = time.time()
+    monkeypatch.setattr(business_channel_routes, 'time', SimpleNamespace(time=lambda: now))
     gather = _next_path(phone(client, app), 'Gather')
     response = phone(client, app, gather, SpeechResult='When do you open?')
     for poll in range(4):
         spoken = [node.text for node in ElementTree.fromstring(response.data).findall('Say')]
         assert spoken == []
         response = phone(client, app, _next_path(response, 'Redirect'))
+
+
+def test_repeat_bound_to_live_call_and_never_requeues(client, app, configured, monkeypatch):
+    poll = _start_question(client, app)
+    calls = fake_answer(monkeypatch, configured)
+    assert channel_worker.process_one(configured, 'EXAMPLE')
+    action = _next_path(phone(client, app, poll), 'Gather')
+    wrong_caller = phone(client, app, action, From='+447700900008', SpeechResult='Repeat that')
+    assert 'starting price' not in wrong_caller.text
+    held = phone(client, app, action, SpeechResult='One moment.')
+    repeat = phone(client, app, _next_path(held, 'Gather'), SpeechResult='Sorry, could you say that again?')
+    assert 'starting price' in repeat.text
+    assert len(calls) == 1 and len(operations.listing('EXAMPLE')) == 1
+    fresh = phone(client, app, _next_path(repeat, 'Gather'), SpeechResult='What is two plus three?')
+    assert '5.' in fresh.text
+    assert 'starting price' not in phone(client, app, action, SpeechResult='Repeat that').text
+
+
+def test_uncertain_goodbye_does_not_disconnect_or_store_a_guess(client, app, configured):
+    path = _next_path(phone(client, app), 'Gather')
+    retry = phone(client, app, path, SpeechResult='Bye', Confidence='0.7')
+    assert 'say it again' in retry.text and not operations.listing('EXAMPLE')
+    assert ElementTree.fromstring(retry.data).find('Hangup') is None
+    end = phone(client, app, _next_path(retry, 'Gather'), SpeechResult='Goodbye', Confidence='0.96')
+    assert ElementTree.fromstring(end.data).find('Hangup') is not None
 
 
 def test_phone_gather_uses_neural_voice_and_telephony_speech_model(client, app, configured):

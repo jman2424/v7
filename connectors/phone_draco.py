@@ -1,6 +1,7 @@
 """Optional Cloudflare Aura-2 speech with short-lived Twilio media clips."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -9,6 +10,8 @@ import sqlite3
 import tempfile
 import threading
 import time
+from collections.abc import Collection
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from contextlib import closing
 from pathlib import Path
 
@@ -20,7 +23,17 @@ _MAX_BYTES = 384 * 1024
 _TTL_SECONDS = 90
 _MAX_CLIPS = 64
 _DAILY_CHAR_LIMIT = 3000
-_SLOTS = threading.BoundedSemaphore(2)
+_SLOTS = threading.BoundedSemaphore(3)
+_MAX_PARTS = 3
+_PART_CHARS = 90
+_PHRASE_TTL_SECONDS = 7 * 86400
+_MAX_PHRASES = 40
+_COOLDOWN_SECONDS = 60
+_LIMITED_COOLDOWN_SECONDS = 300
+# Threads start on first use, so nothing is shared across worker forks.
+_POOL = ThreadPoolExecutor(max_workers=9, thread_name_prefix="draco")
+_paused_until = 0.0
+_failures = 0
 _LOG = logging.getLogger(__name__)
 _CONNECT_SECONDS = 0.45
 _READ_SECONDS = 1.8
@@ -29,7 +42,8 @@ _TOTAL_SECONDS = 2.5
 
 def _db() -> sqlite3.Connection:
     path = Path(tempfile.gettempdir()) / "v7-draco-phone-clips-v1.sqlite3"
-    db = sqlite3.connect(path, timeout=0.05)
+    db = sqlite3.connect(path, timeout=0.5)
+    db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA secure_delete=ON")
     return db
 
@@ -37,6 +51,7 @@ def _db() -> sqlite3.Connection:
 def _init(db: sqlite3.Connection) -> None:
     db.execute("CREATE TABLE IF NOT EXISTS clips (id TEXT PRIMARY KEY, expires REAL, audio BLOB)")
     db.execute("CREATE TABLE IF NOT EXISTS daily (day INTEGER PRIMARY KEY, chars INTEGER)")
+    db.execute("CREATE TABLE IF NOT EXISTS phrases (id TEXT PRIMARY KEY, expires REAL, audio BLOB)")
 
 
 def _reserve(count: int) -> bool:
@@ -47,38 +62,133 @@ def _reserve(count: int) -> bool:
         db.execute("DELETE FROM daily WHERE day < ?", (day,))
         row = db.execute("SELECT chars FROM daily WHERE day = ?", (day,)).fetchone()
         used = int(row[0]) if row else 0
-        if used + count > _DAILY_CHAR_LIMIT:
+        if used + count > _daily_limit():
             return False
         db.execute("INSERT OR REPLACE INTO daily(day, chars) VALUES (?, ?)", (day, used + count))
         return True
 
 
-def _store(audio: bytes) -> str | None:
+def _refund(count: int) -> None:
+    """Return characters the provider definitely rejected."""
+    try:
+        with closing(_db()) as db, db:
+            db.execute("UPDATE daily SET chars = MAX(0, chars - ?) WHERE day = ?", (count, int(time.time() // 86400)))
+    except sqlite3.Error:
+        _LOG.info("draco_refund outcome=skipped")
+
+
+def _store(parts: list[bytes], phrases: dict[str, bytes]) -> list[str] | None:
+    """Save one reply's clips together, plus any standard phrases worth reusing."""
     now = time.time()
     with closing(_db()) as db, db:
         _init(db)
+        db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM clips WHERE expires <= ?", (now,))
-        if db.execute("SELECT COUNT(*) FROM clips").fetchone()[0] >= _MAX_CLIPS:
+        db.execute("DELETE FROM phrases WHERE expires <= ?", (now,))
+        if db.execute("SELECT COUNT(*) FROM clips").fetchone()[0] + len(parts) > _MAX_CLIPS:
             return None
-        clip = secrets.token_urlsafe(24)
-        db.execute("INSERT INTO clips(id, expires, audio) VALUES (?, ?, ?)", (clip, now + _TTL_SECONDS, audio))
-        return clip
+        clips = [secrets.token_urlsafe(24) for _ in parts]
+        db.executemany("INSERT INTO clips(id, expires, audio) VALUES (?, ?, ?)",
+                       [(clip, now + _TTL_SECONDS, audio) for clip, audio in zip(clips, parts, strict=True)])
+        room = _MAX_PHRASES - db.execute("SELECT COUNT(*) FROM phrases").fetchone()[0]
+        db.executemany("INSERT OR REPLACE INTO phrases(id, expires, audio) VALUES (?, ?, ?)",
+                       [(_phrase_id(text), now + _PHRASE_TTL_SECONDS, audio)
+                        for text, audio in list(phrases.items())[:max(0, room)]])
+        return clips
+
+
+def _phrase_id(text: str) -> str:
+    return hashlib.sha256(b"draco-v1:" + text.encode()).hexdigest()
+
+
+def _saved_phrases(texts: Collection[str]) -> dict[str, bytes]:
+    with closing(_db()) as db, db:
+        _init(db)
+        found = {}
+        for text in texts:
+            row = db.execute("SELECT audio FROM phrases WHERE id = ? AND expires > ?",
+                             (_phrase_id(text), time.time())).fetchone()
+            if row:
+                found[text] = bytes(row[0])
+        return found
 
 
 def read_clip(clip: str) -> bytes | None:
     if not _CLIP.fullmatch(clip):
         return None
     try:
-        with closing(_db()) as db, db:
-            db.execute("DELETE FROM clips WHERE expires <= ?", (time.time(),))
+        with closing(_db()) as db:
             row = db.execute("SELECT audio FROM clips WHERE id = ? AND expires > ?", (clip, time.time())).fetchone()
             return bytes(row[0]) if row else None
     except sqlite3.Error:
         return None
 
 
-def speak(text: str, language: str, tenant: str) -> str | None:
-    """Return an opaque clip ID, or let the caller fall back to its current Twilio voice."""
+def _daily_limit() -> int:
+    """Characters per day. The default stays inside Cloudflare's free allocation."""
+    raw = os.getenv("V7_DRACO_DAILY_CHARS", "").strip()
+    return min(int(raw), 200_000) if raw.isascii() and raw.isdigit() and len(raw) <= 9 else _DAILY_CHAR_LIMIT
+
+
+def _split(text: str, standard: Collection[str]) -> list[str]:
+    """Split at sentence ends: standard sentences stay whole, the rest form a few similar parts."""
+    sentences = [part for part in re.split(r"(?<=[.!?]) +", text.strip()) if part]
+    target = max(_PART_CHARS, sum(len(part) for part in sentences if part not in standard) // _MAX_PARTS)
+    parts: list[str] = []
+    open_part = False
+    for sentence in sentences:
+        if sentence in standard:
+            parts.append(sentence)
+            open_part = False
+        elif open_part and len(parts[-1]) < target:
+            parts[-1] += " " + sentence
+        else:
+            parts.append(sentence)
+            open_part = True
+    return parts
+
+
+class _Rejected(Exception):
+    def __init__(self, reason: str, status: int = 0) -> None:
+        super().__init__(reason)
+        self.reason, self.status = reason, status
+
+
+def _synthesise(text: str, account: str, token: str, deadline: float) -> bytes:
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/deepgram/aura-2-en"
+    if time.monotonic() >= deadline:
+        raise _Rejected("total_timeout")
+    try:
+        with requests.post(url, headers={"Authorization": f"Bearer {token}", "Accept": "audio/mpeg"},
+                           json={"text": text, "speaker": "draco", "encoding": "mp3"},
+                           timeout=(_CONNECT_SECONDS, _READ_SECONDS), allow_redirects=False, stream=True) as response:
+            status = response.status_code
+            if status != 200:
+                raise _Rejected("provider_http_error", status)
+            if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "audio/mpeg":
+                raise _Rejected("unexpected_content_type", status)
+            audio = bytearray()
+            for chunk in response.iter_content(chunk_size=8192):
+                if time.monotonic() > deadline:
+                    raise _Rejected("total_timeout", status)
+                if len(audio) + len(chunk) > _MAX_BYTES:
+                    raise _Rejected("audio_too_large", status)
+                audio.extend(chunk)
+    except requests.Timeout:
+        raise _Rejected("provider_timeout") from None
+    except requests.RequestException:
+        raise _Rejected("provider_transport_error") from None
+    if len(audio) < 64 or not (audio.startswith(b"ID3") or audio[0] == 0xFF and audio[1] & 0xE0 == 0xE0):
+        raise _Rejected("invalid_mp3", status)
+    return bytes(audio)
+
+
+def speak(text: str, language: str, tenant: str, standard: Collection[str] = ()) -> list[str] | None:
+    """Return opaque clip IDs in playing order, or None to use the caller's current Twilio voice.
+
+    Only sentences listed in ``standard`` are kept for reuse, never replies or caller details.
+    """
+    global _failures, _paused_until
     account = os.getenv("V7_DRACO_CF_ACCOUNT", "").strip()
     token = os.getenv("V7_DRACO_CF_TOKEN", "").strip()
     opted_in = os.getenv("V7_DRACO_TENANT", "").strip()
@@ -97,48 +207,58 @@ def speak(text: str, language: str, tenant: str) -> str | None:
         _LOG.info("draco_fallback reason=concurrency_limit")
         return None
     started = time.monotonic()
+    parts = _split(text, standard)
+    reused = 0
 
     def outcome(reason: str, status: int = 0) -> None:
-        _LOG.info("draco_synthesis outcome=%s upstream_status=%d elapsed_ms=%d",
-                  reason, status, int((time.monotonic() - started) * 1000))
+        _LOG.info("draco_synthesis outcome=%s upstream_status=%d elapsed_ms=%d parts=%d reused=%d",
+                  reason, status, int((time.monotonic() - started) * 1000), len(parts), reused)
 
+    pending: dict[str, Future[bytes]] = {}
     try:
-        if not _reserve(len(text)):
-            outcome("daily_limit")
-            return None
-        url = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/deepgram/aura-2-en"
-        with requests.post(url, headers={"Authorization": f"Bearer {token}", "Accept": "audio/mpeg"},
-                           json={"text": text, "speaker": "draco", "encoding": "mp3"},
-                           timeout=(_CONNECT_SECONDS, _READ_SECONDS), allow_redirects=False, stream=True) as response:
-            if response.status_code != 200:
-                outcome("provider_http_error", response.status_code)
+        audio = _saved_phrases([part for part in parts if part in standard])
+        reused = sum(part in audio for part in parts)
+        missing = list(dict.fromkeys(part for part in parts if part not in audio))
+        if missing:
+            if started < _paused_until:
+                # A struggling provider must not add its timeout to every turn.
+                outcome("cooling_down")
                 return None
-            if response.headers.get("Content-Type", "").split(";")[0].strip().lower() != "audio/mpeg":
-                outcome("unexpected_content_type", response.status_code)
+            if not _reserve(sum(map(len, missing))):
+                outcome("daily_limit")
                 return None
-            audio = bytearray()
-            for chunk in response.iter_content(chunk_size=8192):
-                if time.monotonic() - started > _TOTAL_SECONDS:
-                    outcome("total_timeout", response.status_code)
-                    return None
-                if len(audio) + len(chunk) > _MAX_BYTES:
-                    outcome("audio_too_large", response.status_code)
-                    return None
-                audio.extend(chunk)
-            if len(audio) < 64 or not (audio.startswith(b"ID3") or audio[0] == 0xFF and audio[1] & 0xE0 == 0xE0):
-                outcome("invalid_mp3", response.status_code)
+            deadline = started + _TOTAL_SECONDS
+            pending = {part: _POOL.submit(_synthesise, part, account, token, deadline) for part in missing}
+            wait(pending.values(), timeout=max(0.0, deadline - time.monotonic()))
+            failure: _Rejected | None = None
+            for part, future in pending.items():
+                if not future.done():
+                    failure = failure or _Rejected("total_timeout")
+                    continue
+                error = future.exception()
+                if error is None:
+                    audio[part] = future.result()
+                    continue
+                rejected = error if isinstance(error, _Rejected) else _Rejected("internal_error")
+                if rejected.status and rejected.status != 200:
+                    _refund(len(part))
+                failure = failure or rejected
+            if failure:
+                _failures += 1
+                if failure.status in {401, 403, 429}:
+                    _paused_until = time.monotonic() + _LIMITED_COOLDOWN_SECONDS
+                elif _failures >= 2:
+                    _paused_until = time.monotonic() + _COOLDOWN_SECONDS
+                outcome(failure.reason, failure.status)
                 return None
-            clip = _store(bytes(audio))
-            outcome("clip_created" if clip else "clip_store_full", response.status_code)
-            return clip
-    except requests.Timeout:
-        outcome("provider_timeout")
-        return None
-    except requests.RequestException:
-        outcome("provider_transport_error")
-        return None
+            _failures = 0
+        clips = _store([audio[part] for part in parts], {part: audio[part] for part in missing if part in standard})
+        outcome("clip_created" if clips else "clip_store_full", 200 if missing else 0)
+        return clips
     except (sqlite3.Error, OSError):
         outcome("local_storage_error")
         return None
     finally:
+        for future in pending.values():
+            future.cancel()
         _SLOTS.release()
