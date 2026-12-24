@@ -24,7 +24,7 @@ _TTL_SECONDS = 90
 _MAX_CLIPS = 64
 _DAILY_CHAR_LIMIT = 3000
 _SLOTS = threading.BoundedSemaphore(3)
-_MAX_PARTS = 3
+_MAX_DYNAMIC_PARTS = 2
 _PART_CHARS = 90
 _PHRASE_TTL_SECONDS = 7 * 86400
 _MAX_PHRASES = 40
@@ -133,7 +133,16 @@ def _daily_limit() -> int:
 def _split(text: str, standard: Collection[str]) -> list[str]:
     """Split at sentence ends: standard sentences stay whole, the rest form a few similar parts."""
     sentences = [part for part in re.split(r"(?<=[.!?]) +", text.strip()) if part]
-    target = max(_PART_CHARS, sum(len(part) for part in sentences if part not in standard) // _MAX_PARTS)
+    # Balance ordinary long replies at sentence boundaries without padding,
+    # truncating, or raising the number of billable characters.
+    if sentences and not any(sentence in standard for sentence in sentences):
+        full = " ".join(sentences)
+        if len(full) <= _PART_CHARS or len(sentences) == 1:
+            return [full]
+        split = min(range(1, len(sentences)),
+                    key=lambda i: abs(len(" ".join(sentences[:i])) - len(" ".join(sentences[i:]))))
+        return [" ".join(sentences[:split]), " ".join(sentences[split:])]
+    target = _PART_CHARS
     parts: list[str] = []
     open_part = False
     for sentence in sentences:
@@ -145,6 +154,16 @@ def _split(text: str, standard: Collection[str]) -> list[str]:
         else:
             parts.append(sentence)
             open_part = True
+    # A burst of three cold requests can lose the entire reply to one slow part.
+    # Combine adjacent dynamic chunks, preferring the smallest combined chunk.
+    # Keep standard phrases intact so their existing cache remains reusable.
+    while sum(part not in standard for part in parts) > _MAX_DYNAMIC_PARTS:
+        mergeable = [index for index in range(len(parts) - 1)
+                     if parts[index] not in standard and parts[index + 1] not in standard]
+        if not mergeable:
+            break
+        index = min(mergeable, key=lambda i: len(parts[i]) + len(parts[i + 1]))
+        parts[index:index + 2] = [parts[index] + " " + parts[index + 1]]
     return parts
 
 
