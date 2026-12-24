@@ -42,8 +42,9 @@ def report(tenant):
         rows = db.execute(
             "SELECT trace,stage,elapsed FROM channel_activity WHERE tenant=? AND channel='phone' "
             "AND stamp>=? AND (stage IN ('call_started','call_answered','callback_saved','message_saved',"
-            "'speech_fallback','playback_requested','call_deferred') OR stage LIKE 'ended_%' "
-            "OR stage LIKE 'provider_%') ORDER BY stamp", (tenant, time.time() - WINDOW)).fetchall()
+            "'speech_fallback','playback_requested','call_deferred') OR stage LIKE ? "
+            "OR stage LIKE ?) ORDER BY stamp",
+            (tenant, time.time() - WINDOW, 'ended_%', 'provider_%')).fetchall()
     events = defaultdict(set)
     times = []
     for row in rows:
@@ -57,7 +58,8 @@ def report(tenant):
     for stage, calls in events.items():
         if stage.startswith('ended_'):
             # A retried action must not create multiple endings for one call.
-            reasons[stage[6:]] = len(started & calls - ended)
+            if count := len((started & calls) - ended):
+                reasons[stage[6:]] = count
             ended.update(calls)
         elif stage.startswith('provider_'):
             provider.update(calls)

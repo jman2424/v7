@@ -1,4 +1,5 @@
 """Signed phone budget, recovery and tenant-scoped call quality journeys."""
+from contextlib import nullcontext
 from types import SimpleNamespace
 from xml.etree import ElementTree
 
@@ -8,7 +9,7 @@ from connectors import phone_draco
 from service import analytics_db, business_channels, business_operations, phone_quality
 from service.ai_disclosure import draco_text
 from tests.test_business_channel_providers import (
-    ACCOUNT, CALL, configured as _configured, owner, phone,
+    ACCOUNT, CALL, configured as _configured, fake_answer, owner, phone,
 )
 from tests.test_phone_draco import draco as _draco
 from tests.test_phone_speed_and_voice import gather, save_phone
@@ -63,6 +64,39 @@ def test_signed_status_and_quality_are_redacted_deduplicated_and_owner_only(clie
     assert data['median_ms'] >= 0 and data['won'] is None
     assert all(value not in result.text for value in (CALL, '447700', 'plus one'))
     assert phone_quality.report('OTHER')['calls'] == 0
+
+
+def test_report_uses_bound_patterns_for_production_postgres(monkeypatch):
+    from service.subscriptions import _PostgresBillingCursor
+
+    def execute(sql, params):
+        assert '%' not in sql.replace('%s', '')
+        assert sql.count('%s') == len(params) and params[0] == 'EXAMPLE'
+        return SimpleNamespace(fetchall=lambda: [])
+
+    cursor = _PostgresBillingCursor(SimpleNamespace(execute=execute))
+    monkeypatch.setattr(business_operations, 'connection', lambda tenant: nullcontext(cursor))
+    assert phone_quality.report('EXAMPLE')['calls'] == 0
+
+
+def test_only_verified_worker_answers_prepared_before_poll(client, app, configured, monkeypatch):
+    from service import channel_worker, subscriptions
+
+    monkeypatch.setenv('V7_PHONE_INLINE_WAIT_MS', '0')
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: False)
+    prepared = []
+    for verified, digit in [(False, '1'), (True, '2')]:
+        fake_answer(monkeypatch, configured, verified=verified)
+        action = gather(phone(client, app, CallSid='CA' + digit * 32)).get('action')
+        result = phone(client, app, action, CallSid='CA' + digit * 32, SpeechResult='Please explain your options.')
+        assert ElementTree.fromstring(result.data).find('Redirect') is not None
+        with monkeypatch.context() as patch:
+            patch.setenv('V7_DRACO_TENANT', 'EXAMPLE')
+            patch.setattr(phone_draco, 'prepare', lambda *args: prepared.append(args))
+            with app.app_context():
+                assert channel_worker.process_one(configured, 'EXAMPLE', lane='phone')
+        assert len(prepared) == int(verified)
+    assert '100 pounds' in prepared[0][1] and prepared[0][3] == 'EXAMPLE'
 
 
 def test_won_requires_confirmed_callback_and_owner_stage(client, app, configured):

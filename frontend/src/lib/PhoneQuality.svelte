@@ -43,7 +43,7 @@
 </script>
 
 <section class="quality" aria-labelledby="quality-title">
-  <header><div><p class="eyebrow">Phone · Last 14 days</p><h3 id="quality-title">Voice quality</h3></div>
+  <header><div><h3 id="quality-title">Voice quality</h3><p class="period">Last 14 days</p></div>
     <button type="button" on:click={refresh} disabled={busy}>{busy?'Updating…':'Refresh'}</button>
   </header>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -101,7 +101,7 @@
   .quality,.tiles,.panels{display:grid;gap:16px;min-width:0;color:var(--v7-ink)}
   header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   h3,h4,p{margin:0}h3{font-size:1.5rem;letter-spacing:-.025em;font-weight:650}h4{font-weight:600}
-  .eyebrow{margin:0 0 3px;letter-spacing:.07em;text-transform:uppercase;font-size:.72rem;font-weight:600}
+  .period{margin-top:2px}
   p{color:var(--v7-muted);font-size:.85rem;line-height:1.55;margin-top:10px}
   .tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
   .panels{grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
@@ -109,7 +109,10 @@
   .tiles h4,.row{font-size:.875rem;color:var(--v7-ink-soft)}
   strong{font-weight:600;display:block;font-size:2rem;letter-spacing:-.03em;margin-top:8px}
   .row{margin-top:14px}b,strong{font-variant-numeric:tabular-nums}b{font-weight:600;color:var(--v7-ink)}
-  progress{width:100%;height:6px;display:block;border:0;margin-top:6px;accent-color:var(--v7-ink-soft)}
+  progress{appearance:none;width:100%;height:6px;display:block;border:0;margin-top:6px;background:var(--v7-soft);border-radius:8px}
+  progress::-webkit-progress-bar{background:var(--v7-soft);border-radius:8px}
+  progress::-webkit-progress-value{background:var(--v7-accent);border-radius:8px}
+  progress::-moz-progress-bar{background:var(--v7-accent);border-radius:8px}
   button{border:1px solid var(--v7-control-line);background:var(--v7-soft);padding:8px 14px;border-radius:var(--v7-radius-control);font-size:.875rem;font-weight:600;min-height:44px}
   button:disabled{opacity:.6}button:focus-visible{outline:3px solid var(--v7-focus)}
 </style>
