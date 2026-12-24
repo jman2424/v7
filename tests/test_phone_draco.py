@@ -33,6 +33,9 @@ def draco(monkeypatch, tmp_path):
     monkeypatch.setenv("V7_DRACO_TENANT", "EXAMPLE")
     monkeypatch.setenv("V7_DRACO_CF_ACCOUNT", "a" * 32)
     monkeypatch.setenv("V7_DRACO_CF_TOKEN", "dummy-token")
+    monkeypatch.delenv("V7_DRACO_DAILY_CHARS", raising=False)
+    monkeypatch.setattr(phone_draco, "_paused_until", 0.0)
+    monkeypatch.setattr(phone_draco, "_failures", 0)
     sent = []
 
     def post(url, **kwargs):
@@ -50,10 +53,11 @@ def test_signed_call_plays_draco_and_keeps_disclosure(client, app, configured, d
     xml = ElementTree.fromstring(response.data)
     assert xml.find("Say") is not None  # Required identification still precedes Gather.
     assert xml.find("Gather/Say") is None
-    play = xml.findtext("Gather/Play")
+    plays = [node.text for node in xml.findall("Gather/Play")]
+    play = plays[0]
     assert play and "/channels/phone/audio?clip=" in play
-    assert len(draco) == 1 and draco[0]["speaker"] == "draco"
-    assert draco[0]["text"] not in play
+    assert len(draco) == len(plays) and draco[0]["speaker"] == "draco"
+    assert all(item["text"] not in play for item in draco)
     audio = client.get("/channels/phone/audio?clip=" + play.split("clip=")[1])
     assert audio.status_code == 200 and audio.data == _AUDIO
     assert audio.mimetype == "audio/mpeg" and "no-store" in audio.headers["Cache-Control"]
@@ -83,7 +87,82 @@ def test_media_rejects_unknown_duplicate_and_expired(client, draco, monkeypatch)
     assert client.get("/channels/phone/audio").status_code == 404
     assert client.get("/channels/phone/audio?clip=x&clip=y").status_code == 400
     now = phone_draco.time.time()
-    clip = phone_draco.speak("Hello", "en-GB", "EXAMPLE")
+    clip = phone_draco.speak("Hello", "en-GB", "EXAMPLE")[0]
     assert clip and phone_draco.read_clip(clip) == _AUDIO
     monkeypatch.setattr(phone_draco.time, "time", lambda: now + 100)
     assert client.get("/channels/phone/audio?clip=" + clip).status_code == 404
+
+
+def test_standard_greeting_is_reused_without_a_provider_call(client, app, configured, draco):
+    first = ElementTree.fromstring(phone(client, app).data)
+    made = len(draco)
+    second = ElementTree.fromstring(phone(client, app).data)
+    assert made and len(draco) == made
+    assert len(second.findall("Gather/Play")) == len(first.findall("Gather/Play"))
+    assert second.findtext("Gather/Play") != first.findtext("Gather/Play")
+
+
+def test_replies_are_never_kept_for_reuse(draco):
+    standard = frozenset({"Anything else?"})
+    reply = "Your order for Sam is ready. Anything else?"
+    assert len(phone_draco.speak(reply, "en-GB", "EXAMPLE", standard)) == 2
+    with phone_draco.closing(phone_draco._db()) as db:
+        assert db.execute("SELECT id FROM phrases").fetchall() == [(phone_draco._phrase_id("Anything else?"),)]
+
+
+def test_long_reply_parts_are_made_together_in_order(draco, monkeypatch):
+    gate = phone_draco.threading.Barrier(3, timeout=2)
+
+    def synthesise(text, *_args):
+        gate.wait()  # Only passes when all three parts run at the same time.
+        return b"ID3" + text.encode().ljust(100)
+
+    monkeypatch.setattr(phone_draco, "_synthesise", synthesise)
+    reply = " ".join(f"Sentence number {n} says something useful about the £{n}.50 delivery options today."
+                     for n in range(1, 7))
+    clips = phone_draco.speak(reply, "en-GB", "EXAMPLE")
+    spoken = b" ".join(phone_draco.read_clip(clip)[3:].strip() for clip in clips).decode()
+    assert len(clips) == 3 and spoken == reply
+
+
+def test_one_failed_part_uses_a_single_voice_for_the_whole_reply(draco, monkeypatch):
+    def synthesise(text, *_args):
+        if "second" in text:
+            raise phone_draco._Rejected("provider_timeout")
+        return _AUDIO
+
+    monkeypatch.setattr(phone_draco, "_synthesise", synthesise)
+    reply = "The first part is " + "long " * 20 + "here. The second part fails."
+    assert phone_draco.speak(reply, "en-GB", "EXAMPLE") is None
+
+
+def test_repeated_failures_stop_adding_delay_but_saved_phrases_still_play(draco, monkeypatch):
+    standard = frozenset({"Anything else?"})
+    assert phone_draco.speak("Anything else?", "en-GB", "EXAMPLE", standard)
+    calls = []
+
+    def failing(text, *_args):
+        calls.append(text)
+        raise phone_draco._Rejected("provider_timeout")
+
+    monkeypatch.setattr(phone_draco, "_synthesise", failing)
+    for _ in range(4):
+        assert phone_draco.speak("We open at nine.", "en-GB", "EXAMPLE", standard) is None
+    assert len(calls) == 2
+    assert phone_draco.speak("Anything else?", "en-GB", "EXAMPLE", standard)
+
+
+def test_slow_provider_is_abandoned_at_the_deadline(draco, monkeypatch):
+    release = phone_draco.threading.Event()
+    monkeypatch.setattr(phone_draco, "_TOTAL_SECONDS", 0.1)
+    monkeypatch.setattr(phone_draco, "_synthesise", lambda *_args: release.wait(3) and _AUDIO)
+    started = phone_draco.time.monotonic()
+    assert phone_draco.speak("We open at nine.", "en-GB", "EXAMPLE") is None
+    release.set()
+    assert phone_draco.time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize(("value", "expected"), [("", 3000), ("9000", 9000), ("-1", 3000), ("lots", 3000)])
+def test_daily_character_limit_is_configurable(monkeypatch, value, expected):
+    monkeypatch.setenv("V7_DRACO_DAILY_CHARS", value)
+    assert phone_draco._daily_limit() == expected
