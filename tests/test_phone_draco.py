@@ -111,10 +111,10 @@ def test_replies_are_never_kept_for_reuse(draco):
 
 
 def test_long_reply_parts_are_made_together_in_order(draco, monkeypatch):
-    gate = phone_draco.threading.Barrier(3, timeout=2)
+    gate = phone_draco.threading.Barrier(2, timeout=2)
 
     def synthesise(text, *_args):
-        gate.wait()  # Only passes when all three parts run at the same time.
+        gate.wait()  # Only passes when both parts run at the same time.
         return b"ID3" + text.encode().ljust(100)
 
     monkeypatch.setattr(phone_draco, "_synthesise", synthesise)
@@ -122,7 +122,7 @@ def test_long_reply_parts_are_made_together_in_order(draco, monkeypatch):
                      for n in range(1, 7))
     clips = phone_draco.speak(reply, "en-GB", "EXAMPLE")
     spoken = b" ".join(phone_draco.read_clip(clip)[3:].strip() for clip in clips).decode()
-    assert len(clips) == 3 and spoken == reply
+    assert len(clips) == 2 and spoken == reply
 
 
 def test_one_failed_part_uses_a_single_voice_for_the_whole_reply(draco, monkeypatch):
@@ -166,3 +166,43 @@ def test_slow_provider_is_abandoned_at_the_deadline(draco, monkeypatch):
 def test_daily_character_limit_is_configurable(monkeypatch, value, expected):
     monkeypatch.setenv("V7_DRACO_DAILY_CHARS", value)
     assert phone_draco._daily_limit() == expected
+
+
+def test_signed_call_keeps_draco_when_provider_only_accepts_two_requests(
+    client, app, configured, draco, monkeypatch
+):
+    from routes import business_channel_routes
+
+    reply = " ".join(f"Sentence number {n} says something useful about the £{n}.50 delivery options today."
+                     for n in range(1, 7))
+    original_copy = business_channel_routes.phone_copy
+    monkeypatch.setattr(
+        business_channel_routes, "phone_copy",
+        lambda language, key, **kwargs: reply if key == "question" else original_copy(language, key, **kwargs),
+    )
+    provider_calls = []
+    lock = phone_draco.threading.Lock()
+    gate = phone_draco.threading.Barrier(2, timeout=2)
+
+    def bounded_provider(part, *_args):
+        with lock:
+            provider_calls.append(part)
+            if len(provider_calls) > 2:
+                raise phone_draco._Rejected("provider_timeout")
+        gate.wait()
+        return b"ID3" + part.encode()
+
+    monkeypatch.setattr(phone_draco, "_synthesise", bounded_provider)
+    response = phone(client, app)
+    assert response.status_code == 200
+    xml = ElementTree.fromstring(response.data)
+    assert xml.find("Gather/Say") is None
+    plays = [node.text for node in xml.findall("Gather/Play")]
+    assert len(plays) == len(provider_calls) == 2
+    heard = []
+    for play in plays:
+        assert play
+        clip = client.get("/channels/phone/audio?clip=" + play.split("clip=")[1])
+        assert clip.status_code == 200
+        heard.append(clip.data[3:].decode())
+    assert " ".join(heard) == reply
