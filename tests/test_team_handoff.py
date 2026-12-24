@@ -40,8 +40,10 @@ def test_widget_uses_only_own_configured_team_link_and_omits_in_owner_preview(ap
     assert TEAM not in client.get('/chat_ui?tenant=ALT').text
     reply = client.post('/chat_api?tenant=EXAMPLE', json={'message': 'Please cancel my previous order.'})
     assert reply.status_code == 200
-    assert reply.json['actions'][0] == {'type': 'navigate', 'label': 'Contact the team', 'url': TEAM}
-    assert reply.json['conversation_token'] not in reply.json['actions'][0]['url']
+    first = reply.json['actions'][0]
+    assert {k: first[k] for k in ('type', 'label', 'url')} == {'type': 'navigate', 'label': 'Contact the team', 'url': TEAM}
+    assert isinstance(first.get('click_token'), str) and first['click_token']
+    assert reply.json['conversation_token'] not in first['url']
 
 
 def test_owner_can_save_and_remove_team_route_without_enabling_other_actions(app, client):

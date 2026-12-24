@@ -72,11 +72,11 @@
   .authenticator-card {padding:24px;background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);line-height:1.65}
   h3 {margin:0 0 10px;font-size:var(--v7-text-lg)} p {font-size:var(--v7-text-sm);color:var(--v7-muted)}
   form,label {display:grid;gap:10px} form {max-width:440px;gap:18px}
-  label {font-size:var(--v7-text-sm);font-weight:600} input {min-height:44px;padding:9px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);font:inherit}
+  label {font-size:var(--v7-text-sm);font-weight:600} input {min-height:44px;padding:9px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit}
   .actions {display:flex;flex-wrap:wrap;gap:12px}
   button {padding:11px 17px;border:1px solid var(--v7-accent);border-radius:var(--v7-radius-control);background:var(--v7-accent);color:#fff;font:inherit;cursor:pointer}
   button.secondary {background:var(--v7-surface);color:var(--v7-ink)} button:disabled {opacity:.6;cursor:wait}
-  .qr {display:block;width:220px;max-width:100%;height:auto;background:var(--v7-surface)}
+  .qr {display:block;width:220px;max-width:100%;height:auto;padding:8px;background:#ffffff;border-radius:var(--v7-radius-control)}
   code {display:block;overflow-wrap:anywhere;font-size:var(--v7-text-md);padding:12px;background:var(--v7-tint);border-radius:var(--v7-radius-control)}
-  .note {font-size:var(--v7-text-xs);margin-bottom:0} [role=alert] {color:#a51825}
+  .note {font-size:var(--v7-text-xs);margin-bottom:0} [role=alert] {color:var(--v7-danger)}
 </style>

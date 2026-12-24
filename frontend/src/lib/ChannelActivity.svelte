@@ -58,7 +58,7 @@
   <button class="inline-flex min-h-11 items-center gap-2 rounded-control border border-v7-control-line bg-v7-soft px-3.5 py-2 text-sm font-semibold text-v7-ink" aria-expanded={open} on:click={()=>{open=!open;if(open)void load();}}>Channel activity {open?'−':'+'}</button>
   {#if open}
     <p class="mt-3 text-sm leading-relaxed text-v7-muted">{tenant} · {channel||'All channels'} · Latest 100 matches within 14 days. Use the Channel filter above.</p>
-    {#if channel in configured}<p class="text-sm font-medium text-v7-ink-soft">{channel==='whatsapp'?'Meta':channel} · {configured[channel]?'Configured':'Setup incomplete'} · Local settings only</p>{/if}
+    {#if channel in configured}<p class="text-sm font-medium text-v7-ink-soft">{channel==='whatsapp'?'WhatsApp':channel} · {configured[channel]?'Configured':'Setup incomplete'} · Local settings only</p>{/if}
     <p class="text-xs text-v7-muted">A test or incoming event does not prove reply delivery.</p>
     <form class="my-3 flex flex-wrap items-end gap-2.5" on:submit|preventDefault={load}>
       <label class="grid max-w-full gap-1 text-xs font-semibold text-v7-muted">Status reached<select class="min-h-11 rounded-control border border-v7-control-line bg-v7-surface px-3 py-2 text-sm text-v7-ink" bind:value={status}><option value="">Any</option>

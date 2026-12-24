@@ -113,6 +113,11 @@ def processors(container, tenant: str | None) -> list[dict[str, str]]:
     phone_routes = business_channels.bindings('phone')
     if phone_routes and (tenant is None or tenant in phone_routes.values()):
         result.append({"name": "Twilio", "purpose": "Incoming business calls, speech input and optional transfer to the business team."})
+    draco_tenant = os.getenv("V7_DRACO_TENANT", "").strip()
+    if (draco_tenant and os.getenv("V7_DRACO_CF_ACCOUNT", "").strip()
+            and os.getenv("V7_DRACO_CF_TOKEN", "").strip()
+            and (tenant is None or tenant == draco_tenant)):
+        result.append({"name": "Cloudflare Workers AI (Deepgram Aura-2)", "purpose": "Optional generated voice prompts for opted-in English phone lines; temporary audio clips expire within 90 seconds."})
     if os.getenv("STRIPE_API_KEY", "").strip() and os.getenv("BILLING_PROVIDER", "stripe") == "stripe":
         result.append({"name": "Stripe", "purpose": "Payment checkout, invoicing and subscription administration."})
     for provider, name in (("meta", "Meta WhatsApp"), ("twilio", "Twilio")):

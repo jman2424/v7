@@ -193,11 +193,14 @@ def faq_page():
 
 @bp.get("/pricing")
 def pricing_page():
+    from service import referrals
+
     site_origin = _site_origin()
     return render_template("solution.html", solution=public_pricing(), solutions=SOLUTIONS,
                            slug=None, brand_page=True, pricing_page=True, site_origin=site_origin,
                            subscription_plans=public_plans(), subscription_vat_percent=vat_percent(),
                            public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
+                           referral_offer=referrals.program(current_app.container.settings.BUSINESS_KEY),
                            canonical_url=site_origin + "/pricing")
 
 

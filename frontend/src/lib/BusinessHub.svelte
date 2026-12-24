@@ -22,7 +22,7 @@
   export let pane:Pane|''='';
   export let billingHref='';
   const dispatch=createEventDispatcher<{open:Pane}>();
-  $: progress=channel&&settings?hubStatus(channel,settings[channel],readiness[channel],grants[channel],workerEnabled):null;
+  $: progress=channel&&settings?hubStatus(channel,settings[channel],readiness[channel],grants[channel],workerEnabled,delivery[channel]!=='disconnected'):null;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
   export let initialReview = false;
   let activitySearch='',activityState=initialReview?'needs_review':'';
@@ -36,6 +36,7 @@
   $: dirty=Boolean(savedSettings&&savedSettings!==JSON.stringify(settings))||Boolean(savedDrafts&&savedDrafts!==JSON.stringify(drafts))||Boolean(actionFor);
   let settings: Record<Channel,Preferences>|null = null;
   let grants: Record<Channel,boolean> = {email:false,phone:false};
+  let delivery: Record<string,string> = {};
   let readiness: Record<Channel,{configured:boolean;recipients:string[];in_plan?:boolean;checks?:Record<string,boolean>;provider_cleanup_available?:boolean}> = {email:{configured:false,recipients:[]},phone:{configured:false,recipients:[]}};
   let emailNotice='';
   const operationReasons:Record<string,string>={email_receipt_sent:'V7 automatically acknowledged this email. Review the enquiry and send the customer a substantive reply.',email_human_followup:'A person needs to take over this conversation. Check the customer’s question and the draft before replying.',email_thread_limit:'This thread reached the automatic reply limit. A person needs to check the conversation.',reply_review_required:'Review this draft and check its business details before approving it.',call_followup_required:'The assistant could not complete the request. Review the caller’s message and follow up.',call_reply_timed_out:'The live call ended before a verified reply was ready. Follow up with the caller.',channel_processing_failed:'The enquiry could not be processed safely. Check the connection and prepare a reply manually.',call_transcript_unclear:'The caller was difficult to understand twice. Check the transcript with them before acting.',call_message_received:'A caller left a message for your team. No automatic action was taken.',call_handed_over:'A caller asked to speak to a person and the call was passed to your hand-over number. If nobody answered, a separate message from the caller may follow.',channel_disabled:'Handling was disabled. Review this enquiry manually.',channel_route_changed:'The provider route changed. Ask the operator to check it before sending.',channel_sender_changed:'The verified sender changed. Check the email connection.',channel_invalid_answer:'The reply did not pass validation. Prepare a checked reply manually.',channel_unapproved_link:'An unapproved link was blocked. Use only your verified business links.',send_window_expired:'The safe sending window expired. Check the provider before replying manually.'};
@@ -108,6 +109,7 @@
       if(configurationResult.status==='rejected')throw configurationResult.reason;
       const configuration=configurationResult.value;
       settings = configuration.settings;grants = configuration.grants;readiness = configuration.channels;
+      delivery = configuration.delivery || {};
       workerEnabled = configuration.worker_enabled;
       emailNotice=configuration.email_notice||'';
       if(activityResult.status==='fulfilled')operations=activityResult.value.operations;

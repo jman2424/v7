@@ -74,13 +74,27 @@
     {% if rates.available %}
     <p>GBP conversion reference date: {{ rates.rate_date }}. Rates use the same server pricing snapshot as metering; the conversion rate is saved for each request. No additional exchange-rate deduction is taken from purchased funds.</p>
     <h2>Text processing — GBP per million tokens</h2>
+    {% set active_models = rates.models | selectattr('selectable') | list %}
+    {% set legacy_models = rates.models | rejectattr('selectable') | list %}
     <div class="table-scroll">
       <table>
-        <caption>V7 model usage rates</caption>
+        <caption>Current selectable V7 text model usage rates</caption>
         <thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Cached input</th><th scope="col">Output</th><th scope="col">Cache write</th></tr></thead>
-        <tbody>{% for model in rates.models %}<tr><th scope="row">{{ model.model }}{% if model.long_context %} *{% endif %}</th><td>£{{ model.input }}</td><td>£{{ model.cached }}</td><td>£{{ model.output }}</td><td>£{{ model.cache_write }}</td></tr>{% endfor %}</tbody>
+        <tbody>{% for model in (active_models or rates.models) %}<tr><th scope="row">{{ model.model }}{% if model.long_context %} *{% endif %}</th><td>£{{ model.input }}</td><td>£{{ model.cached }}</td><td>£{{ model.output }}</td><td>£{{ model.cache_write }}</td></tr>{% endfor %}</tbody>
       </table>
     </div>
+    {% if legacy_models %}
+    <details>
+      <summary>Retired legacy model rates (saved configurations remap to gpt-6-luna)</summary>
+      <div class="table-scroll">
+        <table>
+          <caption>Retired legacy text model rates</caption>
+          <thead><tr><th scope="col">Model</th><th scope="col">Input</th><th scope="col">Cached input</th><th scope="col">Output</th><th scope="col">Cache write</th></tr></thead>
+          <tbody>{% for model in legacy_models %}<tr><th scope="row">{{ model.model }}{% if model.long_context %} *{% endif %}</th><td>£{{ model.input }}</td><td>£{{ model.cached }}</td><td>£{{ model.output }}</td><td>£{{ model.cache_write }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
     <p>* For supported long-context models with an input limit above 272,000 tokens, input prices double and output prices increase by 50%. Cached usage and cache writes follow the applicable model's metering rules. Missing or unrecognised usage is held for reconciliation.</p>
     {% if rates.audio %}
     <h2>Audio transcription — GBP per minute</h2>

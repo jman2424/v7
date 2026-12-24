@@ -175,7 +175,9 @@ body:has(#site-cookie-banner:not([hidden])) { padding-block-end: 18rem; }
 .site-cookie-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--v7-space-3); }
 .site-cookie-heading strong { font-family: var(--v7-font-display); font-size: var(--v7-text-lg); font-weight: 600; }
 .site-cookie-banner p { margin: 0; font-size: var(--v7-text-sm); line-height: 1.55; }
-.site-cookie-banner > a { color: var(--v7-accent); font-size: var(--v7-text-sm); text-decoration: underline; }
+.site-cookie-banner > a { color: var(--v7-link); font-size: var(--v7-text-sm); text-decoration: underline; }
+.referral-offer a, .pricing-note a, .pricing-api a { color: var(--v7-link); text-decoration: underline; text-underline-offset: 3px; }
+.referral-offer a:hover, .pricing-note a:hover, .pricing-api a:hover { color: var(--v7-accent-hover); }
 .site-cookie-close {
   display: grid; place-items: center; width: 2.75rem; min-height: 2.75rem; padding: 0;
   border: 0; border-radius: var(--v7-radius-control); background: var(--v7-soft); color: var(--v7-ink-soft); font-size: 1.375rem; line-height: 1;

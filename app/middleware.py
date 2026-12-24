@@ -238,7 +238,10 @@ def install_csrf(app, settings):
         # Webhooks and chat have separate authentication.
         if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint in {'vertex_api', 'meta_social'}:
             return
-        if request.method in {"GET", "HEAD"} and request.path.startswith("/static/"):
+        if request.method in {"GET", "HEAD"} and (
+            request.path.startswith("/static/")
+            or request.path in {"/widget.js", "/channels/phone/audio", "/health", "/healthz", "/ready"}
+        ):
             return
         if "_csrf" not in session:
             session["_csrf"] = secrets.token_urlsafe(32)

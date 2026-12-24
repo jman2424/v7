@@ -18,8 +18,7 @@
   const errors:Record<string,string>={invalid_referral_code:'Enter a valid referral code.',invalid_or_self_referral:'This code is invalid or belongs to your own business.',referral_already_accepted:'This business or owner has already accepted a referral.',referral_program_disabled:'New referrals are currently disabled.',referral_requires_new_business_before_checkout:'Accept a referral before your first checkout. Existing or complimentary businesses cannot claim a welcome discount.',referral_does_not_stack_with_existing_discount:'Your existing discount stays in place. This reward remains available.',active_paid_subscription_required:'An active paid subscription is needed to apply a renewal reward.',no_available_referral_reward:'No subscription reward is available.'};
   async function shareLink(){
     if(!data?.link)return;
-    try { data = await read() as Report; }
-    catch { error='Could not refresh your referral link. Please try again.'; return; }
+    error='';
     try { await navigator.clipboard.writeText(data.link); message='Referral link copied.'; }
     catch { const field=document.getElementById('referral-link') as HTMLInputElement|null; field?.focus();field?.select();message='Select and copy your referral link.'; }
   }

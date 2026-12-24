@@ -32,7 +32,7 @@
 <section class="chart" aria-label={title}>
   <h3>{title}</h3>
   {#if range.length}<p class="range">{labelText(range[0])}{range.length>1?' – '+labelText(range[range.length-1]):''}</p>{/if}
-  <div class="legend">{#each series as line,index}<span style:color={line.color}>{index%2?'┄':'━'} {line.name}</span>{/each}</div>
+  <div class="legend">{#each series as line,index}<span><span aria-hidden="true" style:color={line.color}>{index%2?'┄':'━'}</span> {line.name}</span>{/each}</div>
   {#if values.length && labels.length}
     <p class="axis">{yAxis}</p>
     <div bind:clientWidth={width}><svg viewBox={'0 0 '+plotWidth+' 184'} role="img" aria-label={title+' · '+periodLabel+' · '+yAxis+' · '+exactValuesLabel}>

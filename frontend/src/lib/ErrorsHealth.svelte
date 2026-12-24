@@ -161,7 +161,7 @@
   tbody th { font-weight:500; }
   tbody tr:last-child :is(th,td) { border-bottom:0; }
   tbody tr:hover { background:var(--v7-canvas,var(--v7-canvas)); }
-  .failure { color:#a92b34; background:var(--v7-danger-soft); padding:12px 14px; border-radius:var(--v7-radius-control); border:1px solid var(--v7-danger-line); }
+  .failure { color:var(--v7-danger); background:var(--v7-danger-soft); padding:12px 14px; border-radius:var(--v7-radius-control); border:1px solid var(--v7-danger-line); }
   .note { font-size:var(--v7-text-xs); margin-top:18px; }
   .loading,.empty { padding:12px 14px; background:var(--v7-canvas,var(--v7-canvas)); border-radius:var(--v7-radius-control); font-size:var(--v7-text-sm); }
   .loading { margin:0; color:var(--v7-link); background:var(--v7-soft,var(--v7-tint)); }

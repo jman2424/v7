@@ -9,7 +9,7 @@ document.querySelectorAll('a[href="#demo"]').forEach((link) => {
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       block: "start"
     });
-    demo.querySelector("iframe, a")?.focus({ preventScroll: true });
+    demo.querySelector("iframe, button, a")?.focus({ preventScroll: true });
   });
 });
 

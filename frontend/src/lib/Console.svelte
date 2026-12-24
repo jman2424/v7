@@ -1984,7 +1984,7 @@
         {#if canViewCosts && isPlatform}
           {#key tenant}{#await import('./ApiUsage.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedApiUsage}<svelte:component this={loadedApiUsage.default} {tenant} {csrf} {isPlatform} apiPrefix={import.meta.env.DEV ? '/api' : ''} />{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
         {:else}
-          <section class="surface"><div class="surface-body"><p>Your business owner must grant permission to view API usage and costs.</p></div></section>
+          <section class="surface"><div class="surface-body"><p>{isOwner ? 'API usage and cost telemetry is restricted to platform administrators.' : 'Your business owner must grant permission to view API usage and costs.'}</p></div></section>
         {/if}
       {/if}
       {#if section === 'budget' && canViewCosts}
@@ -2002,7 +2002,7 @@
             {#if widgetDirty}<span>Unsaved changes</span>{/if}
             <a href={'/chat_ui?tenant='+encodeURIComponent(tenant)} target="_blank" rel="noopener noreferrer">Open live chat ↗</a>
           </div>
-          {#if mayControlChannels&&canEditWidget}{#key tenant}{#await import('./ChannelTools.svelte') then tools}<svelte:component this={tools.default} {tenant} {csrf} channel="web" apiPrefix={import.meta.env.DEV?'/api':''}/>{/await}{/key}{/if}
+          {#if mayControlChannels&&canEditWidget}{#key tenant}{#await import('./ChannelTools.svelte') then tools}<svelte:component this={tools.default} {tenant} {csrf} channel="web" apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">Delivery controls could not be loaded. Reload the page to try again.</p>{/await}{/key}{/if}
           {#if widgetView === 'appearance'}
             {#key tenant}{#await import('./WidgetDesigner.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedWidgetDesigner}<svelte:component this={loadedWidgetDesigner.default} {tenant} {previewTheme} bind:widget saving={widgetSaving} canEdit={canEditWidget} dirty={widgetDirty} status={formStatus} error={formError} on:save={saveWidget}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}
           {:else if widgetView === 'test'}
@@ -2355,18 +2355,18 @@
   }
   @keyframes destination-enter{from{opacity:.7;transform:translateY(2px)}to{opacity:1;transform:translateY(0)}}
 
-  .mfa-qr{display:block;width:240px;max-width:100%;height:auto;margin:auto;background:var(--v7-surface)}.mfa-key{display:block;overflow-wrap:anywhere;margin:12px 0}
-  .activation-notice {display:flex;align-items:center;gap:14px;padding:16px 20px;margin-bottom:20px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);color:var(--v7-brand)}
+  .mfa-qr{display:block;width:240px;max-width:100%;height:auto;margin:auto;padding:8px;background:#ffffff;border-radius:var(--v7-radius-control)}.mfa-key{display:block;overflow-wrap:anywhere;margin:12px 0}
+  .activation-notice {display:flex;align-items:center;gap:14px;padding:16px 20px;margin-bottom:20px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);color:var(--v7-ink)}
   .activation-notice>div {flex:1;min-width:0}.activation-notice strong {font-size:var(--v7-text-xs);font-weight:700}.activation-notice p {margin:5px 0 0;font-size:var(--v7-text-xs);line-height:1.6;color:var(--v7-muted)}
-  .activation-icon {display:grid;place-items:center;width:35px;height:35px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);flex:none}.activation-icon svg {width:19px;height:19px;fill:none;stroke:var(--v7-brand);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
-  .activation-notice a {display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:44px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);font-size:var(--v7-text-xs);font-weight:700;color:var(--v7-brand);text-decoration:none;flex:none;background:var(--v7-surface)}.activation-notice a:hover {background:var(--v7-tint)}.activation-notice a:focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
+  .activation-icon {display:grid;place-items:center;width:35px;height:35px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);background:var(--v7-tint);flex:none}.activation-icon svg {width:19px;height:19px;fill:none;stroke:var(--v7-link);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  .activation-notice a {display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:44px;border:1px solid var(--v7-tint-line);border-radius:var(--v7-radius-panel);font-size:var(--v7-text-xs);font-weight:700;color:var(--v7-link);text-decoration:none;flex:none;background:var(--v7-surface)}.activation-notice a:hover {background:var(--v7-tint)}.activation-notice a:focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
   @media(max-width:650px){.activation-notice{flex-wrap:wrap;align-items:flex-start;padding:15px}.activation-notice>div{flex-basis:calc(100% - 50px)}.activation-notice a{margin-inline-start:49px;min-height:40px}}
   .cookie-login-trigger {min-height:44px;padding:0;border:0;background:transparent;color:var(--v7-link);font:inherit;cursor:pointer}
   .cookie-login-trigger:hover {text-decoration:underline;text-underline-offset:3px}
   .cookie-login-trigger:focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
   .workspace-content { min-width:0; padding:0; margin:0; border:0; }
   .workspace-progress,.workspace-retry { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-bottom:20px; padding:14px 18px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-panel); }
-  .workspace-progress { justify-content:flex-start; color:var(--v7-brand); background:var(--v7-soft); font-size:var(--v7-text-sm); }
+  .workspace-progress { justify-content:flex-start; color:var(--v7-ink); background:var(--v7-soft); font-size:var(--v7-text-sm); }
   .workspace-retry p { margin:0; font-size:var(--v7-text-sm); line-height:1.6; }
   .workspace-retry button { flex-shrink:0; }
   .loading-indicator { width:16px; height:16px; flex-shrink:0; border:2px solid var(--v7-tint-line); border-top-color:var(--v7-accent); border-radius:50%; animation:workspace-spin .8s linear infinite; }
@@ -2385,7 +2385,7 @@
   input, textarea, select { width: 100%; min-width: 0; max-width: 100%; min-height: 40px; padding: 9px 10px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); color: var(--v7-ink); background: var(--v7-surface); font-weight: 400; }
   textarea { min-height: 84px; resize: vertical; line-height: 1.45; }
   input:focus, textarea:focus, select:focus { outline: 3px solid var(--v7-focus-ring); border-color: var(--v7-accent); }
-  .primary, .secondary { min-height: 38px; border-radius: var(--v7-radius-control); padding: 0 14px; font-weight: 700; font-size: var(--v7-text-sm); }
+  .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; min-height: 38px; border-radius: var(--v7-radius-control); padding: 0 14px; font-weight: 700; font-size: var(--v7-text-sm); }
   .primary { border: 1px solid var(--v7-accent); background: var(--v7-accent); color: #fff; }
   .primary:hover { background: var(--v7-accent-hover); }
   .secondary { border: 1px solid var(--v7-control-line); background: var(--v7-surface); color: var(--v7-ink); }
@@ -2490,7 +2490,7 @@
   .profile-wide, .profile-footer { grid-column: 1 / -1; }
   .agent-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .agent-starter { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--v7-tint-line); border-radius: var(--v7-radius-panel); background: var(--v7-tint); }
-  .agent-starter h3 { margin: 0; color: var(--v7-brand); font-size: var(--v7-text-md); }
+  .agent-starter h3 { margin: 0; color: var(--v7-ink); font-size: var(--v7-text-md); }
   .agent-starter p { margin: 6px 0 0; color: var(--v7-muted); font-size: var(--v7-text-sm); line-height: 1.5; }
   .agent-starter-controls { display: flex; align-items: end; gap: 12px; }
   .agent-starter-controls label { flex: 1; min-width: 0; }
@@ -2582,8 +2582,8 @@
   label {font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-ink)}
   small,.field-note,.form-status {color:var(--v7-muted);line-height:1.6}
   .eyebrow {color:var(--v7-link)}
-  .notice {background:var(--v7-soft);color:var(--v7-brand);border:1px solid var(--v7-tint-line);padding:12px;border-radius:var(--v7-radius-control)}
-  .notice.error {background:var(--v7-danger-soft);color:var(--v7-danger);border-color:#f1c5c6}
+  .notice {background:var(--v7-soft);color:var(--v7-ink);border:1px solid var(--v7-tint-line);padding:12px;border-radius:var(--v7-radius-control)}
+  .notice.error {background:var(--v7-danger-soft);color:var(--v7-danger);border-color:var(--v7-danger)}
   .skip-link {position:fixed;inset-inline-start:16px;top:12px;z-index:100;transform:translateY(-200%);padding:12px 18px;background:var(--v7-soft);color:var(--v7-link);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);font-weight:600}
   .skip-link:focus {transform:translateY(0)}
   .metric-grid {padding:0;gap:0;border-bottom:1px solid var(--v7-line)}
@@ -2592,7 +2592,7 @@
   .metric-grid strong {font-size:var(--v7-text-figure);color:var(--v7-ink);font-variant-numeric:tabular-nums;letter-spacing:-.04em;font-weight:650}
   .metric-grid small,.list-heading span {color:var(--v7-muted)}
   .funnel-strip {margin:18px 22px 0;padding:10px 8px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);background:var(--v7-canvas)}
-  .count-label {padding:6px 10px;background:var(--v7-soft);border-color:var(--v7-line);color:var(--v7-brand)}
+  .count-label {padding:6px 10px;background:var(--v7-soft);border-color:var(--v7-line);color:var(--v7-ink)}
   .operator-panel {padding:22px;border-radius:var(--v7-radius);background:var(--v7-surface);border-color:var(--v7-line)}
   .operator-panel p:not(.eyebrow) {color:var(--v7-muted);line-height:1.6}
   .account-row strong {color:var(--v7-ink)}

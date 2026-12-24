@@ -61,18 +61,17 @@
   </header>
   <main id="main-content" class="policy">
     <h1>{{ 'Application and service terms' if terms else 'Acceptable Use Policy' }}</h1>
-    {% if terms %}<p>Service terms version: {{ application_terms_version }}. These purchase terms apply to new purchases after publication; previously accepted terms and legally protected rights remain in force for earlier purchases.</p>{% endif %}
+    {% if terms %}<p>Application and service terms version: {{ application_terms_version }}. These terms apply to business accounts using Vertex Seven and new purchases after publication; previously accepted terms and legally protected rights remain in force for earlier purchases.</p>{% endif %}
     {% if not policy.intake_enabled %}<p role="note">New business applications are currently paused.</p>{% endif %}
     {% if not terms %}
     <p>Policy version: {{ policy.policy_version }}</p>
     {% for paragraph in policy.policy.split('\n') %}{% if paragraph.strip() %}<p>{{ paragraph }}</p>{% endif %}{% endfor %}
-    <h2>Human review and corrections</h2>
-    <p>Applications are reviewed personally by an authorised platform operator. Optional AI-generated public-source research is advisory and cannot approve or reject an application. A lack of identified concerns does not establish eligibility.</p>
+    <h2>Screening, human review and corrections</h2>
+    <p>Eligible standard businesses can be approved automatically when auto-screening is enabled, while flagged or mixed activities are reviewed personally by an authorised platform operator. Optional AI-generated public-source research is advisory and cannot approve or reject an application. A lack of identified concerns does not establish eligibility.</p>
     <p>Use your signed-in application page to correct business information, answer a request for clarification or request reconsideration. Customer-facing updates do not include confidential reviewer notes.</p>
     <h2>Agent activities</h2>
     <p>Business approval is separate from permissions for each agent activity. Integrations, transactions and customer data remain subject to the relevant access, consent and approval controls.</p>
     {% else %}
-    <p>Application terms version: {{ application_terms_version }}. These terms apply to business accounts using Vertex Seven and the services described below.</p>
     <h2>Applying and approval</h2>
     <p>An application is not a subscription or a promise of service. Submit accurate business activities and intended use. No application payment is taken. Approval is required before your first purchase: eligible standard businesses can be approved automatically when auto-screening is enabled, while flagged or mixed activities are reviewed manually. You can correct details and request reconsideration without another account.</p>
     <h2>Subscription and AI processing charges</h2>

@@ -9,7 +9,7 @@ select { display: block; width: 100%; margin-block-start: var(--v7-space-2); bac
 button { margin: var(--v7-space-2) var(--v7-space-2) 0 0; border-color: var(--v7-brand); background: var(--v7-brand); color: var(--v7-on-brand); font-weight: 650; }
 button:hover { background: var(--v7-accent); border-color: var(--v7-accent); }
 button[value=cancel] { background: var(--v7-surface); color: var(--v7-danger); border-color: var(--v7-danger); }
-button[value=cancel]:hover { background: #fbeceb; }
+button[value=cancel]:hover { background: var(--v7-danger-soft); }
 button:disabled { opacity: 0.6; cursor: wait; }
 input { min-width: 1.25rem; min-height: 1.25rem; vertical-align: middle; accent-color: var(--v7-accent); }
 [role=status] { padding: var(--v7-space-4); border-radius: var(--v7-radius-control); background: var(--v7-tint); overflow-wrap: anywhere; }

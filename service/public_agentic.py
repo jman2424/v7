@@ -274,22 +274,26 @@ def _format_plan_summary_lines() -> list[str]:
         monthly = _format_gbp_whole_or_pence(int(plan["monthly_pence"]))
         setup = _format_gbp_whole_or_pence(int(plan["setup_pence"]))
         if vat:
-            monthly_vat = f"£{int(plan['monthly_pence']) * (100 + VAT_PERCENT) / 10000:.2f}"
-            price_text = f"{monthly}/month before VAT ({monthly_vat}/month incl. {VAT_PERCENT}% VAT)"
+            monthly_vat = f"£{int(plan['monthly_pence']) * (100 + vat) / 10000:.2f}"
+            price_text = f"{monthly}/month before VAT ({monthly_vat}/month incl. {vat}% VAT)"
             setup_text = f"{setup} optional one-time assistance before VAT"
         else:
             price_text = f"{monthly}/month (no VAT currently added)"
             setup_text = f"{setup} optional one-time assistance"
         status_note = "" if plan.get("purchasable", True) else " [Coming soon]"
+        locations_count = int(plan["locations"])
+        staff_count = int(plan["staff"])
+        locations_label = "location" if locations_count == 1 else "locations"
+        staff_label = "staff account" if staff_count == 1 else "staff accounts"
         lines.append(
             f"- **{plan['name']}**{status_note}: {price_text}; {setup_text}; "
-            f"channels: {plan['channel_summary']}; up to {plan['locations']} location(s), "
-            f"{plan['staff']} staff account(s); {plan['business_number_note']}"
+            f"channels: {plan['channel_summary']}; up to {locations_count} {locations_label}, "
+            f"{staff_count} {staff_label}; {plan['business_number_note']}"
         )
     packs = ", ".join(_format_gbp_whole_or_pence(pence) for pence in PUBLIC_AI_TOPUP_PENCE)
-    vat_credit_note = f" (before {VAT_PERCENT}% VAT)" if vat else " (no VAT currently added)"
+    vat_credit_note = f" (before {vat}% VAT)" if vat else " (no VAT currently added)"
     lines.append(
-        f"- **Prepaid AI processing credit**: purchased separately in {packs} packs{vat_credit_note}. "
+        f"- **Prepaid AI processing credit**: purchased separately in one-time or optional monthly scheduled {packs} packs{vat_credit_note}. "
         "No AI credit is included in the monthly subscription; paid requests pause when balance cannot "
         "cover the next call; automatic recharge is off unless explicitly authorised and available."
     )

@@ -45,7 +45,7 @@
 .demo-launch { display: grid; justify-items: start; gap: var(--v7-space-4); padding: var(--v7-space-5); border-radius: var(--v7-radius-panel); background: var(--v7-brand); }
 .demo-launch p { font-size: var(--v7-text-md); line-height: 1.55; color: var(--v7-on-brand); max-width: 36ch; }
 .live-widget-unavailable { padding: var(--v7-space-5); border-radius: var(--v7-radius-panel); background: var(--v7-surface); color: var(--v7-ink); }
-.live-widget-unavailable a { color: var(--v7-accent); text-decoration: underline; }
+.live-widget-unavailable a { color: var(--v7-link); text-decoration: underline; }
 
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 > span { animation: hero-line 0.9s var(--v7-ease-out) both; }
@@ -140,7 +140,7 @@
 .plan-price small { font-family: var(--v7-font-body); font-size: var(--v7-text-sm); font-weight: 500; letter-spacing: 0; color: var(--v7-muted); }
 .plan-setup { margin-block-start: var(--v7-space-3); font-size: 0.9375rem; font-weight: 600; }
 .plan-ai-plus { margin-block-start: 0.5rem; font-size: var(--v7-text-sm); color: var(--v7-muted); line-height: 1.45; }
-.plan-ai-plus strong { color: var(--v7-accent); font-weight: 700; }
+.plan-ai-plus strong { color: var(--v7-link); font-weight: 700; }
 .plan-tax { margin-block-start: 0.25rem; font-size: var(--v7-text-sm); color: var(--v7-muted); }
 .plan-tax strong { color: var(--v7-ink-soft); font-weight: 650; }
 .plan-highlights { display: grid; gap: var(--v7-space-3); margin: var(--v7-space-5) 0 0; padding: var(--v7-space-5) 0 0; list-style: none; border-block-start: 1px solid var(--v7-line); font-size: 0.9375rem; }

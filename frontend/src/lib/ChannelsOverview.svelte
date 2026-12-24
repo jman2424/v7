@@ -24,7 +24,7 @@
   const unknown=():ChannelStatus=>({state:'unknown',title:'Status unavailable',next:'Open the channel to check it',pane:null,steps:[]});
   async function load() {
     loading=true;
-    const hub=available.includes('phone')||available.includes('email')?read('business-channels').catch(()=>null):null;
+    const hub=available.length?read('business-channels').catch(()=>null):null;
     await Promise.all(available.map(async channel=>{
       let status=unknown();
       try {

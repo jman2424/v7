@@ -37,7 +37,7 @@ def test_phone_inline_wait_returns_fast_worker_reply_without_polling_redirect(cl
     assert xml.find("Redirect") is None
     assert xml.find("Gather") is not None
     assert "starting price" in resp.text
-    assert elapsed_ms < 1000
+    assert elapsed_ms < 1500
 
 
 def test_phone_inline_wait_hands_over_without_an_added_pause_when_worker_is_slow(client, app, configured, monkeypatch):

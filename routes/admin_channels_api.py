@@ -202,7 +202,8 @@ def register_channel_routes(
             if selected in ('phone', 'email'):
                 configured[selected] = readiness(container, tenant)['channels'][selected]['configured']
             elif selected == 'whatsapp':
-                configured[selected] = setup_status(container, tenant)['providers']['meta']['configured']
+                providers = setup_status(container, tenant)['providers']
+                configured[selected] = any(p.get('configured') for p in providers.values())
             response = jsonify(traces=channel_activity.listing(tenant, selected, start, request.args.get('status', '')),
                                configured=configured)
             response.headers['Cache-Control'] = 'no-store'
@@ -276,6 +277,11 @@ def register_channel_routes(
         # Stable key and frozen payload protect against double clicks, timeouts and
         # forged customer-supplied action IDs. This endpoint never sends a reply.
         try:
+            existing = operations.get(tenant, operation_id)
+            if existing is None:
+                abort(404)
+            if existing['conversation_id'] == 'platform-support':
+                abort(403)
             _call_audit_operation(tenant, operation_id, 'business.operation.action', 'approved')
             job = operations.begin_action(tenant, operation_id, data['version'], data['action'])
         except LookupError:

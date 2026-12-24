@@ -79,7 +79,7 @@
   button,.button {display:inline-block;justify-self:start;min-height:44px;box-sizing:border-box;padding:12px 16px;border:1px solid var(--v7-accent);border-radius:var(--v7-radius-panel);background:var(--v7-accent);color:white;font:600 14px system-ui;cursor:pointer;text-decoration:none}
   button:disabled {opacity:.6;cursor:wait} .secondary {background:var(--v7-surface);color:var(--v7-link)} a {color:var(--v7-link)}
   .actions {display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:16px 0}
-  .result img {display:block;width:min(320px,100%);height:auto;margin:20px auto;background:var(--v7-surface);padding:12px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);}
+  .result img {display:block;width:min(320px,100%);height:auto;margin:20px auto;background:#ffffff;padding:12px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);}
   .error {color:var(--v7-danger)} :is(button,a,input,textarea):focus-visible {outline:3px solid var(--v7-focus);outline-offset:3px}
   @media(max-width:600px) {.panel{padding:16px}}
 </style>

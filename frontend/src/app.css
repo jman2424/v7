@@ -47,7 +47,7 @@ body { margin: 0; min-width: 320px; font-size: var(--v7-text-sm); line-height: 1
 ::placeholder { color: var(--v7-muted); opacity: .78; }
 h1, h2 { font-family: var(--v7-font-display); letter-spacing: -0.025em; }
 h1,h2,h3,h4 { text-wrap: balance; }
-input,select,textarea { min-width:0; transition: border-color .15s, box-shadow .15s, background-color .15s; }
+input:not([type='checkbox']):not([type='radio']),select,textarea { min-width:0; background-color: var(--v7-surface); color: var(--v7-ink); transition: border-color .15s, box-shadow .15s, background-color .15s; }
 button,a,input,select,textarea { -webkit-tap-highlight-color:transparent; }
 table { font-variant-numeric: tabular-nums; }
 dialog { max-width:min(620px,calc(100vw - 28px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:24px;color:var(--v7-ink);box-shadow:var(--v7-elevation-menu); }
@@ -64,7 +64,7 @@ dialog::backdrop { background:#132a2266; backdrop-filter: blur(2px); }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, transform .14s var(--v7-ease-out); }
 button:disabled { cursor: default; opacity: .6; }
-a { text-underline-offset: .2em; }
+a { color: var(--v7-link); text-underline-offset: .2em; }
 :focus-visible { outline: 3px solid var(--v7-focus); outline-offset: 3px; }
 input, select, textarea { accent-color: var(--v7-accent); }
 input[type=checkbox] { flex-shrink: 0; }
