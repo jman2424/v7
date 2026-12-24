@@ -21,8 +21,19 @@ Calls accept speech or a single DTMF digit. Pressing 0 passes the call to the bu
 and does not promise a callback. The signed
 continuation fixes that turn to review mode, including if an operator later
 switches the business to automatic mode. Review messages never invoke the model.
-One retry is allowed after silence; repeated silence ends without creating a
-fictional enquiry. Automatic calls still speak only validated, completed replies.
+An empty opening or team message gets one retry. During an automatic conversation,
+V7 gives the caller a final warning and another 12 seconds before closing for
+silence. Repeated low-confidence speech still goes to review. The caller can
+then try a fresh question unless the business has configured an automatic transfer
+or a limit has been reached. A missed automatic transfer uses a fresh turn for
+the message so it cannot collide with the question that caused the transfer.
+
+In English, callers can ask V7 to wait, check the line or repeat its last
+verified answer up to twice per turn. A request to wait allows 20 seconds for
+the caller to start speaking. These requests do not spend a new question or
+authorize a callback. Confirming or cancelling an optional callback returns the
+caller to the conversation. An uncertain goodbye prompts a clarification.
+Press 9 to finish immediately. The existing 12-operation call limit remains.
 Polls bind the job to its stored call and turn; model timeouts keep the existing
 bounded team-review fallback. No audio recordings or outbound calls are added.
 
@@ -45,6 +56,11 @@ to the standard voice where it does not. Twilio lists generative voices as a
 public beta and charges more for them. `standard` keeps the earlier voices.
 The dashboard test reads replies with the browser's own voice, so only a real
 call plays the selected voice.
+
+When a pending answer has taken at least 1.5 seconds, the next polling response
+acknowledges the wait once. The signed continuation carries that decision.
+V7 records a content-free reason when it sends an instruction to end the call.
+Carrier disconnects and caller hang-ups are outside that signal.
 
 The call webhook waits up to five seconds for the queued reply before asking
 Twilio to poll again. At most half of the web threads may wait at once; further
