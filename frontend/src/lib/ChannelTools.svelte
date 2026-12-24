@@ -7,7 +7,7 @@
   type State = {mode:string; email?:string; revision:string};
   let state: State | undefined;
   let email='', notice='', saving=false;
-  const headers = {'Content-Type':'application/json','X-CSRF-Token':csrf};
+  const headers = () => ({'Content-Type':'application/json','X-CSRF-Token':csrf});
   const api = (route:string) => apiPrefix+'/admin/api/'+route+'?tenant='+encodeURIComponent(tenant);
   const widget = channel==='web';
   async function update(mode?:string) {
@@ -17,8 +17,8 @@
     saving=true;
     notice='';
     try {
-      const response=await fetch(api('channel-control/'+channel),mode?{method:'PUT',headers,body:JSON.stringify({mode,email,confirm,revision:state?.revision})}:{});
-      if (!response.ok) throw new Error(response.status===409?'Another owner changed the setting. Reload before saving.':'Check the public address and your owner access.');
+      const response=await fetch(api('channel-control/'+channel),mode?{method:'PUT',headers:headers(),body:JSON.stringify({mode,email,confirm,revision:state?.revision})}:{});
+      if (!response.ok) throw new Error(!mode?'Could not load delivery controls.':response.status===409?'Another owner changed the setting. Reload before saving.':'Check the public address and your owner access.');
       state=await response.json();
       email=state?.email||'';
       notice=mode?'Saved. Changes apply to new requests.':'';

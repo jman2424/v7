@@ -66,6 +66,12 @@
 </div>
 
 <style>
-  .channel-page{display:grid;gap:20px;min-width:0}.channel-page>div{min-width:0}.panes{display:flex;gap:4px;overflow-x:auto;padding:4px;border-radius:var(--v7-radius-panel);background:var(--v7-soft);width:fit-content;max-width:100%;box-sizing:border-box}
-  .panes button{flex:none;min-height:44px;padding:8px 16px;border:0;border-radius:var(--v7-radius-control);background:none;color:var(--v7-ink-soft);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}.panes button.active{background:var(--v7-surface);color:var(--v7-ink);box-shadow:0 1px 2px #12352a1f}.panes button:focus-visible{outline:3px solid var(--v7-focus);outline-offset:-3px}
+  .channel-page{display:grid;gap:20px;min-width:0}
+  .channel-page>div{min-width:0}
+  .panes{display:flex;gap:6px;overflow-x:auto;padding:5px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);width:fit-content;max-width:100%;box-sizing:border-box}
+  .panes button{flex:none;min-height:44px;padding-block:8px;padding-inline:16px;border:1px solid transparent;border-radius:var(--v7-radius-control);background:transparent;color:var(--v7-muted);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer;transition:background-color .15s var(--v7-ease-out),color .15s var(--v7-ease-out),border-color .15s var(--v7-ease-out)}
+  .panes button:hover{background:var(--v7-soft);color:var(--v7-ink)}
+  .panes button.active{background:var(--v7-mint-soft);border-color:var(--v7-mint-line);color:var(--v7-on-mint);font-weight:650}
+  .panes button:focus-visible{outline:3px solid var(--v7-focus);outline-offset:2px}
+  @media(prefers-reduced-motion:reduce){.panes button{transition:none}}
 </style>

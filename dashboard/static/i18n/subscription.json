@@ -929,7 +929,14 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "Analytics covers our public pages only, never your workspace or customer chat.",
     "Answers come from your saved business information.": "Answers come from your saved business information.",
-    "Setup and billing support": "Setup and billing support"
+    "Setup and billing support": "Setup and billing support",
+    "Business approval is required before this purchase. Open My application.": "Business approval is required before this purchase. Open My application.",
+    "Activate your business subscription before setting up monthly AI credit.": "Activate your business subscription before setting up monthly AI credit.",
+    "A monthly AI credit checkout is already pending. Complete or cancel it before starting another.": "A monthly AI credit checkout is already pending. Complete or cancel it before starting another.",
+    "AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.": "AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.",
+    "New website conversations are paused until the next billing period. Existing conversations can continue.": "New website conversations are paused until the next billing period. Existing conversations can continue.",
+    "Paid AI requests are paused because your prepaid AI credit cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.": "Paid AI requests are paused because your prepaid AI credit cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.",
+    "Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.": "Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available."
   },
   "es": {
     "Choose the provider for your setup request.": "Elige el proveedor para tu solicitud.",
@@ -1861,7 +1868,14 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "Las cookies esenciales mantienen tu sesión. Lo demás lo decides tú. Sin cookies publicitarias.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "El análisis cubre solo nuestras páginas públicas, nunca tu espacio ni el chat.",
     "Answers come from your saved business information.": "Las respuestas salen de la información guardada de tu negocio.",
-    "Setup and billing support": "Ayuda con la configuración y la facturación"
+    "Setup and billing support": "Ayuda con la configuración y la facturación",
+    "Business approval is required before this purchase. Open My application.": "Se requiere la aprobación del negocio antes de esta compra. Abre Mi solicitud.",
+    "Activate your business subscription before setting up monthly AI credit.": "Activa tu suscripción empresarial antes de configurar el crédito mensual de IA.",
+    "A monthly AI credit checkout is already pending. Complete or cancel it before starting another.": "Ya hay un pago mensual de crédito de IA pendiente. Complétalo o cancélalo antes de iniciar otro.",
+    "AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.": "El pago de crédito de IA no está disponible en este momento. Actualiza los pagos o contacta con el administrador de la plataforma.",
+    "New website conversations are paused until the next billing period. Existing conversations can continue.": "Las nuevas conversaciones del sitio web están en pausa hasta el próximo periodo de facturación. Las conversaciones existentes pueden continuar.",
+    "Paid AI requests are paused because your prepaid AI credit cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.": "Las solicitudes de IA de pago están en pausa porque tu crédito prepagado de IA no puede cubrir de forma segura la solicitud o se desconoce su coste. El conocimiento guardado del negocio sigue disponible.",
+    "Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.": "El crédito adquirido se acumula. La recarga automática permanece desactivada salvo autorización explícita y disponibilidad en la plataforma, y el crédito se añade solo cuando Stripe confirma el pago. Si el crédito no cubre una solicitud, la IA de pago se pausa y siguen disponibles las respuestas de conocimiento guardado."
   },
   "fr": {
     "Choose the provider for your setup request.": "Choisissez le fournisseur pour votre demande.",
@@ -2793,7 +2807,14 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "Les cookies essentiels vous gardent connecté. Le reste dépend de vous. Aucun cookie publicitaire.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "L’analyse couvre seulement nos pages publiques, jamais votre espace ni le chat.",
     "Answers come from your saved business information.": "Les réponses viennent des informations enregistrées de votre entreprise.",
-    "Setup and billing support": "Aide à la configuration et à la facturation"
+    "Setup and billing support": "Aide à la configuration et à la facturation",
+    "Business approval is required before this purchase. Open My application.": "L’approbation de l’entreprise est requise avant cet achat. Ouvrez Ma demande.",
+    "Activate your business subscription before setting up monthly AI credit.": "Activez votre abonnement professionnel avant de configurer le crédit IA mensuel.",
+    "A monthly AI credit checkout is already pending. Complete or cancel it before starting another.": "Un paiement mensuel de crédit IA est déjà en attente. Terminez-le ou annulez-le avant d’en lancer un autre.",
+    "AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.": "Le paiement de crédit IA est actuellement indisponible. Actualisez les paiements ou contactez l’administrateur de la plateforme.",
+    "New website conversations are paused until the next billing period. Existing conversations can continue.": "Les nouvelles conversations sur le site web sont en pause jusqu’à la prochaine période de facturation. Les conversations existantes peuvent continuer.",
+    "Paid AI requests are paused because your prepaid AI credit cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.": "Les requêtes IA payantes sont en pause car votre crédit IA prépayé ne peut pas couvrir la requête en toute sécurité ou son coût est inconnu. Les connaissances enregistrées de l’entreprise restent disponibles.",
+    "Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.": "Le crédit acheté est reporté. La recharge automatique reste désactivée sauf autorisation explicite et disponibilité sur la plateforme, et le crédit est ajouté uniquement après confirmation du paiement par Stripe. Lorsque le crédit ne couvre pas une requête, l’IA payante se met en pause et les réponses issues des connaissances enregistrées restent disponibles."
   },
   "ar": {
     "Choose the provider for your setup request.": "اختر مزود الخدمة لطلبك.",
@@ -3725,6 +3746,13 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "ملفات الارتباط الأساسية تبقيك مسجلًا. والباقي اختيارك. لا توجد ملفات إعلانية.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "تشمل التحليلات صفحاتنا العامة فقط، ولا تشمل مساحة عملك أو محادثات العملاء.",
     "Answers come from your saved business information.": "تأتي الإجابات من معلومات نشاطك المحفوظة.",
-    "Setup and billing support": "دعم الإعداد والفوترة"
+    "Setup and billing support": "دعم الإعداد والفوترة",
+    "Business approval is required before this purchase. Open My application.": "موافقة النشاط التجاري مطلوبة قبل هذه العملية. افتح طلبي.",
+    "Activate your business subscription before setting up monthly AI credit.": "فعّل اشتراك نشاطك التجاري قبل إعداد رصيد الذكاء الاصطناعي الشهري.",
+    "A monthly AI credit checkout is already pending. Complete or cancel it before starting another.": "يوجد دفع شهري لرصيد الذكاء الاصطناعي قيد الانتظار بالفعل. أكمله أو ألغه قبل بدء آخر.",
+    "AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.": "دفع رصيد الذكاء الاصطناعي غير متاح حالياً. حدّث المدفوعات أو تواصل مع مسؤول المنصة.",
+    "New website conversations are paused until the next billing period. Existing conversations can continue.": "المحادثات الجديدة على الموقع متوقفة مؤقتاً حتى فترة الفوترة التالية. يمكن للمحادثات الحالية الاستمرار.",
+    "Paid AI requests are paused because your prepaid AI credit cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.": "تم إيقاف طلبات الذكاء الاصطناعي المدفوعة مؤقتاً لأن رصيد الذكاء الاصطناعي المدفوع مسبقاً لا يكفي لتغطية الطلب بأمان أو أن تكلفته غير معروفة. تظل معلومات النشاط التجاري المحفوظة متاحة.",
+    "Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.": "يُرحّل الرصيد المشترى. يظل الشحن التلقائي متوقفاً ما لم يتم تفويضه صراحةً وكان متاحاً على المنصة، ويُضاف الرصيد فقط بعد تأكيد Stripe للدفع. عندما لا يغطي الرصيد طلباً ما، تتوقف ردود الذكاء الاصطناعي المدفوعة وتظل ردود المعرفة المحفوظة متاحة."
   }
 }

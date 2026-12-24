@@ -63,6 +63,11 @@ def _wait_for_reply(call, job, seconds):
         channel_worker.wake()
         if waiter is None:
             return job, False
+        # Re-read once after registering so a job that completed before
+        # register_job_waiter never pays a 500ms lost-wakeup timeout.
+        job = operations.get(call.tenant, job['id']) or job
+        if job['state'] not in {'queued', 'processing'}:
+            return job, True
         deadline = time.monotonic() + seconds
         while True:
             left = deadline - time.monotonic()

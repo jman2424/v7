@@ -320,7 +320,7 @@
             {/each}
           </ul>
         {:else}
-          <p>{settings.connected_clients.length ? settings.connected_clients.join(', ') : 'No active authorized apps.'}</p>
+          <p>{settings.connected_clients.length ? settings.connected_clients.join(', ') : 'No active authorised apps.'}</p>
         {/if}
       </div>
     {/if}
@@ -340,7 +340,8 @@
   .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--v7-signal, #d9822b); }
   .status-pill.ready { background: var(--v7-tint); border-color: var(--v7-mint-line, var(--v7-line)); color:var(--v7-link); }
   .status-pill.ready .dot { background: var(--v7-accent); }
-  .setup-checklist { padding: 14px 16px; margin-bottom: 16px; border-radius: var(--v7-radius-control); border: 1px solid #e6c67c; background: #fff9ec; color: #5c3d00; font-size: var(--v7-text-sm); }
+  .setup-checklist { padding: 14px 16px; margin-bottom: 16px; border-radius: var(--v7-radius-control); border: 1px solid var(--v7-tint-line); background: var(--v7-tint); color: var(--v7-ink); font-size: var(--v7-text-sm); }
+  .setup-checklist p, .setup-checklist li { color: var(--v7-ink-soft); }
   .setup-checklist ul { margin: 8px 0 0; padding-inline-start: 20px; }
   .notice-line { padding: 10px 14px; border-radius: var(--v7-radius-control); background: var(--v7-canvas); border: 1px solid var(--v7-line); font-size: var(--v7-text-sm); color: var(--v7-muted); }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 18px 0; }

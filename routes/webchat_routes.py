@@ -214,8 +214,8 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
       if (v === 'dark' || v === 'light') return v;
     }}
     var cls = ((docEl && docEl.className) || '') + ' ' + ((bodyEl && bodyEl.className) || '');
-    if (/\b(?:dark|theme-dark|dark-mode)\b/i.test(cls)) return 'dark';
-    if (/\b(?:light|theme-light|light-mode)\b/i.test(cls)) return 'light';
+    if (/\\b(?:dark|theme-dark|dark-mode)\\b/i.test(cls)) return 'dark';
+    if (/\\b(?:light|theme-light|light-mode)\\b/i.test(cls)) return 'light';
     return hostMedia && hostMedia.matches ? 'dark' : 'light';
   }}
   var widgetScheme = config.dynamicTheme ? detectHostTheme() : baseScheme;
@@ -360,7 +360,8 @@ def _embed_javascript(tenant: str, branding: Dict[str, Any]) -> str:
   retryButton.addEventListener('click', function () {{
     if (frame.style.display === 'none') return;
     showLoading();
-    frame.src = frameUrl + '&v7_load=' + (++loadId);
+    var themeParam = config.dynamicTheme ? ('&host_theme=' + encodeURIComponent(detectHostTheme())) : '';
+    frame.src = frameUrl + themeParam + '&v7_load=' + (++loadId);
   }});
   frame.addEventListener('error', loadingFailed);
   function sizeFrame() {{
@@ -512,6 +513,24 @@ def _public_agent_payload(result: Dict[str, Any]) -> Dict[str, list[str]]:
         if len(suggestions) == 3:
             break
     return {"suggested_replies": suggestions} if suggestions else {}
+
+
+def _sign_navigation_actions(actions: list[dict[str, str]], *, tenant: str = "", session_id: str = "",
+                             message_id: str = "") -> list[dict[str, str]]:
+    if not (tenant and session_id and message_id):
+        return actions
+    signed: list[dict[str, str]] = []
+    for index, item in enumerate(actions):
+        if item.get('type') == 'navigate' and 'click_token' not in item and item.get('url') and item.get('label'):
+            copy = dict(item)
+            copy['click_token'] = _navigation_signer().dumps({
+                'tenant': tenant, 'session_id': session_id, 'label': item['label'], 'url': item['url'],
+                'event_id': f'{message_id}:navigation:{index}',
+            })
+            signed.append(copy)
+        else:
+            signed.append(item)
+    return signed
 
 
 def _public_action_payload(result: Dict[str, Any], *, tenant: str = "", session_id: str = "",
@@ -1075,6 +1094,7 @@ def chat_api():
         return response
 
     _check_origin(c)
+    stop = 'channel_disabled'
     state = _widget_control(c)
     if state['mode'] != 'enabled':
         return _widget_block(state)
@@ -1244,6 +1264,7 @@ def chat_api():
     if not is_error:
         actions = _web_booking_actions(c.storage, tenant, result, actions, text)
         actions = _web_team_actions(c.storage, tenant, result, actions)
+        actions = _sign_navigation_actions(actions, tenant=tenant, session_id=session_id, message_id=out_message_id)
     from service.channel_intelligence import needs_team
     stages = ['failed'] if is_error else ['drafted', 'handoff' if needs_team(result) else 'response_returned']
     record(tenant, 'web', message_id, 'received','origin_checked','routed',*stages,account=tenant,

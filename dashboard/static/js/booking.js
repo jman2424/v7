@@ -21,6 +21,7 @@
     if (busy) return;
     busy = true;
     for (const button of form.querySelectorAll('button')) button.disabled = true;
+    if (refresh) refresh.disabled = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 20000);
     try {
@@ -28,7 +29,8 @@
         headers:{'Content-Type':'application/json', 'X-CSRF-Token':document.body.dataset.csrf}, body:JSON.stringify({tenant:document.body.dataset.tenant,
           receipt_token:receipt, operation, confirm:confirm.checked, slot_id:select.value,
           expected_slot_id:booking && booking.slot_id})});
-      const data = await response.json();
+      let data = {};
+      try { data = await response.json(); } catch (_) { data = {}; }
       if (!response.ok || !data.ok) throw new Error(errors[data.error] || 'The request could not be completed. Contact the business.');
       booking = data.booking;
       status.textContent = booking.status === 'cancelled' ? 'Your appointment is cancelled.' :
@@ -42,12 +44,14 @@
     } finally {
       clearTimeout(timer); busy = false;
       for (const button of form.querySelectorAll('button')) button.disabled = false;
+      if (refresh) refresh.disabled = false;
     }
   }
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (!confirm.checked) { status.textContent = 'Confirm your change using the checkbox first.'; return; }
-    const operation = event.submitter.value;
+    const operation = event.submitter && event.submitter.value;
+    if (!operation) return;
     if (operation === 'reschedule' && !select.value) { status.textContent = 'Choose an available time first.'; return; }
     call(operation);
   });

@@ -46,4 +46,12 @@ def plan_delivery_parts(text: str) -> tuple[str, ...]:
         return ()
     if len(parts) <= 4:
         return parts
+    # Retry with a wider per-part target before giving up so long grounded replies
+    # still deliver cleanly within four valid WhatsApp messages.
+    try:
+        wider = plan_message_parts(text, target=1200, limit=1600, minimum_boundary=400)
+    except ValueError:
+        wider = ()
+    if 0 < len(wider) <= 4:
+        return wider
     return (text,) if len(text) <= 1600 else ()

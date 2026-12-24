@@ -8,7 +8,7 @@ label { display: grid; gap: var(--v7-space-2); font-weight: 650; }
 input { width: 100%; min-height: 2.75rem; padding: 0.75rem; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color: var(--v7-ink); }
 button { min-height: 2.75rem; padding: 0.75rem 1.125rem; margin: var(--v7-space-2) var(--v7-space-2) 0 0; border: 1px solid var(--v7-brand); border-radius: var(--v7-radius-control); background: var(--v7-brand); color: var(--v7-on-brand); font-weight: 650; }
 button:hover { background: var(--v7-accent); border-color: var(--v7-accent); }
-button[value="deny"] { background: var(--v7-surface); color: var(--v7-brand); }
+button[value="deny"] { background: var(--v7-surface); color: var(--v7-ink); border-color: var(--v7-control-line); }
 button[value="deny"]:hover { background: var(--v7-tint); }
 [role="alert"] { color: var(--v7-danger); font-weight: 600; }
 @media (max-width: 420px) { main { padding: var(--v7-space-5); margin-block-start: 0; } }

@@ -69,6 +69,10 @@ const billingErrors: Record<string, string> = {
   unknown_billing_plan: 'Choose an available plan.',
   promotion_unavailable: 'This offer is paused for new claims. Choose another active offer or continue at the standard price.',
   company_owner_required: 'Only your business owner can manage payments.',
+  business_approval_required: 'Business approval is required before this purchase. Open My application.',
+  budget_active_business_required: 'Activate your business subscription before setting up monthly AI credit.',
+  budget_monthly_checkout_pending: 'A monthly AI credit checkout is already pending. Complete or cancel it before starting another.',
+  budget_checkout_unavailable: 'AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.',
   forbidden: 'You do not have permission for this billing action.',
   unauthorized: 'Your sign-in has expired. Sign in again.',
 };

@@ -25,6 +25,62 @@ NON_INDEXABLE_PREFIXES = (
     "/whatsapp", "/channels/", "/sync/", "/business-applications", "/health", "/ready", "/.well-known/",
 )
 
+# Stateless public GET/HEAD endpoints must not mint session cookies or Vary: Cookie.
+STATELESS_PUBLIC_EXACT_PATHS = frozenset({
+    "/",
+    "/about",
+    "/faqs",
+    "/pricing",
+    "/ai-usage-pricing",
+    "/integrations",
+    "/security",
+    "/acceptable-use",
+    "/terms",
+    "/privacy",
+    "/cookies",
+    "/solutions",
+    "/guides",
+    "/compare",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/.well-known/security.txt",
+    "/favicon.ico",
+    "/widget.js",
+    "/channels/phone/audio",
+    "/health",
+    "/healthz",
+    "/ready",
+})
+
+STATELESS_PUBLIC_PREFIXES = (
+    "/static/",
+    "/solutions/",
+    "/guides/",
+    "/compare/",
+)
+
+PUBLIC_DISCOVERY_CACHE_PATHS = frozenset({
+    "/robots.txt",
+    "/sitemap.xml",
+    "/llms.txt",
+    "/llms-full.txt",
+    "/.well-known/security.txt",
+})
+
+
+def _is_stateless_public_get() -> bool:
+    if request.method not in {"GET", "HEAD"}:
+        return False
+    path = request.path
+    if path in STATELESS_PUBLIC_EXACT_PATHS or path.startswith(STATELESS_PUBLIC_PREFIXES):
+        return True
+    clean = path.rstrip("/") or "/"
+    if clean in STATELESS_PUBLIC_EXACT_PATHS or clean.startswith(STATELESS_PUBLIC_PREFIXES):
+        return True
+    return request.endpoint == "public_seo.indexnow_key_file"
+
 
 def install_request_boundaries(app, settings):
     """Reject hostile hosts and cross-origin management writes before parsing data."""
@@ -94,7 +150,12 @@ def install_request_id(app):
             "style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "
             "connect-src 'self'" + analytics_connections + "; object-src 'none'; base-uri 'self'; form-action 'self'"
         )
-        if (request.path.startswith(NON_INDEXABLE_PREFIXES)
+        render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip().lower().rstrip(".")
+        is_render_host = bool(
+            render_host and request.host.partition(":")[0].lower().rstrip(".") == render_host
+        )
+        if (is_render_host
+                or request.path.startswith(NON_INDEXABLE_PREFIXES)
                 or (request.path == "/privacy" and "tenant" in request.args)):
             response.headers["X-Robots-Tag"] = "noindex, nofollow"
         private = request.path.startswith((
@@ -116,13 +177,29 @@ def install_request_id(app):
             response.headers["Content-Security-Policy"] += "; frame-ancestors 'self'"
         if g.get("console_immutable_asset") and response.status_code in {200, 304}:
             response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        session_cookie_name = app.config.get("SESSION_COOKIE_NAME", "session")
+        has_session_write = session.modified or ("Set-Cookie" in response.headers)
+        has_session_cookie = session_cookie_name in request.cookies
+        if (_is_stateless_public_get()
+                and not has_session_write
+                and not has_session_cookie):
+            # Templates may read session.get('_csrf', '') for anonymous visitors;
+            # with no incoming session cookie and no write, the response does not vary by Cookie.
+            session.accessed = False
         if (request.path.startswith("/static/")
                 and response.status_code in {200, 304}
-                and "Set-Cookie" not in response.headers):
+                and not has_session_write):
             if request.args.get("v") or request.path.endswith((".woff2", ".woff")):
                 response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             else:
                 response.headers["Cache-Control"] = "public, max-age=86400, stale-while-revalidate=604800"
+        if (request.path in PUBLIC_DISCOVERY_CACHE_PATHS
+                and response.status_code == 200
+                and not private
+                and not is_render_host
+                and not has_session_write
+                and (request.path == "/.well-known/security.txt" or "X-Robots-Tag" not in response.headers)):
+            response.headers.setdefault("Cache-Control", "public, max-age=3600, stale-while-revalidate=86400")
         if (response.status_code == 200
                 and response.mimetype == "text/html"
                 and not private
@@ -131,6 +208,10 @@ def install_request_id(app):
             response.headers.setdefault("Content-Signal", CONTENT_SIGNAL_VALUE)
             if not any("/llms.txt" in item for item in response.headers.getlist("Link")):
                 response.headers.add("Link", LLMS_LINK_HEADER)
+            if not has_session_write and not has_session_cookie:
+                response.headers.setdefault("Cache-Control", "public, max-age=300, stale-while-revalidate=3600")
+            elif has_session_write:
+                response.headers.setdefault("Cache-Control", "private, no-store")
         if app.config["SESSION_COOKIE_SECURE"]:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
@@ -238,7 +319,7 @@ def install_csrf(app, settings):
         # Webhooks and chat have separate authentication.
         if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint in {'vertex_api', 'meta_social'}:
             return
-        if request.method in {"GET", "HEAD"} and request.path.startswith("/static/"):
+        if _is_stateless_public_get():
             return
         if "_csrf" not in session:
             session["_csrf"] = secrets.token_urlsafe(32)

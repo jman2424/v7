@@ -222,13 +222,26 @@ def _audit(action: str, target: str, before: Any = None, after: Any = None) -> N
     def safe_details(value):
         if not isinstance(value, dict):
             return None
-        result = {key: value[key] for key in ("active", "password_reset", "error")
-                  if isinstance(value.get(key), bool)}
+        result: dict[str, Any] = {
+            key: value[key]
+            for key in ("active", "password_reset", "error", "enabled")
+            if isinstance(value.get(key), bool)
+        }
         if isinstance(value.get("status"), str) and value["status"] in {"Open", "Contacted", "Qualified", "Won", "Lost"}:
             result["status"] = value["status"]
         roles = {"admin", "platform_admin", "business_owner", "business_staff"}
         if isinstance(value.get("role"), str) and value["role"] in roles:
             result["role"] = value["role"]
+        for key in ("plan_id", "interval", "plan", "kind", "reference", "decision", "month"):
+            raw = value.get(key)
+            if isinstance(raw, str) and len(raw) <= 80:
+                result[key] = raw
+        if isinstance(value.get("reason"), str) and len(value["reason"]) <= 500:
+            result["reason"] = value["reason"]
+        for key in ("discount_percent", "amount_pence"):
+            raw_int = value.get(key)
+            if type(raw_int) is int and 0 <= raw_int <= 10_000_000:
+                result[key] = raw_int
         for key, allowed in (("roles", roles), ("permissions", None)):
             if isinstance(value.get(key), list):
                 if allowed is None:
