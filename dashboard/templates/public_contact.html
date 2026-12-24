@@ -6,8 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contact Vertex Seven | Request a V7 Agents Business Demo</title>
   <meta name="description" content="Contact Vertex Seven to discuss V7 Agents for your website or WhatsApp. Ask about plans, setup assistance or integrations with no account needed.">
-  <meta name="robots" content="noindex, nofollow">
+  <meta name="robots" content="{{ 'noindex, nofollow' if (reference or error or request.args.get('sent') == '1') else 'index, follow' }}">
   <meta name="theme-color" content="#12352a">
+  <link rel="canonical" href="{{ _origin }}/contact">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt">
   <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='fonts/hanken-grotesk-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>

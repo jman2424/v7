@@ -64,13 +64,41 @@
     {% if terms %}<p>Application and service terms version: {{ application_terms_version }}. These terms apply to business accounts using Vertex Seven and new purchases after publication; previously accepted terms and legally protected rights remain in force for earlier purchases.</p>{% endif %}
     {% if not policy.intake_enabled %}<p role="note">New business applications are currently paused.</p>{% endif %}
     {% if not terms %}
-    <p>Policy version: {{ policy.policy_version }}</p>
+    <p>Policy version: {{ policy.policy_version }}. This policy explains which business activities are eligible for V7 Agents, how applications are screened and reviewed, and how you can correct information or ask for reconsideration.</p>
     {% for paragraph in policy.policy.split('\n') %}{% if paragraph.strip() %}<p>{{ paragraph }}</p>{% endif %}{% endfor %}
-    <h2>Screening, human review and corrections</h2>
-    <p>Eligible standard businesses can be approved automatically when auto-screening is enabled, while flagged or mixed activities are reviewed personally by an authorised platform operator. Optional AI-generated public-source research is advisory and cannot approve or reject an application. A lack of identified concerns does not establish eligibility.</p>
-    <p>Use your signed-in application page to correct business information, answer a request for clarification or request reconsideration. Customer-facing updates do not include confidential reviewer notes.</p>
-    <h2>Agent activities</h2>
-    <p>Business approval is separate from permissions for each agent activity. Integrations, transactions and customer data remain subject to the relevant access, consent and approval controls.</p>
+    <section id="eligibility">
+      <h2>Business eligibility and application scope</h2>
+      <p>Every new business account completes a short business application after verifying its email address and before making a first subscription or prepaid AI credit purchase. Submitting an application does not create a subscription, take any payment, or promise service approval.</p>
+      <p>Applications are assessed solely on the business&rsquo;s actual commercial activities and intended use of V7 Agents&mdash;never on an owner&rsquo;s protected personal characteristics. Provide an accurate business name, public HTTPS website where available, and a plain description of the products or services you offer.</p>
+    </section>
+    <section id="screening-and-review">
+      <h2>Automated screening and personal human review</h2>
+      <p>When automated screening is enabled on the platform, standard eligible businesses&mdash;such as general retail shops, local trades, and professional services whose submitted details raise no policy flags&mdash;can be approved automatically so the owner can proceed directly to selecting a plan.</p>
+      <p>Automated screening recognises compliant descriptions (for example, alcohol-free or non-alcoholic products, halal retail and dining, interest-free services, and ordinary trades such as house painting or property photography) so eligible businesses are not held back unnecessarily.</p>
+      <p>No application is ever rejected automatically. Any submission mentioning restricted, borderline, or mixed activities is routed to personal review by an authorised Vertex Seven platform operator. Optional AI-assisted public-source research may assist the operator in checking public business information, but it is strictly advisory and cannot approve or reject an application. A lack of identified concerns does not establish eligibility.</p>
+    </section>
+    <section id="restricted-categories">
+      <h2>Restricted and closer-review categories</h2>
+      <p>Vertex Seven serves lawful retail, hospitality, local trade, and service businesses whose activities fit within our service policy. Activities outside policy or requiring closer individual review include:</p>
+      <ul>
+        <li><strong>Excluded primary activities:</strong> businesses primarily offering alcohol sales, gambling or betting, sexually explicit adult content or services, intoxicants or tobacco and vaping products, pork or non-halal meat trade, interest-bearing lending or speculative leveraged finance, occult or fortune-telling services, weapons or firearms dealing, spyware or stalkerware, fake identity services, essay mills, or pyramid schemes.</li>
+        <li><strong>Mixed or borderline activities:</strong> businesses with mixed offerings, certain cosmetic or aesthetic treatments, or creative and entertainment categories are not refused automatically; an authorised operator reviews the actual business activity individually.</li>
+        <li><strong>Unlawful or abusive use:</strong> V7 Agents may not be used for unlawful conduct, deception, impersonation, bypassing logins or third-party website restrictions, or sending unauthorised communications.</li>
+      </ul>
+    </section>
+    <section id="after-review">
+      <h2>What happens after review and how to request reconsideration</h2>
+      <p>Your signed-in application page in the <a href="/console/">workspace</a> shows your current status&mdash;such as pending review, more information requested, approved, or rejected&mdash;together with any operator guidance. Customer-facing updates never expose confidential internal reviewer notes.</p>
+      <p>If an operator asks for clarification or refuses an application, you can update your business description, answer questions, withdraw the application, or request reconsideration directly from your signed-in application page without creating another account. Updating or withdrawing an application waits for any open checkout session to finish and does not automatically cancel an existing paid subscription or remove prepaid AI credit. Material changes to a business&rsquo;s activities require review before further purchases.</p>
+    </section>
+    <section id="agent-activities">
+      <h2>Agent activities and workspace permissions</h2>
+      <p>Business approval is separate from permissions for each agent activity. Website knowledge imports, customer enquiry forms, connected channels (such as email, Business WhatsApp, or experimental phone calling), integrations, and customer data handling remain subject to the relevant workspace permissions, consent records, and <a href="/terms">application and service terms</a>.</p>
+    </section>
+    <section id="policy-contact">
+      <h2>Questions and accessible support</h2>
+      <p>If you want to check whether your business activity fits before applying, correct an existing submission, or use an accessible format to respond, email <a href="mailto:support@vertex-seven.com">support@vertex-seven.com</a> or send a message through our <a href="/contact">contact page</a>. See our <a href="/privacy">privacy notice</a> for how application and review records are handled.</p>
+    </section>
     {% else %}
     <h2>Applying and approval</h2>
     <p>An application is not a subscription or a promise of service. Submit accurate business activities and intended use. No application payment is taken. Approval is required before your first purchase: eligible standard businesses can be approved automatically when auto-screening is enabled, while flagged or mixed activities are reviewed manually. You can correct details and request reconsideration without another account.</p>
