@@ -31,7 +31,7 @@ TENANT_TABLES = {
         UNIQUE(tenant,revision), UNIQUE(tenant,id), UNIQUE(tenant,request_id))''',
     'ai_budget_recharges': '''CREATE TABLE IF NOT EXISTS ai_budget_recharges (
         reference TEXT PRIMARY KEY, tenant TEXT NOT NULL, authorisation TEXT NOT NULL,
-        month TEXT NOT NULL, amount_pence BIGINT NOT NULL CHECK(amount_pence=500),
+        month TEXT NOT NULL, amount_pence BIGINT NOT NULL CHECK(amount_pence>=500),
         credit_pence BIGINT NOT NULL CHECK(credit_pence=500),
         subtotal_pence BIGINT NOT NULL, tax_pence BIGINT NOT NULL, vat_percent INTEGER NOT NULL,
         customer TEXT NOT NULL, payment_method TEXT NOT NULL, livemode INTEGER NOT NULL CHECK(livemode IN(0,1)),
@@ -84,11 +84,27 @@ INDEXES = (
 )
 
 
+def _relax_recharge_amount_check(db):
+    """Allow a card-processing fee on top of the fixed £5 recharge credit."""
+    row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_budget_recharges'").fetchone()
+    definition = row['sql'] if row and 'sql' in row.keys() else (row[0] if row else '')
+    if not definition or 'amount_pence=500' not in definition.replace(' ', ''):
+        return
+    db.execute('ALTER TABLE ai_budget_recharges RENAME TO ai_budget_recharges_legacy_amount')
+    db.execute(TENANT_TABLES['ai_budget_recharges'])
+    db.execute('INSERT INTO ai_budget_recharges SELECT * FROM ai_budget_recharges_legacy_amount')
+    db.execute('DROP TABLE ai_budget_recharges_legacy_amount')
+    for statement in INDEXES:
+        if 'ai_budget_recharge' in statement:
+            db.execute(statement)
+
+
 def schema(db):
     if session_store._using_postgres():
         return
     for statement in (*TENANT_TABLES.values(), *PLATFORM_TABLES.values(), *INDEXES):
         db.execute(statement)
+    _relax_recharge_amount_check(db)
     for operation in ('UPDATE', 'DELETE'):
         db.execute(f"CREATE TRIGGER IF NOT EXISTS ai_budget_events_no_{operation.lower()} BEFORE {operation} ON ai_budget_events BEGIN SELECT RAISE(ABORT,'immutable_budget_audit'); END")
 
@@ -145,5 +161,5 @@ def month_key(now=None):
 
 
 def monthly_reserved(db, tenant, month=None):
-    return int(db.execute("SELECT COALESCE(SUM(amount_pence),0) AS total FROM ai_budget_recharges WHERE tenant=? AND month=? AND status NOT IN('failed','cancelled')",
+    return int(db.execute("SELECT COALESCE(SUM(credit_pence),0) AS total FROM ai_budget_recharges WHERE tenant=? AND month=? AND status NOT IN('failed','cancelled')",
         (tenant, month or month_key())).fetchone()['total'])

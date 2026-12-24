@@ -386,7 +386,8 @@ WhatsApp, and Scale adds experimental phone calling. Scale is available to
 purchase. Optional one-time setup
 assistance is GBP 100 before any applicable VAT. Plan tiers set location and staff
 limits. AI processing uses separately purchased prepaid credit in £10, £25 or £50
-packs; no credit is included and monthly conversation and message counters are
+packs, plus a card-processing fee that is not added to the balance; no credit
+is included and monthly conversation and message counters are
 not quotas. Paid requests pause when there is insufficient credit. Optional
 automatic recharge requires explicit authorisation and platform availability.
 Existing contracts retain their financial terms. With the default

@@ -248,7 +248,7 @@ def public_plan_context(tenant):
                   for plan in plans],
         'channel_availability': _public_channel_summary(plans),
         'credit_pack_values': [_money(pack['credit_pence']) for pack in customer_pack_options()],
-        'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off £10, £25 or £50 packs or set up a monthly scheduled AI credit payment (£10, £25 or £50/month) in AI Budget. There is no fixed message allowance. Usage depends on the selected model and tokens.',
+        'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off £10, £25 or £50 packs or set up a monthly scheduled AI credit payment (£10, £25 or £50/month) in AI Budget. Each purchase also charges a separate card processing fee that only covers card processing fees and is not added to the AI balance. There is no fixed message allowance. Usage depends on the selected model and tokens.',
         'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
         'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp plus more locations and staff. Scale adds experimental phone calling and higher limits.',
         'application_vs_payment': 'Only plans marked purchasable are available. Applying submits your business details for approval with no payment taken; after approval you choose a plan and pay in Subscription.',
@@ -1348,14 +1348,19 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                     return unavailable_pack()
                 credit_pence = requested_credit if requested_credit is not None else available_packs[0]
                 price_lead = f"{priced_plan['name']} is {_money(monthly)}/month"
-                total_lead = f"with a {_money(credit_pence)} prepaid AI-credit pack, that makes {_money(monthly + credit_pence)}"
+                from service.usage_payments import pack_price
+                fee = pack_price(credit_pence)['fee_pence']
+                total_lead = (f"with a {_money(credit_pence)} prepaid AI-credit pack, that makes {_money(monthly + credit_pence)} "
+                              f"plus a {fee}p card processing fee")
                 if _wants_brief(question):
                     lines.append(f"{price_lead}; {total_lead} in the first month before any applicable tax and optional setup.")
                 else:
                     lines.append(f"{price_lead} before applicable tax. "
                                  f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
                                  f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
-                                 "and without optional setup assistance. This is an example, not a checkout quote.")
+                                 "and without optional setup assistance. A separate card processing fee of "
+                                 f"{_money(fee)} is charged on top; it only covers card processing fees and is not AI credit. "
+                                 "This is an example, not a checkout quote.")
         if fit_note:
             lines.append(fit_note)
     if channel:
@@ -1369,7 +1374,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '
                      + ', '.join(_money(pack['credit_pence']) for pack in packs[:-1]) + ' and '
                      + _money(packs[-1]['credit_pence'])
-                     + ' before applicable tax, available as one-off top-ups or a monthly scheduled AI credit payment you can change or cancel anytime. How long the credit lasts depends on model and token usage.')
+                     + ' of usable credit, plus a separate card processing fee that only covers card processing fees and is not added to the balance, before applicable tax. They are available as one-off top-ups or a monthly scheduled AI credit payment you can change or cancel anytime. How long the credit lasts depends on model and token usage.')
     if first or setup:
         lines.append(f"Optional one-time guided setup costs {_money(priced_plan['setup_pence'])} before applicable tax "
                      "or an accepted discount; it isn’t required and doesn’t include installation. "
@@ -1382,7 +1387,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         ):
             lines.append(f'If you also choose guided setup, the total is '
                          f'{_money(monthly + credit_pence + priced_plan["setup_pence"])} before any applicable '
-                         'tax or an accepted discount.')
+                         'tax or an accepted discount, plus the card processing fee on the AI credit purchase.')
     existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
     if first and priced_plan['purchasable']:
         dest_id = ('platform_plan_' + priced_plan['id']) if existing_customer else 'platform_apply'

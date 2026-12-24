@@ -57,14 +57,16 @@ def test_verified_fee_is_platform_bookkeeping_not_a_balance_deduction(client,car
     process(client,ref)
     charge=next(o for p,o in card['objects'].items() if p.startswith('/v1/charges/'))
     charge['balance_transaction']='txn_budget'
-    card['objects']['/v1/balance_transactions/txn_budget']={'id':'txn_budget','source':charge['id'],'currency':'gbp','amount':500,'fee':28,'net':472,
-        'fee_details':[{'type':'stripe_fee','amount':28,'currency':'gbp','description':'PRIVATE'}]}
+    paid = charge['amount']
+    stripe_fee = (paid * 150 + 9999)//10000 + 20
+    card['objects']['/v1/balance_transactions/txn_budget']={'id':'txn_budget','source':charge['id'],'currency':'gbp','amount':paid,'fee':stripe_fee,'net':paid-stripe_fee,
+        'fee_details':[{'type':'stripe_fee','amount':stripe_fee,'currency':'gbp','description':'PRIVATE'}]}
     with client.application.app_context():
         assert worker.capture_payment_cost('EXAMPLE')
         assert not worker.capture_payment_cost('EXAMPLE')
     with store.connection('EXAMPLE') as db:
         cost=dict(db.execute('SELECT * FROM ai_budget_payment_costs WHERE tenant=?',('EXAMPLE',)).fetchone())
-    assert cost['fee_pence']==28 and 'PRIVATE' not in cost['fee_details']
+    assert cost['fee_pence']==stripe_fee and 'PRIVATE' not in cost['fee_details']
     assert budget.customer_report('EXAMPLE')['balance_pence']==500
 
 

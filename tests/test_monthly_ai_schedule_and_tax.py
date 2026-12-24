@@ -66,6 +66,8 @@ def test_owner_checkout_separate_monthly_pack(client, stripe_mock, pack, pence):
     payload = stripe_mock.call_args.args[2]
     assert payload['subscription_data[metadata][kind]'] == 'ai_monthly'
     assert payload['line_items[0][price_data][unit_amount]'] == pence
+    assert payload['line_items[1][price_data][product_data][name]'] == 'Card processing fee'
+    assert payload['line_items[1][price_data][unit_amount]'] > 0
     assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
 
@@ -121,6 +123,8 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
     assert payload['subscription_data[metadata][kind]'] == 'ai_monthly'
     assert payload['subscription_data[metadata][ai_pack_id]'] == 'gbp_10'
     assert payload['line_items[0][price_data][unit_amount]'] == 1000
+    assert payload['line_items[1][price_data][unit_amount]'] == 36
+    assert 'only covers card processing fees' in payload['line_items[1][price_data][product_data][description]']
     assert payload['line_items[0][price_data][recurring][interval]'] == 'month'
     assert payload['automatic_tax[enabled]'] == 'false'
 
@@ -408,7 +412,7 @@ def test_stripe_automatic_tax_opt_in_configures_checkouts_cleanly(client, stripe
 def test_public_pricing_displays_plus_10_ai_credit_for_every_plan(client):
     html = client.get('/pricing').get_data(as_text=True)
     assert '+ £10 / month AI credit' in html
-    assert '£109 / month total with scheduled £10 AI credit' in html
-    assert '£209 / month total with scheduled £10 AI credit' in html
-    assert '£359 / month total with scheduled £10 AI credit' in html
+    assert '£109 / month total with scheduled £10 AI credit, plus the card processing fee' in html
+    assert '£209 / month total with scheduled £10 AI credit, plus the card processing fee' in html
+    assert '£359 / month total with scheduled £10 AI credit, plus the card processing fee' in html
     assert 'monthly scheduled ai credit' in html.lower()

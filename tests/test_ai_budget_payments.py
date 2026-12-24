@@ -50,9 +50,9 @@ def card(client,monkeypatch):
             charge_id = 'ch_'+identifier[3:]
             common = {'customer':data['customer'],'currency':'gbp','livemode':False}
             intent = {**common,'id':identifier,'metadata':metadata,'status':state['status'],
-                'payment_method':data['payment_method'],'amount':500,'amount_received':500,'latest_charge':charge_id}
+                'payment_method':data['payment_method'],'amount':data['amount'],'amount_received':data['amount'],'latest_charge':charge_id}
             charge = {**common,'id':charge_id,'payment_intent':identifier,'paid':True,'captured':True,'status':'succeeded',
-                'amount':500,'amount_captured':500,'amount_refunded':0,'disputed':False,'receipt_url':'https://pay.stripe.com/receipts/budget'}
+                'amount':data['amount'],'amount_captured':data['amount'],'amount_refunded':0,'disputed':False,'receipt_url':'https://pay.stripe.com/receipts/budget'}
             state['objects'].update({'/v1/payment_intents/'+identifier:intent,'/v1/charges/'+charge_id:charge,
                 '/v1/disputes?charge='+charge_id+'&limit=100':{'data':[],'has_more':False}})
             if state.get('uncertain'):
@@ -94,6 +94,7 @@ def test_explicit_consent_and_no_payment_before_worker(client,card):
     assert data['automatic_recharge']['enabled']
     setup = next(row[2] for row in card['requests'] if row[1]=='/v1/checkout/sessions' and row[0]=='POST')
     assert setup['mode']=='setup' and '£5' in setup['custom_text[submit][message]']
+    assert 'card processing fees' in setup['custom_text[submit][message]']
     assert not any('line_items' in key for key in setup)
 
 
@@ -221,7 +222,7 @@ def test_canonical_refund_reverses_exact_balance_once(client,card):
     process(client,ref)
     payment=next(o for p,o in card['objects'].items() if p.startswith('/v1/payment_intents/'))
     charge=card['objects']['/v1/charges/'+payment['latest_charge']]
-    charge['amount_refunded']=250
+    charge['amount_refunded']=charge['amount']//2
     with client.application.app_context():
         for _ in range(2):
             payments.reconcile_payment('EXAMPLE',ref,payment['id'],event_id='evt_partial_refund')

@@ -15,6 +15,11 @@ _CUSTOMER_PACK_IDS = tuple(f'gbp_{pence // 100}' for pence in PUBLIC_AI_TOPUP_PE
 INITIAL_PACKS = {'', *_CUSTOMER_PACK_IDS}
 
 
+def _recharge_display():
+    from service.ai_budget_payments import _recharge_fee_pence, recharge_charge_pence
+    return _recharge_fee_pence(), recharge_charge_pence()
+
+
 def customer_pack_options():
     """Current self-service AI Budget packs, not the legacy payment options."""
     from service.usage_payments import packs
@@ -137,7 +142,7 @@ def customer_report(tenant, *, page=1):
         spent = int(db.execute("SELECT COALESCE(-SUM(balance_delta_nano_gbp),0) AS amount FROM usage_wallet_entries WHERE tenant=? AND kind='usage' AND created_utc>=?",(tenant,since)).fetchone()['amount'])
         added = int(db.execute("SELECT COALESCE(SUM(balance_delta_nano_gbp),0) AS amount FROM usage_wallet_entries WHERE tenant=? AND balance_delta_nano_gbp>0 AND kind IN('topup','adjustment')",(tenant,)).fetchone()['amount'])
         all_spent = int(db.execute("SELECT COALESCE(-SUM(balance_delta_nano_gbp),0) AS amount FROM usage_wallet_entries WHERE tenant=? AND kind='usage'",(tenant,)).fetchone()['amount'])
-        monthly = int(db.execute("SELECT COALESCE(SUM(amount_pence),0) AS amount FROM ai_budget_recharges WHERE tenant=? AND month=? AND status='succeeded'",(tenant,store.month_key())).fetchone()['amount'])
+        monthly = int(db.execute("SELECT COALESCE(SUM(credit_pence),0) AS amount FROM ai_budget_recharges WHERE tenant=? AND month=? AND status='succeeded'",(tenant,store.month_key())).fetchone()['amount'])
         pending = store.monthly_reserved(db,tenant)-monthly
         notices = [dict(row) for row in db.execute('SELECT id,kind,payload,created,seen FROM ai_budget_notifications WHERE tenant=? ORDER BY created DESC,id DESC LIMIT 20',(tenant,))]
         attempts = [dict(row) for row in db.execute('SELECT status,amount_pence,created,failure_code FROM ai_budget_recharges WHERE tenant=? ORDER BY created DESC LIMIT 10',(tenant,))]
@@ -171,6 +176,7 @@ def customer_report(tenant, *, page=1):
         'packs':customer_pack_options(),
         'transactions':entries,'page':page,'has_next':page*20<total,
         'automatic_recharge':{'enabled':bool(current['recharge_enabled']), 'amount_pence':500,
+            'fee_pence':_recharge_display()[0], 'charge_pence':_recharge_display()[1],
             'threshold_pence':200,'cap_pence':current['recharge_cap_pence'],'cap_choices':sorted(CAPS),
             'spent_this_month_pence':monthly,'pending_this_month_pence':pending,
             'blocked_reason':current['blocked_reason'],'live_available':live_recharge_allowed(),

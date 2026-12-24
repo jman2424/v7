@@ -15,13 +15,26 @@ VERSION = 'ai-budget-authorisation-1'
 OPEN = ('reserved','dispatching','processing','requires_action','unknown')
 
 
+def _recharge_fee_pence():
+    from service.usage_payments import card_processing_fee_pence
+    # The £5 recharge is a fixed inclusive amount. Size the card fee on that payment.
+    return card_processing_fee_pence(500, 0)
+
+
+def recharge_charge_pence():
+    return 500 + _recharge_fee_pence()
+
+
 def _terms(cap):
-    return (f'I authorise Vertex Seven to charge my saved card £5 and add £5 to my V7 AI balance when '
-        f'my settled balance falls below £2, up to £{cap//100} in automatic purchases per calendar month (UTC). '
+    fee = _recharge_fee_pence()
+    charge = 500 + fee
+    return (f'I authorise Vertex Seven to charge my saved card £{charge/100:.2f} and add £5 to my V7 AI balance when '
+        f'my settled balance falls below £2, up to £{cap//100} of automatic credit purchases per calendar month (UTC). '
+        f'The extra £{fee/100:.2f} only covers card processing fees and is not AI credit. '
         'This is separate from subscription payments and manual top-ups. It is not a fixed monthly payment. '
         'I can disable future recharges in AI Budget. An already-started payment may complete. '
         'Funds buy V7 AI processing at the published usage rates; they are not OpenAI credits. '
-        'The £5 payment includes any applicable VAT.')
+        'The £5 credit payment includes any applicable VAT.')
 
 
 def authorise(tenant, data, actor, base_url):
@@ -237,10 +250,12 @@ def reserve_recharge(tenant):
             return None
         reference = secrets.token_hex(24)
         vat = subscriptions.vat_percent()
-        subtotal = int((Decimal(500)*100/(100+vat)).quantize(Decimal(1),rounding=ROUND_HALF_UP))
-        db.execute("INSERT INTO ai_budget_recharges(reference,tenant,authorisation,month,amount_pence,credit_pence,subtotal_pence,tax_pence,vat_percent,customer,payment_method,livemode,status,created,updated) VALUES (?,?,?,?,500,500,?,?,?,?,?,?,'reserved',?,?)",
-            (reference,tenant,authorisation['id'],month,subtotal,500-subtotal,vat,authorisation['customer'],authorisation['payment_method'],authorisation['livemode'],time.time(),time.time()))
-        store.audit(db,tenant,'recharge_reserved','budget_worker',{'reference':reference,'amount_pence':500,'month':month})
+        fee = _recharge_fee_pence() if 'card processing fees' in authorisation['consent_terms'] else 0
+        charge = 500 + fee
+        subtotal = int((Decimal(500)*100/(100+vat)).quantize(Decimal(1),rounding=ROUND_HALF_UP)) + fee
+        db.execute("INSERT INTO ai_budget_recharges(reference,tenant,authorisation,month,amount_pence,credit_pence,subtotal_pence,tax_pence,vat_percent,customer,payment_method,livemode,status,created,updated) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'reserved',?,?)",
+            (reference,tenant,authorisation['id'],month,charge,500,subtotal,charge-subtotal,vat,authorisation['customer'],authorisation['payment_method'],authorisation['livemode'],time.time(),time.time()))
+        store.audit(db,tenant,'recharge_reserved','budget_worker',{'reference':reference,'amount_pence':charge,'credit_pence':500,'fee_pence':fee,'month':month})
     try:
         applications.reserve_payment(tenant,reference,RECHARGE_KIND)
     except Exception:
@@ -282,9 +297,13 @@ def process_recharge(tenant,reference):
         applications.expire_budget_permit(tenant,reference)
         return False
     metadata = {'tenant':tenant,'kind':RECHARGE_KIND,'budget_ref':reference,'budget_authorisation':row['authorisation'],'budget_version':VERSION}
-    data = {'amount':500,'currency':'gbp','customer':row['customer'],'payment_method':row['payment_method'],
+    fee = row['amount_pence'] - row['credit_pence']
+    description = 'V7 AI Budget automatic recharge'
+    if fee:
+        description += f'; £{fee/100:.2f} card processing fee only covers card processing fees'
+    data = {'amount':row['amount_pence'],'currency':'gbp','customer':row['customer'],'payment_method':row['payment_method'],
         'off_session':'true','confirm':'true','payment_method_types[0]':'card',
-        'description':'V7 AI Budget automatic recharge'}
+        'description':description}
     data.update({'metadata['+key+']':value for key,value in metadata.items()})
     try:
         result = subscriptions.client().stripe_request('POST','/v1/payment_intents',data,idempotency_key='v7-budget-recharge-'+reference)
@@ -354,7 +373,8 @@ def reconcile_payment(tenant,reference,payment_id,*,event_id='',canonical_disput
         and payment.get('status') in {'requires_payment_method','canceled'})
     if (any(metadata.get(key) != value for key,value in expected.items())
             or payment.get('customer') != row['customer'] or not (method_matches or cleared_method)
-            or payment.get('amount') != 500 or type(payment.get('amount')) is not int):
+            or payment.get('amount') != row['amount_pence'] or type(payment.get('amount')) is not int
+            or row['credit_pence'] != 500 or row['amount_pence'] not in {500, recharge_charge_pence()}):
         raise budget.BudgetError('budget_payment_mismatch')
     if payment.get('status')=='canceled' and row['status']=='cancelled' and row['payment_id']==payment_id:
         return False  # Already verified and its permit expired; harmless replay.
@@ -380,21 +400,21 @@ def reconcile_payment(tenant,reference,payment_id,*,event_id='',canonical_disput
         if state == 'cancelled':
             applications.expire_budget_permit(tenant,reference)
         return False
-    usage_payments._integer(payment.get('amount_received'),500)
+    usage_payments._integer(payment.get('amount_received'), row['amount_pence'])
     charge_id = usage_payments._id(payment.get('latest_charge'),'ch')
     charge = stripe.stripe_request('GET','/v1/charges/'+charge_id)
     usage_payments._common(charge,row,'ch',charge_id)
     if (charge.get('payment_intent') != payment_id or charge.get('customer') != row['customer']
             or charge.get('paid') is not True or charge.get('captured') is not True or charge.get('status') != 'succeeded'):
         raise budget.BudgetError('budget_payment_mismatch')
-    usage_payments._integer(charge.get('amount'),500)
-    usage_payments._integer(charge.get('amount_captured'),500)
+    usage_payments._integer(charge.get('amount'), row['amount_pence'])
+    usage_payments._integer(charge.get('amount_captured'), row['amount_pence'])
     refunded = usage_payments._integer(charge.get('amount_refunded'))
-    if refunded>500:
+    if refunded>row['amount_pence']:
         raise budget.BudgetError('budget_payment_mismatch')
     disputed,states = usage_payments._disputed(stripe,charge,row,canonical_dispute)
     receipt = subscriptions._safe_url(charge.get('receipt_url'),'pay.stripe.com') or ''
-    usage_wallet.apply_payment(tenant,reference,payment_id,500,500,receipt_url=receipt,
+    usage_wallet.apply_payment(tenant,reference,payment_id,500,row['amount_pence'],receipt_url=receipt,
         refunded_pence=refunded,disputed=disputed,dispute_states=states,event_id=event_id)
     with store.connection(tenant,write=True) as db:
         db.execute("UPDATE ai_budget_recharges SET status='succeeded',charge_id=?,failure_code='',updated=? WHERE tenant=? AND reference=?",(charge_id,time.time(),tenant,reference))

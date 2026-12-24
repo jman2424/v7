@@ -929,7 +929,18 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "Analytics covers our public pages only, never your workspace or customer chat.",
     "Answers come from your saved business information.": "Answers come from your saved business information.",
-    "Setup and billing support": "Setup and billing support"
+    "Setup and billing support": "Setup and billing support",
+    "{credit} credit + {fee} card fee · pay {total} including VAT": "{credit} credit + {fee} card fee · pay {total} including VAT",
+    "{credit} credit + {fee} card fee · pay {total} — no VAT charged": "{credit} credit + {fee} card fee · pay {total} — no VAT charged",
+    "{credit} usage credit + {fee} card processing fee + {tax} VAT ({percent}%).": "{credit} usage credit + {fee} card processing fee + {tax} VAT ({percent}%).",
+    "{credit} usage credit + {fee} card processing fee. No VAT charged.": "{credit} usage credit + {fee} card processing fee. No VAT charged.",
+    "This fee only covers card processing fees. It is not added to your AI credit.": "This fee only covers card processing fees. It is not added to your AI credit.",
+    "One-off payment. The pack amount goes to your balance. A separate card processing fee is charged on top.": "One-off payment. The pack amount goes to your balance. A separate card processing fee is charged on top.",
+    "Pay {price} including {fee} card fee": "Pay {price} including {fee} card fee",
+    "Includes VAT": "Includes VAT",
+    "Each monthly payment adds the selected credit and a separate card processing fee. This fee only covers card processing fees. It is not added to your AI credit.": "Each monthly payment adds the selected credit and a separate card processing fee. This fee only covers card processing fees. It is not added to your AI credit.",
+    "Authorise future {charge} card payments that add £5 credit when your settled balance is below £2, up to {cap} of credit each calendar month (UTC).": "Authorise future {charge} card payments that add £5 credit when your settled balance is below £2, up to {cap} of credit each calendar month (UTC).",
+    "You can disable future recharges at any time. An already-started payment may complete. Each payment adds £5 of V7 AI balance. The extra {fee} only covers card processing fees and is not AI credit. The £5 credit amount includes any applicable VAT.": "You can disable future recharges at any time. An already-started payment may complete. Each payment adds £5 of V7 AI balance. The extra {fee} only covers card processing fees and is not AI credit. The £5 credit amount includes any applicable VAT."
   },
   "es": {
     "Choose the provider for your setup request.": "Elige el proveedor para tu solicitud.",
@@ -1861,7 +1872,18 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "Las cookies esenciales mantienen tu sesión. Lo demás lo decides tú. Sin cookies publicitarias.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "El análisis cubre solo nuestras páginas públicas, nunca tu espacio ni el chat.",
     "Answers come from your saved business information.": "Las respuestas salen de la información guardada de tu negocio.",
-    "Setup and billing support": "Ayuda con la configuración y la facturación"
+    "Setup and billing support": "Ayuda con la configuración y la facturación",
+    "{credit} credit + {fee} card fee · pay {total} including VAT": "{credit} de crédito + {fee} de comisión de tarjeta · paga {total} con IVA",
+    "{credit} credit + {fee} card fee · pay {total} — no VAT charged": "{credit} de crédito + {fee} de comisión de tarjeta · paga {total} — sin IVA",
+    "{credit} usage credit + {fee} card processing fee + {tax} VAT ({percent}%).": "{credit} de crédito de uso + {fee} de comisión por procesamiento de tarjeta + {tax} de IVA ({percent}%).",
+    "{credit} usage credit + {fee} card processing fee. No VAT charged.": "{credit} de crédito de uso + {fee} de comisión por procesamiento de tarjeta. Sin IVA.",
+    "This fee only covers card processing fees. It is not added to your AI credit.": "Esta comisión solo cubre las comisiones de procesamiento de tarjeta. No se añade a tu crédito de IA.",
+    "One-off payment. The pack amount goes to your balance. A separate card processing fee is charged on top.": "Pago único. El importe del paquete va a tu saldo. Se cobra aparte una comisión de procesamiento de tarjeta.",
+    "Pay {price} including {fee} card fee": "Pagar {price}, incluida una comisión de tarjeta de {fee}",
+    "Includes VAT": "Incluye IVA",
+    "Each monthly payment adds the selected credit and a separate card processing fee. This fee only covers card processing fees. It is not added to your AI credit.": "Cada pago mensual añade el crédito elegido y una comisión aparte de procesamiento de tarjeta. Esa comisión solo cubre las comisiones de procesamiento de tarjeta. No se añade a tu crédito de IA.",
+    "Authorise future {charge} card payments that add £5 credit when your settled balance is below £2, up to {cap} of credit each calendar month (UTC).": "Autoriza futuros pagos con tarjeta de {charge} que añaden £5 de crédito cuando tu saldo liquidado sea inferior a £2, hasta {cap} de crédito cada mes natural (UTC).",
+    "You can disable future recharges at any time. An already-started payment may complete. Each payment adds £5 of V7 AI balance. The extra {fee} only covers card processing fees and is not AI credit. The £5 credit amount includes any applicable VAT.": "Puedes desactivar las recargas futuras en cualquier momento. Un pago ya iniciado puede completarse. Cada pago añade £5 de saldo de IA de V7. Los {fee} adicionales solo cubren las comisiones de procesamiento de tarjeta y no son crédito de IA. El importe de crédito de £5 incluye el IVA aplicable."
   },
   "fr": {
     "Choose the provider for your setup request.": "Choisissez le fournisseur pour votre demande.",
@@ -2793,7 +2815,18 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "Les cookies essentiels vous gardent connecté. Le reste dépend de vous. Aucun cookie publicitaire.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "L’analyse couvre seulement nos pages publiques, jamais votre espace ni le chat.",
     "Answers come from your saved business information.": "Les réponses viennent des informations enregistrées de votre entreprise.",
-    "Setup and billing support": "Aide à la configuration et à la facturation"
+    "Setup and billing support": "Aide à la configuration et à la facturation",
+    "{credit} credit + {fee} card fee · pay {total} including VAT": "{credit} de crédit + {fee} de frais de carte · payez {total} TTC",
+    "{credit} credit + {fee} card fee · pay {total} — no VAT charged": "{credit} de crédit + {fee} de frais de carte · payez {total} — sans TVA",
+    "{credit} usage credit + {fee} card processing fee + {tax} VAT ({percent}%).": "{credit} de crédit d’usage + {fee} de frais de traitement de carte + {tax} de TVA ({percent} %).",
+    "{credit} usage credit + {fee} card processing fee. No VAT charged.": "{credit} de crédit d’usage + {fee} de frais de traitement de carte. Sans TVA.",
+    "This fee only covers card processing fees. It is not added to your AI credit.": "Ces frais couvrent uniquement les frais de traitement de carte. Ils ne sont pas ajoutés à votre crédit IA.",
+    "One-off payment. The pack amount goes to your balance. A separate card processing fee is charged on top.": "Paiement unique. Le montant du pack est ajouté à votre solde. Des frais de traitement de carte sont facturés en plus.",
+    "Pay {price} including {fee} card fee": "Payer {price}, dont {fee} de frais de carte",
+    "Includes VAT": "TVA incluse",
+    "Each monthly payment adds the selected credit and a separate card processing fee. This fee only covers card processing fees. It is not added to your AI credit.": "Chaque paiement mensuel ajoute le crédit choisi et des frais de traitement de carte distincts. Ces frais couvrent uniquement les frais de traitement de carte. Ils ne sont pas ajoutés à votre crédit IA.",
+    "Authorise future {charge} card payments that add £5 credit when your settled balance is below £2, up to {cap} of credit each calendar month (UTC).": "Autorisez de futurs paiements par carte de {charge} qui ajoutent £5 de crédit lorsque votre solde réglé est inférieur à £2, jusqu’à {cap} de crédit par mois civil (UTC).",
+    "You can disable future recharges at any time. An already-started payment may complete. Each payment adds £5 of V7 AI balance. The extra {fee} only covers card processing fees and is not AI credit. The £5 credit amount includes any applicable VAT.": "Vous pouvez désactiver les recharges futures à tout moment. Un paiement déjà commencé peut aboutir. Chaque paiement ajoute £5 de solde IA V7. Les {fee} supplémentaires couvrent uniquement les frais de traitement de carte et ne sont pas du crédit IA. Le montant de crédit de £5 inclut la TVA applicable."
   },
   "ar": {
     "Choose the provider for your setup request.": "اختر مزود الخدمة لطلبك.",
@@ -3725,6 +3758,17 @@
     "Essential cookies keep you signed in. The rest is up to you. No advertising cookies.": "ملفات الارتباط الأساسية تبقيك مسجلًا. والباقي اختيارك. لا توجد ملفات إعلانية.",
     "Analytics covers our public pages only, never your workspace or customer chat.": "تشمل التحليلات صفحاتنا العامة فقط، ولا تشمل مساحة عملك أو محادثات العملاء.",
     "Answers come from your saved business information.": "تأتي الإجابات من معلومات نشاطك المحفوظة.",
-    "Setup and billing support": "دعم الإعداد والفوترة"
+    "Setup and billing support": "دعم الإعداد والفوترة",
+    "{credit} credit + {fee} card fee · pay {total} including VAT": "{credit} رصيد + {fee} رسوم بطاقة · ادفع {total} شامل ضريبة القيمة المضافة",
+    "{credit} credit + {fee} card fee · pay {total} — no VAT charged": "{credit} رصيد + {fee} رسوم بطاقة · ادفع {total} — دون ضريبة قيمة مضافة",
+    "{credit} usage credit + {fee} card processing fee + {tax} VAT ({percent}%).": "{credit} رصيد استخدام + {fee} رسوم معالجة البطاقة + {tax} ضريبة القيمة المضافة ({percent}%).",
+    "{credit} usage credit + {fee} card processing fee. No VAT charged.": "{credit} رصيد استخدام + {fee} رسوم معالجة البطاقة. دون ضريبة قيمة مضافة.",
+    "This fee only covers card processing fees. It is not added to your AI credit.": "تغطي هذه الرسوم رسوم معالجة البطاقة فقط. ولا تُضاف إلى رصيد الذكاء الاصطناعي.",
+    "One-off payment. The pack amount goes to your balance. A separate card processing fee is charged on top.": "دفعة لمرة واحدة. يُضاف مبلغ الباقة إلى رصيدك. وتُفرض رسوم معالجة البطاقة بشكل منفصل.",
+    "Pay {price} including {fee} card fee": "ادفع {price} بما في ذلك رسوم بطاقة قدرها {fee}",
+    "Includes VAT": "يشمل ضريبة القيمة المضافة",
+    "Each monthly payment adds the selected credit and a separate card processing fee. This fee only covers card processing fees. It is not added to your AI credit.": "تضيف كل دفعة شهرية الرصيد المختار ورسوم معالجة بطاقة منفصلة. تغطي هذه الرسوم رسوم معالجة البطاقة فقط. ولا تُضاف إلى رصيد الذكاء الاصطناعي.",
+    "Authorise future {charge} card payments that add £5 credit when your settled balance is below £2, up to {cap} of credit each calendar month (UTC).": "فوّض دفعات بطاقة مستقبلية بقيمة {charge} تضيف £5 من الرصيد عندما يقل رصيدك المسوّى عن £2، بحد أقصى {cap} من الرصيد في كل شهر تقويمي (UTC).",
+    "You can disable future recharges at any time. An already-started payment may complete. Each payment adds £5 of V7 AI balance. The extra {fee} only covers card processing fees and is not AI credit. The £5 credit amount includes any applicable VAT.": "يمكنك إيقاف عمليات إعادة الشحن المستقبلية في أي وقت. قد تكتمل دفعة بدأت بالفعل. تضيف كل دفعة £5 إلى رصيد الذكاء الاصطناعي في V7. المبلغ الإضافي {fee} يغطي رسوم معالجة البطاقة فقط وليس رصيد ذكاء اصطناعي. يشمل مبلغ الرصيد البالغ £5 أي ضريبة قيمة مضافة سارية."
   }
 }
