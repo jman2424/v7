@@ -112,7 +112,8 @@ def test_owner_provider_sample_checks_binding_and_never_enables_insights(client,
     assert client.get(url).json['checked'] == 0
 
 
-def test_prepared_audio_is_verified_job_scoped_and_shared(draco):
+@pytest.mark.parametrize('attempt', range(5))
+def test_prepared_audio_is_verified_job_scoped_and_shared(draco, attempt):
     text = draco_text('V7 costs £21.05. Call 07700900455.', 'en-GB')
     assert text == 'V Seven costs 21 pounds and 5 pence. Call 0 7 7 0 0 9 0 0 4 5 5.'
     phone_draco.prepare('one', text, 'en-GB', 'EXAMPLE', ())

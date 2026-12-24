@@ -144,7 +144,7 @@ def operator_bindings(channel):
         return {}  # Malformed global routing cannot select a default tenant.
 
 
-def active(storage, tenant, channel):
+def active(storage, tenant, channel, *, current=None):
     from service.tenant_access import activation
     from service.agent_modules import decisions
     from service.channel_controls import enabled
@@ -159,7 +159,8 @@ def active(storage, tenant, channel):
             storage, tenant, GRANTS_FILE, {name: False for name in CHANNELS}))[channel]:
         return False
     from service.service_controls import blocked
-    return settings(storage, tenant)[channel]['enabled'] and activation(tenant)['active'] and not blocked(tenant, channel)
+    config = settings(storage, tenant)[channel] if current is None else current
+    return config['enabled'] and activation(tenant)['active'] and not blocked(tenant, channel)
 
 
 def configured_tenants():

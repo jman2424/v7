@@ -25,7 +25,7 @@ def _fit(state, objection):
                     and plan_catalog.includes_channel(p, 'phone') and p['staff_accounts'] >= staff),
                    key=lambda p: p['monthly_pence'])
     if not plans:
-        return "I can't find an available phone plan that fits. The team can check the options with you."
+        return "I can't find an available phone plan that fits. The team can check the options with you.", 'unavailable'
     plan = plans[0]
     cost = plan['monthly_pence']
     team = f" and {staff} staff account{'s' if staff != 1 else ''}" if staff else ''
@@ -33,13 +33,13 @@ def _fit(state, objection):
     lead = f"{plan['name']} covers experimental phone answering{team} at {_money(cost)} a month before tax."
     extras = "AI credit and phone provider charges are extra."
     if budget and cost > budget:
-        return (f"The lowest subscription for calls is {_money(cost - budget)} over your "
-                f"{_money(budget)} budget. {lead} {extras} Would website chat work instead?")
+        return (f"The lowest subscription that fits is {_money(cost - budget)} over your "
+                f"{_money(budget)} budget. {lead} {extras} Would website chat work instead?", 'alternative')
     if objection:
-        return f"That's the lowest subscription covering calls. {lead} {extras} What's your monthly budget?"
+        return f"That's the lowest subscription covering calls. {lead} {extras} What's your monthly budget?", 'budget'
     if not staff:
-        return f"{lead} {extras} How many staff need access besides the owner?"
-    return f"{lead} {extras} Would you like to know how to apply?"
+        return f"{lead} {extras} How many staff need access besides the owner?", 'staff'
+    return f"{lead} {extras} Would you like to know how to apply?", 'apply'
 
 
 def discovery(value, prior):
@@ -55,7 +55,7 @@ def discovery(value, prior):
     state = dict(prior)
     stage = state['stage']
     answer = _CORRECTION.sub('', value)
-    kind = re.fullmatch(r"(?:(?:mostly|mainly|usually|it's|they're) )*(new|existing|current|both)"
+    kind = re.fullmatch(r"(?:(?:mostly|mainly|usually|it's|they're) ){0,3}(new|existing|current|both)"
                         r"(?: (?:ones|customers|jobs|clients|enquiries|leads))?", answer)
     if kind and (stage == 'kind' or value != answer):
         state.update(stage='volume', kind=kind[1])
@@ -89,7 +89,7 @@ def discovery(value, prior):
     staff = re.fullmatch(rf"(?:we have |i have )?({_COUNT})(?: (?:staff(?: accounts?)?|employees?|people))?", answer)
     budget = re.fullmatch(r"(?:(?:(?:my|our) budget is|i can do|we can do|up to|about) )?"
                           r"£?([1-9]\d{0,4})(?: (?:quid|pounds?))?(?: (?:a|per) month| monthly)?", answer)
-    objection = re.fullmatch(r"(?:(?:that's|that is|it's|a bit) )*(?:too )?(?:dear|expensive|much|pricey|steep)"
+    objection = re.fullmatch(r"(?:(?:that's|that is|it's|a bit) ){0,3}(?:too )?(?:dear|expensive|much|pricey|steep)"
                              r"|(?:have you got )?anything cheaper", value)
     if budget and (stage == 'budget' or re.search(r"£|quid|pounds?|budget|month", answer)):
         state['budget'] = int(budget[1]) * 100
@@ -99,7 +99,5 @@ def discovery(value, prior):
             r"(?:how much(?: (?:is it|is that|would that cost|does it cost|a month))?|"
             r"what(?:'s| is) the (?:cost|price)|which plan(?: do i need)?|what would you recommend)", value):
         return None
-    reply = _fit(state, objection)
-    state['stage'] = ('alternative' if reply.endswith('instead?') else 'budget' if objection
-                      else 'apply' if state.get('staff') else 'staff')
+    reply, state['stage'] = _fit(state, objection)
     return reply, state

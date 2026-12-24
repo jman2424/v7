@@ -337,10 +337,11 @@ def _phone_context():
         _say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
         response.hangup()
         abort(_xml(response))
-    if not channels.active(container.storage, tenant, 'phone'):
+    config = channels.settings(container.storage, tenant)['phone']
+    if not channels.active(container.storage, tenant, 'phone', current=config):
         trace_event('phone', 'skipped', 'blocked', source='twilio', reason='channel_disabled')
         abort(503)
-    g.phone_settings = channels.settings(container.storage, tenant)['phone']
+    g.phone_settings = config
     g.phone_voice = g.phone_settings['voice']
     g.phone_sid, g.phone_tenant = call, tenant
     return container, _PhoneCall(tenant, called, call, source)
@@ -455,6 +456,15 @@ def _end_call(response, language, key, *, reason=None):
     return _xml(response)
 
 
+def _offers_callback(container, call):
+    from service import agent_modules
+    try:
+        return agent_modules.effective_actions(container.storage, call.tenant)['callback']['enabled']
+    except Exception:
+        # An unavailable optional action must not disconnect a caller in review recovery.
+        return False
+
+
 def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=False, acknowledged=False):
     language, mode = config['language'], config['mode']
     if not job or job['state'] == 'expired':
@@ -471,10 +481,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
                reason=reason if mode_changed or timed_out else job['error_code'])
         if automatic_intake and mode == 'automatic' and turn < config['turn_limit']:
             next_step = phone_copy(language, 'anything_else')
-            if language == 'en-GB':
-                from service import agent_modules
-                if agent_modules.effective_actions(get_container().storage, call.tenant)['callback']['enabled']:
-                    next_step = 'To request a callback, say call me back. Or ask another question.'
+            if language == 'en-GB' and _offers_callback(get_container(), call):
+                next_step = 'To request a callback, say call me back. Or ask another question.'
             _gather(response, call, turn+1, language, phone_copy(language, 'followup')+' '+next_step,
                     call_mode='automatic')
             return _xml(response)
@@ -627,9 +635,10 @@ def phone_turn():
                     return _end_call(response, language, 'unavailable')
             except Exception:
                 trace_event('phone','failed','error',source='twilio',reason='callback_unavailable')
-                if repairs < 2:
-                    _gather(response, call, turn, language,
-                            "I couldn't confirm that callback. Press zero to reach the team, or ask another question.",
+                if repairs < 2 and turn < config['turn_limit']:
+                    # A partial write may already own this operation key. Never retry a lost confirmation.
+                    _gather(response, call, turn + 1, language,
+                            "I couldn't confirm that callback. Press zero for the team, or ask another question.",
                             call_mode=call_mode, repairs=repairs + 1)
                     return _xml(response)
                 return _end_call(response, language, 'unavailable')
