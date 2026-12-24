@@ -1,4 +1,5 @@
 """Delivery-owned AI identification, independent of model and tenant copy."""
+import re
 
 AI_LABEL = 'AI assistant'
 WEB_NOTICE = 'Replies may be AI-generated and can contain mistakes.'
@@ -34,6 +35,10 @@ _PHONE = {
         'question': 'How can I help? Press 0 to leave a message.',
         'message': 'Please say your message and how to reach you.',
         'retry': 'I did not hear you. Could you repeat that?',
+        'still_there': 'Are you still there? Say something to keep talking, or I’ll end the call shortly.',
+        'checking': 'One moment while I check that.',
+        'try_again': 'You can try again in a few words, or press zero for the team.',
+        'last_turn': 'I have time for one last question.',
         'unclear': 'I missed that. Could you say it again?',
         'silent': 'No enquiry was received or saved. Please contact the business using its website. Goodbye.',
         'saved': 'Message saved for the team to review. Thank you.',
@@ -51,6 +56,10 @@ _PHONE = {
         'question': 'Comment pouvons-nous vous aider ? Appuyez sur 0 pour laisser un message à l’équipe.',
         'message': 'Veuillez expliquer votre demande et indiquer comment l’équipe peut vous contacter.',
         'retry': 'Je n’ai pas entendu votre demande. Veuillez parler ou appuyer sur 0 pour laisser un message à l’équipe.',
+        'still_there': 'Vous êtes toujours là ? Parlez pour continuer, sinon je vais raccrocher.',
+        'checking': 'Un instant, je vérifie.',
+        'try_again': 'Vous pouvez réessayer en quelques mots ou appuyer sur 0 pour joindre l’équipe.',
+        'last_turn': 'Je peux répondre à une dernière question.',
         'unclear': 'Je n’ai pas bien compris. Répétez votre demande lentement ou appuyez sur 0 pour laisser un message à l’équipe.',
         'silent': 'Aucune demande n’a été reçue ni enregistrée. Veuillez contacter l’entreprise sur son site. Au revoir.',
         'saved': 'Votre message a été enregistré pour examen par l’équipe. Aucune réservation ni modification de compte n’a été effectuée. Merci.',
@@ -68,6 +77,10 @@ _PHONE = {
         'question': '¿Cómo podemos ayudarle? Pulse 0 para dejar un mensaje al equipo.',
         'message': 'Explique su consulta e indique cómo quiere que el equipo se ponga en contacto con usted.',
         'retry': 'No he oído su consulta. Hable o pulse 0 para dejar un mensaje al equipo.',
+        'still_there': '¿Sigue ahí? Hable para continuar o terminaré la llamada en unos segundos.',
+        'checking': 'Un momento, lo estoy comprobando.',
+        'try_again': 'Puede intentarlo de nuevo en pocas palabras o pulsar 0 para contactar con el equipo.',
+        'last_turn': 'Tengo tiempo para una última pregunta.',
         'unclear': 'No he entendido bien. Repita su consulta despacio o pulse 0 para dejar un mensaje al equipo.',
         'silent': 'No se ha recibido ni guardado ninguna consulta. Contacte con la empresa a través de su web. Adiós.',
         'saved': 'Su mensaje se ha guardado para que el equipo lo revise. No se ha realizado ninguna reserva ni cambio de cuenta. Gracias.',
@@ -85,6 +98,10 @@ _PHONE = {
         'question': 'Wie können wir helfen? Drücken Sie 0, um dem Team eine Nachricht zu hinterlassen.',
         'message': 'Bitte nennen Sie Ihr Anliegen und wie das Team Sie kontaktieren soll.',
         'retry': 'Ich habe kein Anliegen gehört. Bitte sprechen Sie oder drücken Sie 0 für eine Nachricht an das Team.',
+        'still_there': 'Sind Sie noch da? Bitte sagen Sie etwas, sonst beende ich gleich das Gespräch.',
+        'checking': 'Einen Moment, ich prüfe das.',
+        'try_again': 'Versuchen Sie es noch einmal in wenigen Worten oder drücken Sie 0 für das Team.',
+        'last_turn': 'Ich habe noch Zeit für eine letzte Frage.',
         'unclear': 'Ich habe Sie nicht deutlich verstanden. Bitte wiederholen Sie Ihr Anliegen langsam oder drücken Sie 0 für eine Nachricht an das Team.',
         'silent': 'Es wurde kein Anliegen empfangen oder gespeichert. Bitte kontaktieren Sie das Unternehmen über seine Website. Auf Wiederhören.',
         'saved': 'Ihre Nachricht wurde zur Prüfung durch das Team gespeichert. Es wurde keine Buchung oder Kontoänderung vorgenommen. Vielen Dank.',
@@ -138,6 +155,47 @@ _HANDOVER = {
         'no_answer': 'Leider konnte niemand im Team Ihren Anruf annehmen.',
     },
 }
+
+
+def phone_prompt(reply, turn, config):
+    """Build the same complete, validated prompt for preparation and delivery."""
+    prompt = reply.rstrip()
+    language = config['language']
+    if turn == 1 and not prompt.endswith(('?', '؟', '？')):
+        prompt += ' ' + phone_copy(language, 'anything_else')
+    if turn + 1 == config['turn_limit']:
+        prompt += ' ' + phone_copy(language, 'last_turn')
+    return prompt
+
+
+def phone_pronunciation(text, language):
+    if not language.startswith('en'):
+        return text
+    text = re.sub(r'\bV7\b', 'V Seven', text)
+    text = re.sub(r'(?<!\w)(?:\+44|0)\d{10}\b', lambda m: ' '.join(m[0].replace('+44', '0')), text)
+    return text
+
+
+def draco_text(text, language):
+    text = phone_pronunciation(text, language)
+    def pounds(match):
+        major, minor = int(match[1]), int(match[2] or 0)
+        amount = f"{major} pound" + ('' if major == 1 else 's')
+        if minor:
+            amount += f" and {minor} " + ('penny' if minor == 1 else 'pence')
+        return amount
+    return re.sub(r'£(\d{1,6})(?:\.(\d{2}))?(?!\d|[,.]\d)', pounds, text) if language.startswith('en') else text
+
+
+def standard_phone_sentences(language):
+    """Fixed sentences spoken on every call. They never contain caller or business details."""
+    code = language.split('-', 1)[0] if isinstance(language, str) else 'en'
+    return frozenset(
+        sentence
+        for table in (_PHONE.get(code, {}), _HANDOVER.get(code, {}))
+        for text in table.values() if '{' not in text
+        for sentence in re.split(r'(?<=[.!?]) +', text)
+    )
 
 
 def phone_copy(language, key, *, handover=False):

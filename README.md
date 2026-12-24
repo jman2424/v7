@@ -404,8 +404,8 @@ No real Stripe charge is taken by tests or by deploying the code. See
 [monthly plans](docs/guides/billing-plans.md) for allowance definitions and limitations.
 
 Stripe setup (server-side only):
-- Set `BILLING_PROVIDER=stripe`, `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and
-  `STRIPE_TAX_RATE_ID` for an active **20% exclusive** tax rate.
+- Set `BILLING_PROVIDER=stripe`, `STRIPE_API_KEY`, and `STRIPE_WEBHOOK_SECRET`.
+  Set `STRIPE_TAX_RATE_ID` (an active **20% exclusive** tax rate) only when `V7_VAT_REGISTERED=true`.
 - Point Stripe webhooks to `/billing/stripe/webhook`; subscribe to
   `checkout.session.completed`, `customer.subscription.created`,
   `customer.subscription.updated`, `customer.subscription.deleted`,

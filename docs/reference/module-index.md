@@ -43,6 +43,7 @@ HTTP endpoints. One Flask blueprint per file.
 | `routes/health_routes.py` | Liveness (/health), readiness (/ready) and an authenticated /version summary. |
 | `routes/mcp_oauth_routes.py` | OAuth discovery and browser consent, using the existing management login. |
 | `routes/mcp_routes.py` | Stateless MCP Streamable HTTP (JSON response mode) on the existing Flask app. |
+| `routes/meta_social_routes.py` | Allowlisted, opt-in Instagram and Messenger pilot for a single tenant per channel. |
 | `routes/mode_routes.py` | Reports the response strategy (v5/v6/v7) a tenant currently runs. |
 | `routes/model_settings_routes.py` | Two explicit confirmation steps before committing a tenant model change. |
 | `routes/oidc_routes.py` | OAuth sign-in uses explicit existing-account links and the normal MFA policy. |
@@ -155,7 +156,9 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/payment_recovery.py` | Seven-day grace after a failed subscription renewal, anchored to the first failure. |
 | `service/performance_metrics.py` | Bounded per-worker timing aggregates, with no messages or identities. |
 | `service/phone_callback.py` | Opt-in English callback readback. No outbound contact or provider changes. |
+| `service/phone_discovery.py` | Short, call-scoped discovery for prospective V7 phone customers. |
 | `service/phone_general_question.py` | Resolve public spoken questions and references without granting account actions. |
+| `service/phone_quality.py` | Tenant-only phone outcomes and optional, read-only Twilio call samples. |
 | `service/plan_catalog.py` | Server-owned V7 prices (monthly or yearly), included channels and allowances (GBP before VAT). |
 | `service/plan_usage.py` | Atomic monthly plan allowances. Usage identities are hashes, never chat text. |
 | `service/platform_offer_knowledge.py` | Live public V7 terms for the configured internal marketing agent only. |

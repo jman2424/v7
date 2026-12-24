@@ -141,3 +141,8 @@ def test_automatic_handoff_attempts_owner_then_backup_once(client, app, configur
     assert secondary.find('Number').text == backup
     fallback = _post(client, app, secondary.attrib['action'], DialCallStatus='no-answer')
     assert '<Gather' in fallback.text and '<Dial' not in fallback.text
+    message = _post(client, app, _gather_path(fallback), SpeechResult='Please ring me tomorrow.')
+    assert message.status_code == 200 and phone_copy('en-GB', 'saved') in message.text
+    rows = operations.listing('EXAMPLE')
+    assert len(rows) == 3
+    assert {row['payload']['text'] for row in rows} == {'Can you make an exception?', '', 'Please ring me tomorrow.'}

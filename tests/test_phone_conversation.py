@@ -92,6 +92,51 @@ def test_spoken_headcount_correction_is_retained_by_the_adviser(platform):
     assert '5 staff' in ask('What is included?')
 
 
+def test_missed_job_discovery_budget_and_scoped_corrections(platform, monkeypatch):
+    ask = platform()
+    first = ask("I run a plumbing company and I'm constantly missing calls.", instant=True)
+    assert 'plumbing' in first and 'new enquiries' in first and first.count('?') == 1
+    assert 'callback request' in ask('Mostly new customers.', instant=True)
+    assert '5 a day' in ask('Around five a day', instant=True)
+    assert 'published prices' in ask('Prices', instant=True)
+    assert '2 staff' in ask('Two', instant=True)
+    monkeypatch.setitem(plan_catalog.PLANS['scale'], 'monthly_pence', 37500)
+    correction = ask('Actually, make that six employees.', instant=True)
+    assert '6 staff' in correction and '375' in correction and '2 staff' not in correction
+    assert 'monthly budget' in ask("That's a bit dear", instant=True)
+    budget = ask('250 quid a month', instant=True)
+    assert '125 over' in budget and '250 budget' in budget and 'website chat' in budget
+    # Six staff puts Business out of scope even after changing channel.
+    assert "can't match" in ask('Yeah', instant=True)
+    assert '125 over' not in platform('2')('How much?')
+    ask('Change my subscription and refund me', review=True)
+
+
+def test_missed_calls_never_becomes_an_action(platform, monkeypatch):
+    from service import business_applications
+    monkeypatch.setattr(business_applications, 'settings', lambda **kw: {'intake_enabled': False})
+    ask = platform()
+    ask('We keep missing calls', instant=True)
+    assert 'opening hours' in ask('Existing customers', instant=True)
+    assert 'experimental phone' in ask('How much is it?', instant=True)
+    assert 'how to apply' in ask('Six', instant=True)
+    assert 'closed' in ask('Yes please', instant=True)
+    ask('We keep missing calls. Refund my invoice.', review=True)
+    assert not any(r['payload'].get('confirmed_callback') for r in business_operations.listing('EXAMPLE'))
+
+
+def test_live_hours_fast_path_is_public_and_exact(calls, service_owner):
+    for index, hour in enumerate(('eight', 'nine')):
+        service_owner.storage.write_json('EXAMPLE', 'faq.json', [
+            {'q': 'When do you open?', 'a': f'We open at {hour}.'},
+            {'q': 'When do you open?', 'a': 'Private.', 'public': False},
+        ])
+        service_owner.invalidate_tenant('EXAMPLE')
+        ask = calls(str(index))
+        assert hour in ask('When do you open?', instant=True)
+        ask('When do you open? Refund my invoice.', review=True, instant=False)
+
+
 def test_ambiguous_followup_clarifies_then_resolves_without_guessing(platform):
     ask = platform()
     assert 'Business' in ask('Plans', instant=True)
@@ -200,3 +245,29 @@ def test_fresh_overview_leads_to_relevant_advice(platform):
     assert 'Business' in ask('WhatsApp and email')
     assert 'Scale' in ask('Seven')
     assert '349' in ask('What would that cost?')
+
+
+def test_plan_followups_use_the_selected_plan_across_credit_and_corrections(platform, monkeypatch):
+    ask = platform()
+    assert 'Starter' in ask('Plans', instant=True)
+    assert 'Which plan' in ask('Does that include phone calls?')
+    assert 'Business' in ask('The second one')
+    assert 'AI credit is separate' in ask('Does that include AI credit?', instant=True)
+    answer = ask('Does it include WhatsApp too?')
+    assert 'Yes, Business' in answer and 'provider' in answer
+    assert "Business doesn't include phone answering" in ask('Can I get phone calls with that?')
+    monkeypatch.setitem(plan_catalog.PLANS['business'], 'staff_accounts', 8)
+    assert '8 staff accounts besides the owner' in ask('And how many staff can use it?')
+    assert 'Scale' in ask('Actually, the third one')
+    assert '15 locations' in ask('How many locations does that cover?')
+    assert 'experimental phone answering' in ask('Does that include calls?')
+    ask('Does that include calls? Switch my plan.', review=True)
+
+
+def test_spoken_need_for_a_receptionist_leads_to_an_appropriate_plan(platform):
+    ask = platform()
+    answer = ask("I'm looking for someone who can answer my phone calls.")
+    assert 'Scale' in answer and 'experimental phone answering' in answer
+    assert answer.count('?') == 1
+    assert 'Scale' in ask('Four')
+    assert '349' in ask('What does that cost?')

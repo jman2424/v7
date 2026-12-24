@@ -205,7 +205,7 @@
       <div class="balances"><article><h3>{$t('Available credit')}</h3><strong><bdi>{money(data.wallet.available_pence)}</bdi></strong><p>{$t(data.internal ? 'Administrative credit record; internal AI does not spend this balance.' : 'Available for new paid AI requests.')}</p></article><article><h3>{$t('Reserved credit')}</h3><strong><bdi>{money(data.wallet.reserved_pence)}</bdi></strong><p>{$t('Held for requests awaiting a confirmed cost; not charged twice.')}</p></article><article><h3>{$t('Confirmed AI spend')}</h3><strong><bdi>{money(data.wallet.spent_pence)}</bdi></strong><p>{$t('Recorded usage charges, separate from token counts.')}</p></article></div>
       {#if data.wallet.debt_pence}<p class="notice error">{$t('Balance adjustment to cover: {price}.',{price:money(data.wallet.debt_pence)})}</p>{/if}
       {#if data.wallet.unknown_reservations}<p class="notice">{$t('{count} requests have an unconfirmed cost. Their reservations stay held while usage is reconciled.',{count:count(data.wallet.unknown_reservations)})}</p>{/if}
-      {#if !data.internal}<p>{$t('Purchased credit carries forward. There is no automatic recharge, and credit is added only after Stripe confirms payment. At low credit, top up manually; when credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.')}</p>{/if}
+      {#if !data.internal}<p>{$t('Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.')}</p>{/if}
       {#if canManageBilling && !data.internal}
         <form class="top-up" on:submit|preventDefault={topUp}><label>{$t('Credit pack')}<select bind:value={selectedPack} disabled={busy||!data.configured||!canTopUp}>{#each data.packs as option}<option value={option.id}>{$t(option.vat_percent ? '{credit} credit + {fee} card fee · pay {total} including VAT' : '{credit} credit + {fee} card fee · pay {total} — no VAT charged',{credit:money(option.credit_pence),fee:money(option.fee_pence),total:money(option.total_pence)})}</option>{/each}</select></label>{#if pack}<div class="pack-total"><strong>{$t('Pay {total}',{total:money(pack.total_pence)})}</strong><small>{$t(pack.vat_percent ? '{credit} usage credit + {fee} card processing fee + {tax} VAT ({percent}%).' : '{credit} usage credit + {fee} card processing fee. No VAT charged.',{credit:money(pack.credit_pence),fee:money(pack.fee_pence),tax:money(pack.tax_pence),percent:count(pack.vat_percent)})}</small><small>{$t('This fee only covers card processing fees. It is not added to your AI credit.')}</small></div>{/if}<button disabled={busy||!data.configured||!canTopUp||!pack}>{$t('Top up securely with Stripe')}</button></form>
         {#if !canTopUp}<p>{$t('Activate your subscription before buying AI usage credit.')}</p>{/if}
@@ -242,36 +242,39 @@
 </section>
 
 <style>
-  .credits { display:grid; gap:16px; background:var(--v7-surface,#fff); border:1px solid var(--v7-line,var(--v7-line)); border-radius:var(--v7-radius-panel); padding:20px; min-width:0; }
+  .credits { display:grid; gap:18px; background:var(--v7-surface); border:1px solid var(--v7-line); border-radius:var(--v7-radius-panel); padding:22px; min-width:0; }
   header,.controls,.top-up { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
   header { justify-content:space-between; }
   header>div { flex:1 1 280px; }
-  h2,h3 { margin:0; font-size:var(--v7-text-xl); }
-  h3 { font-size:var(--v7-text-sm); }
-  p { margin:0; font-size:var(--v7-text-sm); line-height:1.65; color:var(--v7-muted,var(--v7-muted)); }
+  h2,h3 { margin:0; font-size:var(--v7-text-xl); color:var(--v7-ink); }
+  h3 { font-size:var(--v7-text-sm); font-weight:600; }
+  p { margin:0; font-size:var(--v7-text-sm); line-height:1.65; color:var(--v7-muted); }
   .balances { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr)); gap:12px; }
-  .balances article { padding:16px; border-radius:var(--v7-radius-control); background:var(--v7-canvas,var(--v7-canvas)); }
-  .balances strong { display:block; margin:8px 0; font-size:var(--v7-text-2xl); font-variant-numeric:tabular-nums; }
-  button,input,select { font:inherit; font-size:var(--v7-text-sm); box-sizing:border-box; min-height:44px; max-width:100%; border:1px solid var(--v7-control-line,var(--v7-control-line)); border-radius:var(--v7-radius-control); background:var(--v7-surface,#fff); color:var(--v7-ink); padding:10px 12px; }
+  .balances article { padding:18px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); background:var(--v7-canvas); }
+  .balances strong { display:block; margin-block:8px; font-size:var(--v7-text-2xl); font-variant-numeric:tabular-nums; color:var(--v7-ink); letter-spacing:-.03em; }
+  button,input,select { font:inherit; font-size:var(--v7-text-sm); box-sizing:border-box; min-height:44px; max-width:100%; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-control); background:var(--v7-surface); color:var(--v7-ink); padding-block:10px; padding-inline:12px; }
   button { cursor:pointer; font-weight:600; }
-  button:disabled { opacity:.5; cursor:default; }
-  button:hover:not(:disabled) { border-color:var(--v7-accent,var(--v7-accent)); background:var(--v7-soft,var(--v7-tint)); }
-  .top-up button { background:var(--v7-accent,var(--v7-accent)); border-color:var(--v7-accent,var(--v7-accent)); color:#fff; }
-  label { display:grid; gap:7px; min-width:0; font-size:var(--v7-text-xs); font-weight:600; }
+  button:disabled { opacity:.55; cursor:default; }
+  button:hover:not(:disabled) { border-color:var(--v7-accent); background:var(--v7-soft); }
+  .top-up button { background:var(--v7-accent); border-color:var(--v7-accent); color:#fff; }
+  .top-up button:hover:not(:disabled) { background:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep)); border-color:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep)); }
+  label { display:grid; gap:7px; min-width:0; font-size:var(--v7-text-xs); font-weight:600; color:var(--v7-ink); }
   .controls label { flex:1 1 200px; }
-  .confirmation { display:flex; align-items:center; flex-basis:100%; }
-  .confirmation input { min-height:20px; }
-  .pack-total small,td small { display:block; margin-top:5px; color:var(--v7-muted,var(--v7-muted)); font-size:var(--v7-text-xs); }
-  .notice { padding:12px 14px; background:var(--v7-soft,var(--v7-tint)); border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); }
+  .confirmation { display:flex; align-items:center; flex-basis:100%; gap:8px; font-weight:500; }
+  .confirmation input { min-height:20px; width:18px; }
+  .pack-total small,td small { display:block; margin-block-start:5px; color:var(--v7-muted); font-size:var(--v7-text-xs); }
+  .notice { padding-block:12px; padding-inline:14px; background:var(--v7-mint-soft); border:1px solid var(--v7-mint-line); border-radius:var(--v7-radius-control); color:var(--v7-on-mint); }
   .error { background:var(--v7-danger-soft); border-color:var(--v7-danger-line); color:var(--v7-danger); }
-  summary { min-height:44px; align-content:center; cursor:pointer; color:var(--v7-link); font-size:var(--v7-text-sm); }
+  summary { min-height:44px; align-content:center; cursor:pointer; color:var(--v7-link); font-size:var(--v7-text-sm); font-weight:600; }
   details p { margin-block:8px; }
   .scroll { overflow:auto; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); max-width:100%; }
   table { width:100%; border-collapse:collapse; text-align:start; font-size:var(--v7-text-xs); }
-  th,td { padding:12px; border-bottom:1px solid var(--v7-line); vertical-align:top; font-variant-numeric:tabular-nums; }
-  th { background:var(--v7-canvas,var(--v7-canvas)); color:var(--v7-muted); white-space:nowrap; }
+  th,td { padding:12px; border-block-end:1px solid var(--v7-line); vertical-align:top; font-variant-numeric:tabular-nums; }
+  tbody tr:last-child td { border-block-end:0; }
+  tbody tr:hover { background:var(--v7-canvas); }
+  th { background:var(--v7-canvas); color:var(--v7-muted); white-space:nowrap; font-weight:600; }
   a { color:var(--v7-link); }
-  .admin { border-top:1px solid var(--v7-line); padding-top:8px; }
-  :is(button,input,select,a,summary,.scroll):focus-visible { outline:3px solid var(--v7-accent,var(--v7-accent)); outline-offset:3px; }
+  .admin { border-block-start:1px solid var(--v7-line); padding-block-start:8px; }
+  :is(button,input,select,a,summary,.scroll):focus-visible { outline:3px solid var(--v7-focus); outline-offset:2px; }
   @media(max-width:600px) { .credits { padding:16px; } .top-up label { width:100%; } }
 </style>

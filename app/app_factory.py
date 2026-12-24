@@ -100,6 +100,8 @@ def _register_blueprints(app: Flask) -> None:
 
     app.register_blueprint(health_bp)
     app.register_blueprint(webchat_bp)
+    from routes.meta_social_routes import bp as meta_social_bp
+    app.register_blueprint(meta_social_bp)
     app.register_blueprint(whatsapp_bp)
     from routes.business_channel_routes import bp as business_channels_bp
     app.register_blueprint(business_channels_bp)

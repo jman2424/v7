@@ -184,7 +184,7 @@ def public_knowledge(tenant):
         plans.append({'name':plan['name'], 'standard_monthly':f'£{regular/100:.2f}',
                       'referred_first_month':f'£{first/100:.2f}', 'referred_setup':f'£{setup/100:.2f}'})
     return {**offer, 'authority':'Current platform billing rules; override older imported referral descriptions.',
-            'scope':'V7 platform referral programme, not a discount on other businesses products.',
+            'scope':"V7 platform referral programme, not a discount on other businesses' products.",
             'eligibility':'New business accepts a valid referral code before its first checkout.',
             'joining_business':'First subscription month discounted; the accepted joining assistance percentage applies only to unpaid assistance.',
             'referrer':'Reward earned only after verified first subscription payment. Applies to its next subscription month and any unpaid assistance.',
@@ -1435,7 +1435,8 @@ def automatic_plan_answer(question, knowledge, history=None):
         return summary + ', with separately prepaid AI credit starting from £10.'
     lines = [f"{plan['name']}: £{plan['monthly_pence']/100:.2f}/month, billed monthly, "
              f"plus £{plan['setup_pence']/100:.2f} optional one-time assistance; "
-             f"{plan['channel_summary']}; {plan['locations']} location(s), {plan['staff_accounts']} staff accounts."
+             f"{plan['channel_summary']}; {plan['locations']} {'location' if plan['locations'] == 1 else 'locations'}, "
+             f"{plan['staff_accounts']} {'staff account' if plan['staff_accounts'] == 1 else 'staff accounts'}."
              + (' Coming soon.' if not plan['purchasable'] else '')
              for plan in selected]
     from service.plan_catalog import vat_percent
@@ -1619,9 +1620,11 @@ def enforce_platform_reply(
                 flags=re.I,
             ).strip()
         else:
+            open_plans = [p for p in plans if p.get('purchasable', True)]
+            plan_list = ', '.join(f"{p['name']} ({_money(p['monthly_pence'])}/month)" for p in open_plans)
             out_reply = (
                 _public_channel_summary(plans)
-                + '\n\nAll three plans — Starter (£99/month), Business (£199/month) and Scale (£349/month) — are open. '
+                + f'\n\nOpen plans: {plan_list}. '
                 'Apply first with no payment taken, then choose your plan after approval.'
             )
             apply_act = _find_destination_action(destinations, 'platform_apply', '/console/?apply=1')

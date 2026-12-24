@@ -1107,10 +1107,11 @@
         if (subtitle) subtitle.textContent = chatTitle;
       } else subtitle?.remove();
       if (intro) intro.textContent = text(next.greeting, 240) || "Hi! How can I help you today?";
-      if (avatar) avatar.setAttribute("src", image(next.avatar) || defaultAvatar);
+      const resolvedAvatar = image(next.avatar) || defaultAvatar;
+      if (avatar) avatar.setAttribute("src", resolvedAvatar);
       let logo = document.querySelector(".widget__brand-logo");
       const logoSource = image(next.company_logo_url);
-      if (logoSource) {
+      if (logoSource && logoSource !== resolvedAvatar) {
         if (!logo && header) { logo = document.createElement("img"); logo.className = "widget__brand-logo"; logo.alt = "Company logo"; header.append(logo); }
         if (logo) logo.setAttribute("src", logoSource);
       } else logo?.remove();

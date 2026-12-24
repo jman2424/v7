@@ -22,20 +22,21 @@
   export let pane:Pane|''='';
   export let billingHref='';
   const dispatch=createEventDispatcher<{open:Pane}>();
-  $: progress=channel&&settings?hubStatus(channel,settings[channel],readiness[channel],grants[channel],workerEnabled):null;
+  $: progress=channel&&settings?hubStatus(channel,settings[channel],readiness[channel],grants[channel],workerEnabled,delivery[channel]!=='disconnected'):null;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
   export let initialReview = false;
   let activitySearch='',activityState=initialReview?'needs_review':'';
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
-  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;voice?:'natural'|'standard';provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
+  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;turn_limit?:number;voice?:'natural'|'standard';provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
   type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
   let savedSettings='',savedDrafts='';
   let confirmation:ConfirmDialog;
   $: dirty=Boolean(savedSettings&&savedSettings!==JSON.stringify(settings))||Boolean(savedDrafts&&savedDrafts!==JSON.stringify(drafts))||Boolean(actionFor);
   let settings: Record<Channel,Preferences>|null = null;
   let grants: Record<Channel,boolean> = {email:false,phone:false};
+  let delivery: Record<string,string> = {};
   let readiness: Record<Channel,{configured:boolean;recipients:string[];in_plan?:boolean;checks?:Record<string,boolean>;provider_cleanup_available?:boolean}> = {email:{configured:false,recipients:[]},phone:{configured:false,recipients:[]}};
   let emailNotice='';
   const operationReasons:Record<string,string>={email_receipt_sent:'V7 automatically acknowledged this email. Review the enquiry and send the customer a substantive reply.',email_human_followup:'A person needs to take over this conversation. Check the customer’s question and the draft before replying.',email_thread_limit:'This thread reached the automatic reply limit. A person needs to check the conversation.',reply_review_required:'Review this draft and check its business details before approving it.',call_followup_required:'The assistant could not complete the request. Review the caller’s message and follow up.',call_reply_timed_out:'The live call ended before a verified reply was ready. Follow up with the caller.',channel_processing_failed:'The enquiry could not be processed safely. Check the connection and prepare a reply manually.',call_transcript_unclear:'The caller was difficult to understand twice. Check the transcript with them before acting.',call_message_received:'A caller left a message for your team. No automatic action was taken.',call_handed_over:'A caller asked to speak to a person and the call was passed to your hand-over number. If nobody answered, a separate message from the caller may follow.',channel_disabled:'Handling was disabled. Review this enquiry manually.',channel_route_changed:'The provider route changed. Ask the operator to check it before sending.',channel_sender_changed:'The verified sender changed. Check the email connection.',channel_invalid_answer:'The reply did not pass validation. Prepare a checked reply manually.',channel_unapproved_link:'An unapproved link was blocked. Use only your verified business links.',send_window_expired:'The safe sending window expired. Check the provider before replying manually.'};
@@ -108,6 +109,7 @@
       if(configurationResult.status==='rejected')throw configurationResult.reason;
       const configuration=configurationResult.value;
       settings = configuration.settings;grants = configuration.grants;readiness = configuration.channels;
+      delivery = configuration.delivery || {};
       workerEnabled = configuration.worker_enabled;
       emailNotice=configuration.email_notice||'';
       if(activityResult.status==='fulfilled')operations=activityResult.value.operations;
@@ -184,9 +186,12 @@
     {#if showRules}<AgentModules {tenant} {csrf} {canManage} {isPlatform} {apiPrefix} onReady={(value)=>moduleInitialized=value} onSaved={load}/>{/if}
     <div class="stack" data-pane="setup" hidden={Boolean(pane)&&pane!=='setup'}>
       {#if progress}<section class="progress" id="channel-connect" data-state={progress.state}>
-        <h2>{progress.state==='live'?'Your '+(channel==='phone'?'phone line':'email')+' is live':progress.title}{#if channel==='phone'}<span class="badge">Experimental</span>{/if}</h2>
-        <ol>{#each progress.steps as step}{@const next=step===progress.steps.find(row=>!row.done)}<li class:done={step.done} class:next><span class="mark" aria-hidden="true">{step.done?'✓':''}</span><span>{next?step.task:step.label}<span class="sr">{step.done?' (done)':' (to do)'}</span></span>
-          {#if next&&step.pane==='billing'}<a href={billingHref}>See plans</a>{:else if next&&step.pane==='settings'}<button type="button" on:click={()=>dispatch('open','settings')}>Open settings</button>{/if}</li>{/each}</ol>
+        <div class="progress-head">
+          <h2>{progress.state==='live'?'Your '+(channel==='phone'?'phone line':'email')+' is live':progress.title}{#if channel==='phone'}<span class="badge">Experimental</span>{/if}</h2>
+          <span class="state-pill" data-tone={progress.state==='live'?'done':'attention'}>{progress.steps.filter(row=>row.done).length} of {progress.steps.length} done</span>
+        </div>
+        <ol>{#each progress.steps as step, stepIndex}{@const next=step===progress.steps.find(row=>!row.done)}<li class:done={step.done} class:next><span class="mark" aria-hidden="true">{step.done?'✓':stepIndex + 1}</span><span class="step-label"><span>{next?step.task:step.label}<span class="sr">{step.done?' (done)':' (to do)'}</span></span><span class="state-pill" data-tone={step.done?'done':next?'attention':'ready'}>{step.done?'Done':next?'Next step':'Ready'}</span></span>
+          {#if next&&step.pane==='billing'}<a class="step-cta" href={billingHref}>See plans</a>{:else if next&&step.pane==='settings'}<button class="go" type="button" on:click={()=>dispatch('open','settings')}>Open settings</button>{/if}</li>{/each}</ol>
       </section>{/if}
       {#if !channel||channel==='email'}
         <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix}/>
@@ -244,6 +249,7 @@
               <label>Backup number (optional)<input type="tel" bind:value={settings.phone.backup_number} placeholder="+447700900124" maxlength="16" disabled={!canManage}/></label>
             </div>
             <p class="hint">Callers hear that it is an AI and can press 0 to ring your team. If nobody answers in 20 seconds, they can leave a message.</p>
+            <label>Questions per call<input type="number" min="2" max="30" bind:value={settings.phone.turn_limit} disabled={!canManage} required/></label>
             <label class="check"><input type="checkbox" bind:checked={settings.phone.auto_transfer} disabled={!canManage}/>Also ring my team when the AI cannot answer</label>
           {/if}
 
@@ -270,14 +276,14 @@
     <div class="activity-filters"><label>Search<input type="search" bind:value={activitySearch} placeholder="Sender, subject or enquiry"/></label><label>Status<select bind:value={activityState}><option value="">All statuses</option>{#each Object.entries(stateNames) as [value,label]}<option {value}>{label}</option>{/each}</select></label></div>
     {#if !visibleOperations.length&&!loading&&!error}<p>{channelOperations.length?'No matches.':'Enquiries appear here once the channel is live.'}</p>{/if}
     {#each visibleOperations as row (row.id)}
-      <article id={recordAnchor('operations',row.id)}><div class="row"><strong>{row.channel==='email'?'Email':row.channel==='phone'?'Phone':'Workflow'} · {stateNames[row.state]||row.state}</strong><time datetime={new Date(row.created*1000).toISOString()}>{new Date(row.created*1000).toLocaleString()}</time></div>
-        <p>{row.source_address}</p>{#if row.payload.subject}<h4>{row.payload.subject}</h4>{/if}
+      <article id={recordAnchor('operations',row.id)}><div class="row"><div class="op-title"><strong>{row.channel==='email'?'Email':row.channel==='phone'?'Phone':'Workflow'}</strong><span class="state-pill" data-tone={row.state==='completed'?'done':row.state==='needs_review'||row.state==='uncertain'?'attention':row.state==='failed'?'danger':'ready'}>{stateNames[row.state]||row.state}</span></div><time datetime={new Date(row.created*1000).toISOString()}>{new Date(row.created*1000).toLocaleString()}</time></div>
+        <p class="source">{row.source_address}</p>{#if row.payload.subject}<h4>{row.payload.subject}</h4>{/if}
         {#if row.payload.text}<pre>{row.payload.text}</pre>{/if}
         {#if row.error_code}<p class="hint">{operationReasons[row.error_code]||'This item needs a review. Check its state and connection before taking further action.'} <span>Reference: {row.error_code.replaceAll('_',' ')}</span></p>{/if}
         {#if row.state==='needs_review'&&row.channel==='email'}<label for={'draft-'+row.id}>Reply to {row.source_address}<textarea id={'draft-'+row.id} bind:value={drafts[row.id]} maxlength="6000" rows="6" disabled={!canManage||Boolean(busyId)}></textarea></label><details class="email-preview"><summary>Preview final email</summary><p><strong>To:</strong> {row.source_address}</p><p><strong>Subject:</strong> {emailSubject(row.payload.subject||'')}</p><pre>{emailPreview(drafts[row.id]||'')}</pre></details>{:else if row.reply}<pre>{row.reply}</pre>{/if}
         {#if isPlatform&&row.provider_id}<p class="hint">Result reference: <code>{row.provider_id}</code></p>{/if}
         {#if row.state==='uncertain'}<p>Check the provider before taking further action. V7 will not automatically repeat this send.</p>{/if}
-        {#if row.state==='needs_review'&&canManage}<div class="buttons">{#if row.channel==='email'}<button type="button" disabled={Boolean(busyId)||!drafts[row.id]?.trim()} on:click={()=>decide(row,'approve')}>Approve and send reply</button>{/if}<button type="button" disabled={Boolean(busyId)} on:click={()=>prepareAction(row)}>Prepare business action</button><button type="button" disabled={Boolean(busyId)} on:click={()=>decide(row,'complete')}>Mark handled by our team</button><button type="button" disabled={Boolean(busyId)} on:click={()=>decide(row,'reject')}>Decline</button></div>{/if}
+        {#if row.state==='needs_review'&&canManage}<div class="buttons">{#if row.channel==='email'}<button type="button" class="go" disabled={Boolean(busyId)||!drafts[row.id]?.trim()} on:click={()=>decide(row,'approve')}>Approve and send reply</button>{/if}<button type="button" disabled={Boolean(busyId)} on:click={()=>prepareAction(row)}>Prepare business action</button><button type="button" disabled={Boolean(busyId)} on:click={()=>decide(row,'complete')}>Mark handled by our team</button><button type="button" class="danger" disabled={Boolean(busyId)} on:click={()=>decide(row,'reject')}>Decline</button></div>{/if}
         {#if row.state==='needs_review'&&actionFor===row.id&&canManage}
           <form on:submit|preventDefault={()=>performAction(row)}>
             <h4>Review and confirm a business action</h4>
@@ -297,15 +303,71 @@
 </section>
 
 <style>
-  .hub,.stack,form,.channels{display:grid;gap:20px;min-width:0;color:var(--v7-ink)}.hub[hidden],[data-pane][hidden]{display:none}h2,h3,h4,p{margin:0}h2{font-size:var(--v7-text-xl);font-weight:600}h3{font-size:var(--v7-text-md);font-weight:600}p,li{line-height:1.6}.hint,time{font-size:var(--v7-text-sm);color:var(--v7-muted)}
-  .progress,.settings,.number,.guide,fieldset,article{padding:22px 24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);min-width:0;box-sizing:border-box}.progress h2{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.badge{padding:3px 10px;border-radius:999px;background:var(--v7-warning-soft);color:var(--v7-warning-ink);font-size:var(--v7-text-xs);font-weight:600;letter-spacing:0;font-family:var(--v7-font-body)}
-  .progress ol{list-style:none;margin:16px 0 0;padding:0}.progress li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:44px;font-size:var(--v7-text-sm);color:var(--v7-muted)}.progress li.next{color:var(--v7-ink);font-weight:600}.progress li>a,.progress li>button{margin-inline-start:auto}.mark{display:grid;place-items:center;width:22px;height:22px;box-sizing:border-box;border:1.5px solid var(--v7-control-line);border-radius:50%;font-size:12px;flex:none}.done .mark{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}.next .mark{border:6px solid var(--v7-accent)}
-  .number{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}.number a{font-size:var(--v7-text-xl);font-weight:600;color:var(--v7-ink);font-variant-numeric:tabular-nums}.number .hint{width:100%}.settings{display:grid;gap:22px}.setting{display:flex;align-items:center;justify-content:space-between;gap:16px}
-  .switch{display:inline-flex;align-items:center;min-height:44px}.switch input{appearance:none;width:52px;height:30px;margin:0;border:1px solid var(--v7-control-line);border-radius:999px;background:var(--v7-soft);position:relative;cursor:pointer;transition:background-color .15s;padding:0}.switch input::after{content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:var(--v7-control-line);transition:transform .15s}.switch input:checked{background:var(--v7-accent);border-color:var(--v7-accent)}.switch input:checked::after{transform:translateX(22px);background:#fff}.switch input:disabled{opacity:.5;cursor:not-allowed}
-  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:0;border:0;background:none}legend{padding:0;margin-bottom:10px;font-size:var(--v7-text-sm);font-weight:600}.choices label{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);cursor:pointer}.choices label.on{border-color:var(--v7-accent);background:var(--v7-mint-soft);color:var(--v7-on-mint)}.choices label.on small{color:inherit}.choices input{margin-top:4px;accent-color:var(--v7-accent)}.choices span{display:grid;gap:2px}.choices strong{font-size:var(--v7-text-sm);font-weight:600}small{font-size:var(--v7-text-sm);color:var(--v7-muted);line-height:1.45}
-  .fields,.activity-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}label{display:grid;gap:8px;font-size:var(--v7-text-sm);font-weight:600;min-width:0}.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;line-height:1.5}.check input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:var(--v7-accent)}
-  input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:10px 12px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-weight:400}button{min-height:44px;padding:8px 16px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}button:hover:not(:disabled){background:var(--v7-soft)}button:disabled{opacity:.55;cursor:not-allowed}.go{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}.go:hover:not(:disabled){background:var(--v7-accent-hover)}a{color:var(--v7-link)}
-  .save{display:flex;align-items:center;gap:14px;position:sticky;bottom:0;padding:12px 0;background:var(--v7-canvas)}summary{min-height:44px;align-content:center;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer;color:var(--v7-link)}.settings details .fields{margin:8px 0 12px}.guide{padding-block:8px}.guide ol{display:grid;gap:12px;margin:16px 0;padding-inline-start:20px;font-size:var(--v7-text-sm)}.guide .hint{padding-bottom:12px}.provider-tabs{display:flex;gap:8px;margin-top:8px}.provider-tabs button[aria-pressed=true]{background:var(--v7-mint-soft);border-color:var(--v7-accent);color:var(--v7-on-mint)}.copy{display:flex;gap:8px;margin-top:8px;max-width:620px}
-  .heading,.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}.activity{display:grid;gap:18px}article{display:grid;gap:12px}article form{gap:14px;padding-top:14px;border-top:1px solid var(--v7-line)}pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:var(--v7-text-sm);line-height:1.6}code{overflow-wrap:anywhere}.buttons{display:flex;flex-wrap:wrap;gap:8px}.error{color:var(--v7-danger)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px}@media(max-width:600px){.progress,.settings,.number,.guide,article{padding-inline:18px}.save button{flex:1}}@media(prefers-reduced-motion:reduce){.switch input,.switch input::after{transition:none}}
+  .hub,.stack,form,.channels{display:grid;gap:20px;min-width:0;color:var(--v7-ink)}.hub[hidden],[data-pane][hidden]{display:none}
+  h2,h3,h4,p{margin:0}h2{font-size:var(--v7-text-xl);font-weight:600}h3{font-size:var(--v7-text-md);font-weight:600}p,li{line-height:1.6}
+  .hint,time{font-size:var(--v7-text-sm);color:var(--v7-muted)}
+  .progress,.settings,.number,.guide,fieldset,article{padding-block:22px;padding-inline:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);min-width:0;box-sizing:border-box}
+  .progress-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+  .progress h2{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .badge{padding-block:3px;padding-inline:10px;border-radius:var(--v7-radius-pill);background:var(--v7-warning-soft);border:1px solid var(--v7-warning-line);color:var(--v7-warning-ink);font-size:var(--v7-text-xs);font-weight:600;letter-spacing:0;font-family:var(--v7-font-body)}
+  .state-pill{display:inline-flex;align-items:center;padding-block:2px;padding-inline:10px;border-radius:var(--v7-radius-pill);border:1px solid var(--v7-line);background:var(--v7-soft);color:var(--v7-ink-soft);font-size:var(--v7-text-xs);font-weight:600;line-height:1.45;font-variant-numeric:tabular-nums}
+  .state-pill[data-tone=done]{background:var(--v7-mint-soft);border-color:var(--v7-mint-line);color:var(--v7-on-mint)}
+  .state-pill[data-tone=attention]{background:var(--v7-warning-soft);border-color:var(--v7-warning-line);color:var(--v7-warning-ink)}
+  .state-pill[data-tone=danger]{background:var(--v7-danger-soft);border-color:var(--v7-danger-line);color:var(--v7-danger)}
+  .progress ol{list-style:none;margin-block:18px 0;padding:0}
+  .progress li{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:52px;padding-block:10px;font-size:var(--v7-text-sm);color:var(--v7-muted)}
+  .progress li+li{border-block-start:1px solid var(--v7-line)}
+  .progress li.next{color:var(--v7-ink);font-weight:600}
+  .step-label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;flex:1 1 200px}
+  .progress li>.step-cta,.progress li>button{margin-inline-start:auto}
+  .step-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-block:8px;padding-inline:16px;border-radius:var(--v7-radius-control);background:var(--v7-accent);border:1px solid var(--v7-accent);color:#fff;font-size:var(--v7-text-sm);font-weight:600;text-decoration:none}
+  .step-cta:hover{background:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep));border-color:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep))}
+  .mark{display:grid;place-items:center;width:26px;height:26px;box-sizing:border-box;border:1.5px solid var(--v7-control-line);border-radius:50%;font-size:var(--v7-text-xs);font-weight:700;font-variant-numeric:tabular-nums;flex:none;color:var(--v7-ink-soft)}
+  .done .mark{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}
+  .next .mark{border-color:var(--v7-accent);background:var(--v7-mint-soft);color:var(--v7-on-mint)}
+  .number{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}.number a{font-size:var(--v7-text-xl);font-weight:600;color:var(--v7-ink);font-variant-numeric:tabular-nums}.number .hint{width:100%}
+  .settings{display:grid;gap:22px}.setting{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .switch{display:inline-flex;align-items:center;min-height:44px}.switch input{appearance:none;width:52px;height:30px;margin:0;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-pill);background:var(--v7-soft);position:relative;cursor:pointer;transition:background-color .15s var(--v7-ease-out),border-color .15s var(--v7-ease-out);padding:0}.switch input::after{content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;width:22px;height:22px;border-radius:50%;background:var(--v7-control-line);transition:transform .15s var(--v7-ease-out),background-color .15s var(--v7-ease-out)}.switch input:checked{background:var(--v7-accent);border-color:var(--v7-accent)}.switch input:checked::after{transform:translateX(22px);background:#fff}.switch input:disabled{opacity:.5;cursor:not-allowed}
+  .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;padding:0;border:0;background:none}
+  legend{padding:0;margin-block-end:10px;font-size:var(--v7-text-sm);font-weight:600}
+  .choices label{display:flex;gap:12px;align-items:flex-start;padding-block:14px;padding-inline:16px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);cursor:pointer;transition:border-color .15s var(--v7-ease-out),background-color .15s var(--v7-ease-out)}
+  .choices label:hover{border-color:var(--v7-accent)}
+  .choices label.on{border-color:var(--v7-accent);background:var(--v7-mint-soft);color:var(--v7-on-mint)}
+  .choices label.on small{color:inherit}
+  .choices input{margin-block-start:4px;accent-color:var(--v7-accent)}
+  .choices span{display:grid;gap:2px}.choices strong{font-size:var(--v7-text-sm);font-weight:600}
+  small{font-size:var(--v7-text-sm);color:var(--v7-muted);line-height:1.45}
+  .fields,.activity-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}
+  label{display:grid;gap:8px;font-size:var(--v7-text-sm);font-weight:600;min-width:0}
+  .check{display:flex;gap:10px;align-items:flex-start;font-weight:400;line-height:1.5}
+  .check input{width:18px;height:18px;margin-block:2px 0;flex:none;accent-color:var(--v7-accent)}
+  input:not([type=checkbox],[type=radio]),select,textarea{width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding-block:10px;padding-inline:12px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-weight:400}
+  button{min-height:44px;padding-block:8px;padding-inline:16px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer}
+  button:hover:not(:disabled){background:var(--v7-soft);border-color:var(--v7-accent)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .go{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}
+  .go:hover:not(:disabled){background:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep));border-color:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep))}
+  button.danger{color:var(--v7-danger);border-color:var(--v7-danger-line);background:var(--v7-surface)}
+  button.danger:hover:not(:disabled){background:var(--v7-danger-soft);border-color:var(--v7-danger)}
+  a{color:var(--v7-link)}
+  .save{display:flex;align-items:center;gap:14px;position:sticky;inset-block-end:0;padding-block:12px;background:var(--v7-canvas);border-block-start:1px solid var(--v7-line)}
+  summary{min-height:44px;align-content:center;font-size:var(--v7-text-sm);font-weight:600;cursor:pointer;color:var(--v7-link)}
+  .settings details .fields{margin-block:8px 12px}
+  .guide{padding-block:8px}.guide ol{display:grid;gap:12px;margin-block:16px;padding-inline-start:20px;font-size:var(--v7-text-sm)}.guide .hint{padding-block-end:12px}
+  .provider-tabs{display:flex;gap:8px;margin-block-start:8px}.provider-tabs button[aria-pressed=true]{background:var(--v7-mint-soft);border-color:var(--v7-accent);color:var(--v7-on-mint)}
+  .copy{display:flex;gap:8px;margin-block-start:8px;max-width:620px}
+  .heading,.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}
+  .op-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .source{color:var(--v7-muted);font-size:var(--v7-text-sm)}
+  .activity{display:grid;gap:18px}
+  article{display:grid;gap:12px}
+  article form{gap:14px;padding-block-start:14px;border-block-start:1px solid var(--v7-line)}
+  pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:var(--v7-text-sm);line-height:1.6}
+  code{overflow-wrap:anywhere}
+  .buttons{display:flex;flex-wrap:wrap;gap:8px}
+  .error{color:var(--v7-danger)}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  :is(button,a,input,select,textarea,summary):focus-visible{outline:3px solid var(--v7-focus);outline-offset:2px}
+  @media(max-width:600px){.progress,.settings,.number,.guide,article{padding-inline:18px}.save button{flex:1}.progress li>.step-cta,.progress li>button{width:100%;margin-inline-start:0}}
+  @media(prefers-reduced-motion:reduce){.switch input,.switch input::after,.choices label{transition:none}}
 </style>

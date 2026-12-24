@@ -13,6 +13,7 @@
   let settings: Settings = { consultation: { enabled: false, slots: [] }, quote: { enabled: false }, callback: { enabled: false } };
   let requests: Request[] = [];
   let loading = true;
+  let loaded = false;
   let busy = false;
   let status = '';
   let failed = false;
@@ -20,6 +21,8 @@
 
   async function load() {
     loading = true;
+    failed = false;
+    status = '';
     try {
       const [setup, history] = await Promise.all([
         fetch(`${apiPrefix}/admin/api/sales-actions${query()}`, { credentials: 'same-origin' }),
@@ -29,7 +32,9 @@
       const saved = await setup.json() as Settings;
       settings = { ...saved, team_support_url: saved.team_support_url || '', booking_url: saved.booking_url || '' };
       requests = (await history.json() as { requests: Request[] }).requests || [];
+      loaded = true;
     } catch (error) {
+      loaded = false;
       failed = true;
       status = error instanceof Error ? error.message : 'Could not load customer action settings.';
     } finally {
@@ -64,7 +69,7 @@
   }
 
   async function save() {
-    if (!canEdit || busy) return;
+    if (!canEdit || busy || !loaded) return;
     busy = true;
     failed = false;
     status = 'Saving customer actions…';
@@ -94,7 +99,7 @@
   {#if loading}<p class="notice" role="status">Loading customer actions…</p>
   {:else}
     <form on:submit|preventDefault={save}>
-      <fieldset disabled={!canEdit || busy}>
+      <fieldset disabled={!canEdit || busy || !loaded}>
       <label class="toggle"><input type="checkbox" bind:checked={settings.consultation.enabled} />Book consultations</label>
       <label class="toggle"><input type="checkbox" bind:checked={settings.consultation.manage_bookings} />Allow customers to change or cancel V7 appointments before they start</label>
       <p>Enable this only when it matches your cancellation policy. It applies to V7 appointment slots and does not change external calendars, take payments or issue refunds.</p>
@@ -141,8 +146,8 @@
   .slots { display:grid; gap:12px; padding:16px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-panel);background:var(--v7-soft, var(--v7-tint));}
   .slot-heading, .footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
   .slot { display:grid; grid-template-columns:minmax(120px,1fr) minmax(170px,1fr) auto; align-items:end; gap:10px; }
-  .slot label { display:grid; gap:5px; font-size:var(--v7-text-sm); font-weight:700; }
-  .slot input { width:100%; min-height:44px; padding:10px; border:1px solid var(--v7-control-line, var(--v7-control-line)); border-radius:var(--v7-radius-panel); }
+  .slot label, .slots > label { display:grid; gap:5px; font-size:var(--v7-text-sm); font-weight:700; color:var(--v7-ink); }
+  .slot input, .slots input { width:100%; min-height:44px; padding:10px; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-panel); background:var(--v7-surface); color:var(--v7-ink); }
   button { min-height:44px; padding:7px 12px; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-panel); color:var(--v7-ink); background:var(--v7-surface); font-weight:700; cursor:pointer; }
   button[type=submit] { color:#fff; background:var(--v7-accent); border-color:var(--v7-accent); }
   button:disabled { opacity:.55; cursor:default; }

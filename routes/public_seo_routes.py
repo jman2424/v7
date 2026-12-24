@@ -68,8 +68,10 @@ def contact_page():
         prefill_message=prefill_message,
         site_origin=_site_origin(),
     ))
-    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
-    return response, 400 if error else 200
+    status_code = 400 if error else 200
+    if request.args.get('sent') == '1' or status_code >= 400:
+        response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return response, status_code
 
 
 @bp.post('/marketing/attribution')
@@ -98,7 +100,7 @@ def _site_origin():
 def acceptable_use_page():
     from service.business_applications import settings
     return render_template('business_application_policy.html', policy=settings(public=True), terms=False,
-                           subscription_plans=public_plans())
+                           subscription_plans=public_plans(), site_origin=_site_origin())
 
 
 @bp.get('/terms')
@@ -107,7 +109,8 @@ def application_terms_page():
     from service.business_sync import TERMS_VERSION
     return render_template('business_application_policy.html', policy=settings(public=True), terms=True,
                            subscription_plans=public_plans(), sync_terms_version=TERMS_VERSION,
-                           application_terms_version=APPLICATION_TERMS_VERSION, subscription_vat_percent=vat_percent())
+                           application_terms_version=APPLICATION_TERMS_VERSION, subscription_vat_percent=vat_percent(),
+                           site_origin=_site_origin())
 
 
 @bp.get("/favicon.ico")
@@ -115,6 +118,118 @@ def favicon():
     # A fixed public asset, never a tenant file or a caller-supplied path.
     return send_from_directory(current_app.static_folder, "img/favicon.ico",
                                mimetype="image/vnd.microsoft.icon")
+
+
+@bp.get("/solutions")
+def solutions_hub():
+    site_origin = _site_origin()
+    items = [
+        {
+            "name": page["label"],
+            "href": "/solutions/" + slug,
+            "url": site_origin + "/solutions/" + slug,
+            "description": page["description"],
+            "audience": page["audience"],
+        }
+        for slug, page in SOLUTIONS.items()
+    ]
+    hub = {
+        "path": "/solutions",
+        "label": "Solutions",
+        "title": "AI Chatbot Solutions for UK Businesses | Vertex Seven",
+        "description": "Explore V7 Agents AI chatbot solutions for UK websites: sales, support, lead generation, product recommendations, and branded chat widgets.",
+        "h1": "AI chatbot solutions for your business",
+        "intro": "Every V7 Agents deployment starts from your business knowledge: products, prices, FAQs, branch hours, and policies. Choose the workflow that matches how customers enquire on your website or WhatsApp.",
+        "quick_answer": "V7 Agents supports eight core business chatbot workflows—website chat, AI chatbot software, sales assistance, customer support, inbound lead generation, multi-tenant conversational AI, branded chat widgets, and retail product recommendations—all managed from one workspace.",
+        "cta_href": "/contact?topic=demo",
+        "cta_label": "Request a demo",
+    }
+    return render_template(
+        "hub_index.html",
+        hub=hub,
+        items=items,
+        solutions=SOLUTIONS,
+        site_origin=site_origin,
+        canonical_url=site_origin + "/solutions",
+    )
+
+
+@bp.get("/guides")
+def guides_hub():
+    site_origin = _site_origin()
+    guide_sources = [
+        ("/guides/getting-started", SETUP_GUIDE),
+        ("/guides/choosing-a-website-chatbot", BUYING_GUIDE),
+    ] + [
+        (path, page)
+        for path, page in RESOURCE_PAGES.items()
+        if path.startswith("/guides/")
+    ]
+    items = [
+        {
+            "name": page["label"],
+            "href": path,
+            "url": site_origin + path,
+            "description": page["description"],
+            "audience": page["audience"],
+        }
+        for path, page in guide_sources
+    ]
+    hub = {
+        "path": "/guides",
+        "label": "Guides",
+        "title": "Website Chatbot Setup & Buying Guides | Vertex Seven",
+        "description": "Step-by-step V7 Agents guides for UK businesses: choosing a website chatbot, preparing business knowledge, planning workflows, and installing chat.",
+        "h1": "Setup, knowledge and buying guides",
+        "intro": "Practical documentation for business owners evaluating, preparing, and launching V7 Agents without writing code. Every guide reflects current platform behaviour and clear capability limits.",
+        "quick_answer": "Browse owner-focused guides covering how to choose a website chatbot, prepare managed business knowledge, plan retail or service workflows, and install the V7 chat widget on WordPress, Shopify, Wix, and Squarespace.",
+        "cta_href": "/contact?topic=setup",
+        "cta_label": "Discuss your setup",
+    }
+    return render_template(
+        "hub_index.html",
+        hub=hub,
+        items=items,
+        solutions=SOLUTIONS,
+        site_origin=site_origin,
+        canonical_url=site_origin + "/guides",
+    )
+
+
+@bp.get("/compare")
+def compare_hub():
+    site_origin = _site_origin()
+    pages = get_comparison_pages()
+    items = [
+        {
+            "name": page["label"],
+            "href": path,
+            "url": site_origin + path,
+            "description": page["description"],
+            "audience": page["audience"],
+        }
+        for path, page in pages.items()
+    ]
+    hub = {
+        "path": "/compare",
+        "label": "Comparisons",
+        "title": "Compare V7 Agents With Other Options | Vertex Seven",
+        "description": "Side-by-side comparisons of V7 Agents against traditional live chat, generic prompt-wrapper chatbots, and static website contact forms in GBP.",
+        "h1": "Compare V7 Agents with alternative approaches",
+        "intro": "See how a business-aware AI assistant compares with human-staffed live chat desks, generic single-prompt widgets, and static website contact forms—including where each option fits best.",
+        "quick_answer": "Compare V7 Agents against traditional live chat, generic prompt-wrapper chatbots, and static contact forms across staffing effort, out-of-hours coverage, structured knowledge, transparent GBP pricing, and human handoff boundaries.",
+        "cta_href": "/contact?topic=comparison",
+        "cta_label": "Ask about your setup",
+    }
+    return render_template(
+        "hub_index.html",
+        hub=hub,
+        items=items,
+        solutions=SOLUTIONS,
+        comparison_pages=pages,
+        site_origin=site_origin,
+        canonical_url=site_origin + "/compare",
+    )
 
 
 @bp.get("/solutions/<slug>")
@@ -193,11 +308,14 @@ def faq_page():
 
 @bp.get("/pricing")
 def pricing_page():
+    from service import referrals
+
     site_origin = _site_origin()
     return render_template("solution.html", solution=public_pricing(), solutions=SOLUTIONS,
                            slug=None, brand_page=True, pricing_page=True, site_origin=site_origin,
                            subscription_plans=public_plans(), subscription_vat_percent=vat_percent(),
                            public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
+                           referral_offer=referrals.program(current_app.container.settings.BUSINESS_KEY),
                            canonical_url=site_origin + "/pricing")
 
 

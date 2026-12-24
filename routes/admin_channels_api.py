@@ -185,6 +185,13 @@ def register_channel_routes(
     def api_business_operations_get():
         require_channel_owner_fn()
         from service.business_operations import listing
+        if request.args.get('view') in ('phone_quality', 'phone_provider'):
+            require_permission('integrations.read')
+            from service import phone_quality
+            load = phone_quality.report if request.args['view'] == 'phone_quality' else phone_quality.provider_sample
+            response = jsonify(load(tenant_fn()))
+            response.headers['Cache-Control'] = 'private, no-store'
+            return response
         if request.args.get('view') == 'activity':
             from service import channel_activity
             day = request.args.get('day')
@@ -202,7 +209,8 @@ def register_channel_routes(
             if selected in ('phone', 'email'):
                 configured[selected] = readiness(container, tenant)['channels'][selected]['configured']
             elif selected == 'whatsapp':
-                configured[selected] = setup_status(container, tenant)['providers']['meta']['configured']
+                providers = setup_status(container, tenant)['providers']
+                configured[selected] = any(p.get('configured') for p in providers.values())
             response = jsonify(traces=channel_activity.listing(tenant, selected, start, request.args.get('status', '')),
                                configured=configured)
             response.headers['Cache-Control'] = 'no-store'
@@ -276,6 +284,11 @@ def register_channel_routes(
         # Stable key and frozen payload protect against double clicks, timeouts and
         # forged customer-supplied action IDs. This endpoint never sends a reply.
         try:
+            existing = operations.get(tenant, operation_id)
+            if existing is None:
+                abort(404)
+            if existing['conversation_id'] == 'platform-support':
+                abort(403)
             _call_audit_operation(tenant, operation_id, 'business.operation.action', 'approved')
             job = operations.begin_action(tenant, operation_id, data['version'], data['action'])
         except LookupError:

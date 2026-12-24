@@ -231,13 +231,13 @@
   .campaign-list, form, fieldset { display: grid; align-content: start; gap: 12px; min-width: 0; }
   fieldset { padding: 0; margin: 0; border: 0; }
   label { display: grid; gap: 6px; font-weight: 600; }
-  input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); font: inherit; }
+  input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--v7-control-line); border-radius: var(--v7-radius-control); background: var(--v7-surface); color: var(--v7-ink); font: inherit; }
   button { min-height: 44px; border: 1px solid var(--v7-accent); border-radius: var(--v7-radius-control); padding: 8px 12px; background: var(--v7-accent); color: #fff; font: inherit; cursor: pointer; }
-  .secondary { background: var(--v7-surface); color: #174739; border-color: #aabdb2; }
+  .secondary { background: var(--v7-surface); color: var(--v7-ink); border-color: var(--v7-control-line); }
   .campaign-row { display: grid; gap: 5px; text-align: left; overflow-wrap: anywhere; }
   .campaign-row[aria-pressed='true'] { background: var(--v7-tint); }
   .checkbox { display: flex; align-items: start; gap: 8px; }
   button:disabled { opacity: .55; cursor: default; }
-  .error { color: #8d3026; }
+  .error { color: var(--v7-danger); }
   @media (max-width: 650px) { .campaign-grid { grid-template-columns: 1fr; } }
 </style>

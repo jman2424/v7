@@ -42,20 +42,26 @@ def test_robots_txt_has_ai_crawler_groups_content_signal_and_preserves_disallows
     assert resp.mimetype == "text/plain"
     assert resp.content_type.lower() == "text/plain; charset=utf-8"
     assert "untrusted.example" not in resp.text
-    assert "public" not in resp.headers.get("Cache-Control", "").lower()
+    assert "Set-Cookie" not in resp.headers
+    assert "Cookie" not in resp.headers.get("Vary", "")
+    assert resp.headers["Cache-Control"] == "public, max-age=3600, stale-while-revalidate=86400"
 
     lines = resp.text.splitlines()
     assert "User-agent: *" in lines
     assert "Allow: /" in lines
     assert "Allow: /static/" in lines
+    assert "Allow: /widget.js" in lines
+    assert "Allow: /.well-known/security.txt" in lines
     assert f"Content-Signal: {CONTENT_SIGNAL_VALUE}" in lines
     assert f"Sitemap: {ORIGIN}/sitemap.xml" in lines
 
     for crawler in (*AI_SEARCH_CRAWLERS, *AI_TRAINING_CRAWLERS):
         assert f"User-agent: {crawler}" in lines
 
-    # Every group must repeat Content-Signal and private disallows per RFC 9309.
+    # Every group must repeat Content-Signal, explicit allows, and private disallows per RFC 9309.
     assert lines.count(f"Content-Signal: {CONTENT_SIGNAL_VALUE}") == 3
+    assert lines.count("Allow: /widget.js") == 3
+    assert lines.count("Allow: /.well-known/security.txt") == 3
     for prefix in NON_INDEXABLE_PREFIXES:
         assert lines.count(f"Disallow: {prefix}") == 3
     assert lines.count("Disallow: /privacy?tenant=") == 3
@@ -65,7 +71,9 @@ def test_sitemap_xml_has_real_iso_lastmod_and_comparison_pages(agentic_client):
     resp = agentic_client.get("/sitemap.xml?tenant=EXAMPLE", base_url="https://untrusted.example")
     assert resp.status_code == 200
     assert resp.mimetype == "application/xml"
-    assert "public" not in resp.headers.get("Cache-Control", "").lower()
+    assert "Set-Cookie" not in resp.headers
+    assert "Cookie" not in resp.headers.get("Vary", "")
+    assert resp.headers["Cache-Control"] == "public, max-age=3600, stale-while-revalidate=86400"
     assert "untrusted.example" not in resp.text
     assert "EXAMPLE" not in resp.text
 
@@ -96,7 +104,9 @@ def test_llms_txt_and_llms_full_txt_reflect_live_catalog_without_stale_prices(ag
         assert resp.mimetype == "text/plain"
         assert resp.content_type.lower() == "text/plain; charset=utf-8"
         assert "untrusted.example" not in resp.text
-        assert "public" not in resp.headers.get("Cache-Control", "").lower()
+        assert "Set-Cookie" not in resp.headers
+        assert "Cookie" not in resp.headers.get("Vary", "")
+        assert resp.headers["Cache-Control"] == "public, max-age=3600, stale-while-revalidate=86400"
         assert resp.text.startswith("# Vertex Seven (V7 Agents)")
         assert "£109/month" in resp.text
         assert "£199/month" in resp.text
@@ -126,6 +136,9 @@ def test_security_txt_is_rfc_9116_compliant(agentic_client):
     assert resp.mimetype == "text/plain"
     assert resp.content_type.lower() == "text/plain; charset=utf-8"
     assert resp.headers["X-Robots-Tag"] == "noindex, nofollow"
+    assert "Set-Cookie" not in resp.headers
+    assert "Cookie" not in resp.headers.get("Vary", "")
+    assert resp.headers["Cache-Control"] == "public, max-age=3600, stale-while-revalidate=86400"
     assert "untrusted.example" not in resp.text
     assert "Contact: mailto:security@vertex-seven.com" in resp.text
     assert "Contact: mailto:info@vertex-seven.com" in resp.text
@@ -202,12 +215,21 @@ def test_public_html_headers_content_signal_link_and_clean_permissions_policy(ag
             assert deprecated not in pp
         assert "frame-ancestors 'self'" in resp.headers["Content-Security-Policy"]
 
-    # Non-indexable /contact must NOT advertise public Content-Signal or llms.txt Link.
+    # Indexable /contact advertises public discovery signals while staying uncached due to CSRF session cookie.
     contact = agentic_client.get("/contact")
     assert contact.status_code == 200
-    assert contact.headers["X-Robots-Tag"] == "noindex, nofollow"
-    assert "Content-Signal" not in contact.headers
-    assert not any("/llms.txt" in item for item in contact.headers.getlist("Link"))
+    assert "X-Robots-Tag" not in contact.headers
+    assert contact.headers["Content-Signal"] == CONTENT_SIGNAL_VALUE
+    assert LLMS_LINK_HEADER in contact.headers.getlist("Link")
+    assert "Set-Cookie" in contact.headers
+    assert "public" not in contact.headers.get("Cache-Control", "").lower()
+
+    # Non-indexable /contact?sent=1 must NOT advertise public Content-Signal or llms.txt Link.
+    contact_sent = agentic_client.get("/contact?sent=1")
+    assert contact_sent.status_code == 200
+    assert contact_sent.headers["X-Robots-Tag"] == "noindex, nofollow"
+    assert "Content-Signal" not in contact_sent.headers
+    assert not any("/llms.txt" in item for item in contact_sent.headers.getlist("Link"))
 
 
 @pytest.mark.parametrize(

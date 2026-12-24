@@ -330,14 +330,15 @@ def test_sitemap_lists_only_known_public_pages(seo_client):
     locations = [element.text for element in tree.findall("{*}url/{*}loc")]
     assert set(SOLUTIONS) == SOLUTION_SLUGS
     assert locations == (
-        [ORIGIN + "/", ORIGIN + "/about", ORIGIN + "/faqs", ORIGIN + "/guides/getting-started",
+        [ORIGIN + "/", ORIGIN + "/about", ORIGIN + "/faqs", ORIGIN + "/solutions",
+         ORIGIN + "/guides", ORIGIN + "/compare", ORIGIN + "/guides/getting-started",
          ORIGIN + "/pricing", ORIGIN + "/ai-usage-pricing", ORIGIN + "/guides/choosing-a-website-chatbot"]
         + [ORIGIN + "/solutions/" + slug for slug in SOLUTIONS]
         + [ORIGIN + path for path in RESOURCE_PAGES]
         + [ORIGIN + path for path in COMPARISON_PAGES]
-        + [ORIGIN + "/privacy", ORIGIN + "/terms", ORIGIN + "/cookies", ORIGIN + "/acceptable-use"]
+        + [ORIGIN + "/contact", ORIGIN + "/privacy", ORIGIN + "/terms", ORIGIN + "/cookies", ORIGIN + "/acceptable-use"]
     )
-    assert len(locations) == 31
+    assert len(locations) == 35
     assert all("?" not in location for location in locations)
     assert "EXAMPLE" not in response.text
     assert "untrusted.example" not in response.text
@@ -523,6 +524,14 @@ def test_robots_keeps_public_assets_crawlable_and_points_to_configured_sitemap(s
 @pytest.mark.parametrize("path", ["/robots.txt", "/sitemap.xml"])
 def test_discovery_responses_do_not_make_session_cookies_publicly_cacheable(seo_client, path):
     response = seo_client.get(path)
+    assert response.status_code == 200
+    assert "Set-Cookie" not in response.headers
+    assert "Cookie" not in response.headers.get("Vary", "")
+    assert response.headers["Cache-Control"] == "public, max-age=3600, stale-while-revalidate=86400"
+
+
+def test_stateful_contact_route_with_session_cookie_is_never_publicly_cacheable(seo_client):
+    response = seo_client.get("/contact")
     assert response.status_code == 200
     assert "Set-Cookie" in response.headers
     assert "public" not in response.headers.get("Cache-Control", "").lower()

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type {HomeChannelActivity} from './statisticsTypes';
+ import {onMount,onDestroy} from 'svelte';
+ import type {HomeChannelActivity} from './statisticsTypes';
  import {t} from './i18n';
  import {base} from './consoleBase';
  import {sectionHref,workspaceHref} from './workspaceArchitecture';
@@ -16,8 +17,130 @@
  const may=(permission:string)=>permissions.includes(permission);
  $: analytics=permissions.includes('analytics.read');
  $: active=activation?.active===true;
+
+ type StepState = 'done' | 'ready' | 'attention';
+ type SetupStep = {
+   id: string;
+   title: string;
+   detail: string;
+   href: string;
+   action: string;
+   state: StepState;
+   reload?: boolean;
+ };
+
+ let profileDone: boolean | null = null;
+ let knowledgeDone: boolean | null = null;
+ let widgetStyleDone: boolean | null = null;
+ let originsDone: boolean | null = null;
+ let checklistLoaded = false;
+ const setupController = new AbortController();
+
+ async function readSetup(path: string) {
+   const response = await fetch(`${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}`, {
+     credentials: 'same-origin',
+     cache: 'no-store',
+     signal: setupController.signal
+   });
+   if (!response.ok) return null;
+   return response.json();
+ }
+
+ onMount(async () => {
+   if (!may('business_settings.read') && !may('offerings.read')) {
+     checklistLoaded = true;
+     return;
+   }
+   try {
+     const [profileRes, faqRes, catalogRes, widgetRes] = await Promise.all([
+       may('business_settings.read') ? readSetup('profile').catch(() => null) : Promise.resolve(null),
+       may('business_settings.read') ? readSetup('faq').catch(() => null) : Promise.resolve(null),
+       may('offerings.read') ? readSetup('catalog').catch(() => null) : Promise.resolve(null),
+       may('business_settings.read') ? readSetup('widget').catch(() => null) : Promise.resolve(null)
+     ]);
+     if (setupController.signal.aborted) return;
+     if (profileRes && typeof profileRes === 'object') {
+       const hasName = Boolean(String(profileRes.name || '').trim());
+       const hasContext = Boolean(String(profileRes.about || profileRes.email || profileRes.phone || profileRes.website || '').trim());
+       profileDone = hasName && hasContext;
+     }
+     const faqCount = Array.isArray(faqRes) ? faqRes.filter(item => item && String(item.q || '').trim() && String(item.a || '').trim()).length : null;
+     const catalogCount = catalogRes && Array.isArray(catalogRes.categories)
+       ? catalogRes.categories.reduce((sum: number, cat: {items?: unknown[]}) => sum + (Array.isArray(cat?.items) ? cat.items.length : 0), 0)
+       : null;
+     if (faqCount !== null || catalogCount !== null) {
+       knowledgeDone = (faqCount ?? 0) > 0 || (catalogCount ?? 0) > 0;
+     }
+     if (widgetRes && typeof widgetRes === 'object' && widgetRes.widget && typeof widgetRes.widget === 'object') {
+       const w = widgetRes.widget as Record<string, unknown>;
+       widgetStyleDone = Boolean(String(w.chat_title || '').trim() || String(w.greeting || '').trim() || String(w.assistant_name || '').trim());
+       originsDone = Array.isArray(w.allowed_origins) && w.allowed_origins.length > 0;
+     }
+   } finally {
+     if (!setupController.signal.aborted) checklistLoaded = true;
+   }
+ });
+
+ onDestroy(() => setupController.abort());
+
+ $: testedDone = activityReady ? (insights.kpis.inbound > 0 || insights.kpis.sessions > 0) : false;
+ $: showSetupChecklist = may('business_settings.read');
+ $: setupSteps = ((): SetupStep[] => {
+   if (!showSetupChecklist) return [];
+   const steps: SetupStep[] = [
+     {
+       id: 'details',
+       title: 'Business details',
+       detail: 'Add your business name, summary and customer contact details.',
+       href: sectionHref(base, 'profile', tenant),
+       action: profileDone ? 'Edit details' : 'Add details',
+       state: profileDone === true ? 'done' : profileDone === false ? 'attention' : 'ready'
+     },
+     {
+       id: 'knowledge',
+       title: 'Knowledge & FAQs',
+       detail: 'Save the products, prices and answers your assistant should rely on.',
+       href: sectionHref(base, 'faqs', tenant),
+       action: knowledgeDone ? 'Manage FAQs' : 'Add answers',
+       state: knowledgeDone === true ? 'done' : knowledgeDone === false ? 'attention' : 'ready'
+     },
+     {
+       id: 'style',
+       title: 'Widget style',
+       detail: 'Choose colours, welcome message and branding for your website chat.',
+       href: workspaceHref(base, 'channels', 'website', tenant),
+       action: widgetStyleDone ? 'Customise' : 'Choose style',
+       state: (widgetStyleDone === true || configured === true) ? 'done' : 'ready',
+       reload: true
+     },
+     {
+       id: 'test',
+       title: 'Test reply',
+       detail: 'Try real customer questions privately before visitors see the chat.',
+       href: workspaceHref(base, 'channels', 'website', tenant, 'test'),
+       action: 'Test assistant',
+       state: testedDone ? 'done' : 'ready',
+       reload: true
+     },
+     {
+       id: 'install',
+       title: 'Website install',
+       detail: 'Approve your website address and copy the chat snippet onto your site.',
+       href: !active && activation
+         ? sectionHref(base, activation.status === 'awaiting_business_approval' ? 'application' : 'subscription', tenant)
+         : workspaceHref(base, 'channels', 'website', tenant, 'install'),
+       action: !active && activation ? 'Finish activation' : originsDone ? 'View snippet' : 'Install on site',
+       state: !active && activation ? 'attention' : originsDone === true ? 'done' : originsDone === false ? 'attention' : 'ready',
+       reload: active || !activation
+     }
+   ];
+   return steps;
+ })();
+ $: completedSteps = setupSteps.filter(step => step.state === 'done').length;
+ $: nextStepId = setupSteps.find(step => step.state !== 'done')?.id || '';
+ $: allStepsDone = checklistLoaded && setupSteps.length > 0 && completedSteps === setupSteps.length;
+
  $: tasks=[
-   ...(configured===false&&may('business_settings.read')?[{label:'Set up your website assistant',section:'website',hint:'Add your embed snippet and check your welcome message.'}]:[]),
    ...(activation&&!active?[{label:activation.status==='awaiting_business_approval'?'Review your business application':'Review activation requirements',section:activation.status==='awaiting_business_approval'?'application':'subscription',hint:'Confirm your plan and activation status to go live.'}]:[]),
  ];
  $: primaryHref = !active
@@ -37,13 +160,80 @@
  </div>
  <div class="welcome-actions">
   {#if may('business_settings.read') || !active}
-   <a class="cta-signal" href={primaryHref}>{$t(primaryLabel)}</a>
+   <a class="cta-signal" href={primaryHref} data-sveltekit-reload={active || undefined}>{$t(primaryLabel)}</a>
   {/if}
   {#if may('offerings.read')}
    <a class="cta-outline" href={sectionHref(base,'catalog',tenant)}>{$t('Update products & prices')}</a>
   {/if}
  </div>
 </section>
+
+{#if showSetupChecklist}
+ {#if allStepsDone}
+  <details class="setup-checklist setup-complete">
+   <summary>
+    <span class="setup-summary-copy">
+     <strong>{$t('Setup checklist')}</strong>
+     <span class="status-pill done">{completedSteps} / {setupSteps.length} {$t('Done')}</span>
+    </span>
+    <span class="setup-summary-hint">{$t('Review setup steps')}</span>
+   </summary>
+   <ol class="checklist-rows">
+    {#each setupSteps as step, idx}
+     <li class="checklist-row" data-state={step.state}>
+      <span class="step-index done" aria-hidden="true">
+       <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.5 11.7 13 4.8"/></svg>
+      </span>
+      <div class="step-body">
+       <div class="step-title-row">
+        <strong>{step.title}</strong>
+        <span class="status-pill done">{$t('Done')}</span>
+       </div>
+       <p>{step.detail}</p>
+      </div>
+      <a class="step-action" href={step.href} data-sveltekit-reload={step.reload || undefined}>{step.action}</a>
+     </li>
+    {/each}
+   </ol>
+  </details>
+ {:else}
+  <section class="setup-checklist" aria-labelledby="setup-checklist-title">
+   <header class="checklist-head">
+    <div>
+     <h3 id="setup-checklist-title">{$t('Guided setup')}</h3>
+     <p>{$t('Follow these five steps in order to configure, test and install your assistant.')}</p>
+    </div>
+    {#if checklistLoaded}
+     <span class="progress-badge" aria-live="polite">{completedSteps} of {setupSteps.length} done</span>
+    {/if}
+   </header>
+   <ol class="checklist-rows">
+    {#each setupSteps as step, idx}
+     {@const isNext = step.id === nextStepId}
+     <li class="checklist-row" class:is-next={isNext} data-state={step.state}>
+      <span class="step-index" class:done={step.state === 'done'} class:current={isNext} aria-hidden="true">
+       {#if step.state === 'done'}
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.5 11.7 13 4.8"/></svg>
+       {:else}
+        {idx + 1}
+       {/if}
+      </span>
+      <div class="step-body">
+       <div class="step-title-row">
+        <strong>{step.title}</strong>
+        <span class="status-pill" class:done={step.state === 'done'} class:attention={step.state === 'attention'} class:ready={step.state === 'ready'}>
+         {step.state === 'done' ? 'Done' : step.state === 'attention' ? 'Needs attention' : 'Ready'}
+        </span>
+       </div>
+       <p>{step.detail}</p>
+      </div>
+      <a class="step-action" class:primary-step={isNext} href={step.href} data-sveltekit-reload={step.reload || undefined}>{step.action}</a>
+     </li>
+    {/each}
+   </ol>
+  </section>
+ {/if}
+{/if}
 
 {#if may('business_settings.read') || may('integrations.read')}
 <section class="channels-strip" aria-label={$t('Customer channels')}>
@@ -53,7 +243,7 @@
  </header>
  <div class="channel-grid">
   {#if may('business_settings.read')}
-   <a class="channel-row" href={workspaceHref(base,'channels','website',tenant)}>
+   <a class="channel-row" href={workspaceHref(base,'channels','website',tenant)} data-sveltekit-reload>
     <span class="ch-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg></span>
     <span class="ch-info"><strong>{$t('Website chat')}</strong></span>
     <span class="ch-go" aria-hidden="true">→</span>
@@ -108,69 +298,109 @@
 </div>
 
 <style>
- .welcome-field{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding:28px 30px;margin-block:4px 24px;border-radius:var(--v7-radius-field,20px);background:var(--v7-brand);color:var(--v7-on-brand)}
+ .welcome-field{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;padding-block:28px;padding-inline:30px;margin-block:0 24px;border-radius:var(--v7-radius-field);background:var(--v7-brand);color:var(--v7-on-brand)}
  .welcome-copy{max-width:58ch;display:grid;gap:10px}
- .welcome-copy h2{font-size:var(--v7-text-2xl);letter-spacing:-.035em;margin:0;font-weight:600;color:var(--v7-on-brand);text-wrap:balance}
+ .welcome-copy h2{font-size:var(--v7-text-2xl);letter-spacing:-.03em;margin:0;font-weight:600;color:var(--v7-on-brand);text-wrap:balance}
  .welcome-copy p{font-size:var(--v7-text-sm);line-height:1.65;color:var(--v7-on-brand-muted);margin:0}
- .readiness-pill{display:inline-flex;align-items:center;gap:8px;width:fit-content;padding:5px 11px;border-radius:999px;background:var(--v7-brand-deep);border:1px solid var(--v7-brand-line);font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-on-brand)}
+ .readiness-pill{display:inline-flex;align-items:center;gap:8px;width:fit-content;padding-block:5px;padding-inline:11px;border-radius:var(--v7-radius-pill);background:var(--v7-brand-deep);border:1px solid var(--v7-brand-line);font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-on-brand)}
  .readiness-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--v7-signal)}
  .readiness-pill.ready .dot{background:var(--v7-mint)}
  .welcome-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
- .cta-signal,.cta-outline{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;border-radius:var(--v7-radius-control);font-size:var(--v7-text-sm);font-weight:650;text-decoration:none;transition:transform .14s ease,background-color .14s ease}
+ .cta-signal,.cta-outline{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-block:10px;padding-inline:18px;border-radius:var(--v7-radius-control);font-size:var(--v7-text-sm);font-weight:650;text-decoration:none;transition:transform .14s var(--v7-ease-out),background-color .14s var(--v7-ease-out),border-color .14s var(--v7-ease-out)}
  .cta-signal{background:var(--v7-signal);color:var(--v7-on-signal)}
- .cta-signal:hover{transform:translateY(-1px)}
+ .cta-signal:hover{background:var(--v7-signal-hover);transform:translateY(-1px)}
  .cta-outline{border:1px solid var(--v7-brand-line);color:var(--v7-on-brand);background:transparent}
- .cta-outline:hover{background:var(--v7-brand-deep)}
+ .cta-outline:hover{background:var(--v7-brand-deep);border-color:var(--v7-mint)}
  .cta-signal:focus-visible,.cta-outline:focus-visible{outline:3px solid var(--v7-signal);outline-offset:3px}
 
- .channels-strip{margin-bottom:24px;padding:20px 24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}
- .strip-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+ .setup-checklist{margin-block-end:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);overflow:hidden}
+ .checklist-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding-block:20px 16px;padding-inline:24px;border-block-end:1px solid var(--v7-line)}
+ .checklist-head h3{margin:0;font-size:var(--v7-text-lg);font-weight:600;letter-spacing:-.02em;color:var(--v7-ink)}
+ .checklist-head p{margin-block:4px 0;font-size:var(--v7-text-sm);color:var(--v7-muted);line-height:1.55;max-width:60ch}
+ .progress-badge{display:inline-flex;align-items:center;padding-block:5px;padding-inline:12px;border-radius:var(--v7-radius-pill);background:var(--v7-mint-soft);border:1px solid var(--v7-mint-line);color:var(--v7-on-mint);font-size:var(--v7-text-xs);font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .setup-complete>summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;padding-block:12px;padding-inline:24px;cursor:pointer;list-style:none}
+ .setup-complete>summary::-webkit-details-marker{display:none}
+ .setup-summary-copy{display:inline-flex;align-items:center;gap:12px;flex-wrap:wrap}
+ .setup-summary-copy strong{font-size:var(--v7-text-md);font-weight:600;color:var(--v7-ink)}
+ .setup-summary-hint{font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-link)}
+ .setup-complete[open]>summary{border-block-end:1px solid var(--v7-line)}
+
+ .checklist-rows{list-style:none;margin:0;padding:0}
+ .checklist-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 16px;padding-block:16px;padding-inline:24px;transition:background-color .14s var(--v7-ease-out)}
+ .checklist-row + .checklist-row{border-block-start:1px solid var(--v7-line)}
+ .checklist-row.is-next{background:color-mix(in srgb,var(--v7-mint-soft) 45%,var(--v7-surface))}
+ .step-index{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--v7-control-line);background:var(--v7-surface);color:var(--v7-ink-soft);font-size:var(--v7-text-xs);font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+ .step-index.done{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}
+ .step-index.current{border-color:var(--v7-accent);background:var(--v7-mint-soft);color:var(--v7-on-mint)}
+ .step-body{min-width:0;display:grid;gap:4px}
+ .step-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .step-title-row strong{font-size:var(--v7-text-sm);font-weight:650;color:var(--v7-ink)}
+ .step-body p{margin:0;font-size:var(--v7-text-xs);line-height:1.55;color:var(--v7-muted);max-width:62ch}
+
+ .status-pill{display:inline-flex;align-items:center;padding-block:2px;padding-inline:9px;border-radius:var(--v7-radius-pill);font-size:var(--v7-text-xs);font-weight:600;line-height:1.45;border:1px solid transparent}
+ .status-pill.done{background:var(--v7-mint-soft);border-color:var(--v7-mint-line);color:var(--v7-on-mint)}
+ .status-pill.ready{background:var(--v7-soft);border-color:var(--v7-line);color:var(--v7-ink-soft)}
+ .status-pill.attention{background:var(--v7-warning-soft);border-color:var(--v7-warning-line);color:var(--v7-warning-ink)}
+
+ .step-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:132px;padding-block:8px;padding-inline:16px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font-size:var(--v7-text-sm);font-weight:600;text-decoration:none;white-space:nowrap;transition:background-color .15s var(--v7-ease-out),border-color .15s var(--v7-ease-out),color .15s var(--v7-ease-out)}
+ .step-action:hover{background:var(--v7-soft);border-color:var(--v7-accent)}
+ .step-action.primary-step{background:var(--v7-accent);border-color:var(--v7-accent);color:#fff}
+ .step-action.primary-step:hover{background:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep));border-color:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep))}
+
+ .channels-strip{margin-block-end:24px;padding-block:20px;padding-inline:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface)}
+ .strip-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-block-end:14px}
  .strip-head h3{margin:0;font-size:var(--v7-text-md);font-weight:600;letter-spacing:-.02em}
- .strip-head a{color:var(--v7-link);font-size:var(--v7-text-sm);font-weight:600;text-decoration:none}
+ .strip-head a{display:inline-flex;align-items:center;min-height:36px;color:var(--v7-link);font-size:var(--v7-text-sm);font-weight:600;text-decoration:none}
+ .strip-head a:hover{text-decoration:underline}
  .channel-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
- .channel-row{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);background:var(--v7-canvas);color:var(--v7-ink);text-decoration:none;min-height:56px;transition:border-color .14s ease,background-color .14s ease}
+ .channel-row{display:flex;align-items:center;gap:12px;padding-block:13px;padding-inline:14px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);background:var(--v7-canvas);color:var(--v7-ink);text-decoration:none;min-height:56px;transition:border-color .14s var(--v7-ease-out),background-color .14s var(--v7-ease-out)}
  .channel-row:hover{border-color:var(--v7-accent);background:var(--v7-tint)}
  .ch-icon{width:36px;height:36px;border-radius:var(--v7-radius-control);display:grid;place-items:center;background:var(--v7-surface);border:1px solid var(--v7-line);color:var(--v7-link);flex:none}
  .ch-info{display:grid;gap:3px;min-width:0}
  .ch-info strong{font-size:var(--v7-text-sm);font-weight:600}
  .ch-title-inline{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}
  .ch-go{margin-inline-start:auto;color:var(--v7-link);font-weight:600}
- .exp-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:var(--v7-warning-soft);border:1px solid var(--v7-warning-line);color:var(--v7-warning-ink);font-size:11px;font-weight:700}
+ .exp-pill{display:inline-flex;align-items:center;padding-block:2px;padding-inline:8px;border-radius:var(--v7-radius-pill);background:var(--v7-warning-soft);border:1px solid var(--v7-warning-line);color:var(--v7-warning-ink);font-size:var(--v7-text-xs);font-weight:600}
 
  .activity-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
- .home-panel button{background:var(--v7-surface);color:var(--v7-ink);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);padding:8px 12px;cursor:pointer;font-size:var(--v7-text-xs);font-weight:600;min-height:36px}
- .activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
- .activity-grid>div{border-inline-start:2px solid var(--v7-line);padding-inline-start:12px;display:grid;gap:6px}
+ .home-panel button{background:var(--v7-surface);color:var(--v7-ink);border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);padding-block:8px;padding-inline:14px;cursor:pointer;font-size:var(--v7-text-xs);font-weight:600;min-height:44px}
+ .home-panel button:hover{background:var(--v7-soft);border-color:var(--v7-accent)}
+ .activity-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:16px}
+ .activity-grid>div{border-inline-start:1px solid var(--v7-line);padding-inline-start:14px;display:grid;gap:6px}
  .activity-grid strong,.activity-grid small{font-size:var(--v7-text-xs)}
- .activity-grid b{font-size:var(--v7-text-xl);font-variant-numeric:tabular-nums}
+ .activity-grid b{font-size:var(--v7-text-xl);font-variant-numeric:tabular-nums;color:var(--v7-ink)}
  .activity-grid small{color:var(--v7-muted)}
 
  .home-layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);gap:24px}
  .home-main,.home-side{display:flex;flex-direction:column;gap:20px;min-width:0}
  .overview-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
- .overview-metrics>div{background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:20px;display:grid;gap:10px}
- .overview-metrics span{font-size:var(--v7-text-xs);color:var(--v7-muted)}
- .overview-metrics strong{font-size:var(--v7-text-figure);letter-spacing:-.04em;font-weight:600;font-variant-numeric:tabular-nums}
+ .overview-metrics>div{background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:20px;display:grid;gap:8px}
+ .overview-metrics span{font-size:var(--v7-text-xs);color:var(--v7-muted);font-weight:500}
+ .overview-metrics strong{font-size:var(--v7-text-figure);letter-spacing:-.04em;font-weight:600;font-variant-numeric:tabular-nums;color:var(--v7-ink)}
  .overview-metrics small{font-size:var(--v7-text-xs);color:var(--v7-muted)}
- .home-panel{border:1px solid var(--v7-line);background:var(--v7-surface);border-radius:var(--v7-radius-panel);padding:22px 24px;min-width:0}
- .home-panel header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:14px}
+ .home-panel{border:1px solid var(--v7-line);background:var(--v7-surface);border-radius:var(--v7-radius-panel);padding-block:22px;padding-inline:24px;min-width:0}
+ .home-panel header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-block-end:14px}
  .home-panel h3{font-size:var(--v7-text-md);font-weight:600;letter-spacing:-.02em;margin:0}
- .home-panel p{color:var(--v7-muted);font-size:var(--v7-text-xs);line-height:1.65;margin:6px 0 0}
+ .home-panel p{color:var(--v7-muted);font-size:var(--v7-text-xs);line-height:1.65;margin-block:6px 0}
  .home-panel a{color:var(--v7-link);text-decoration:none;font-size:var(--v7-text-xs);font-weight:600;min-height:44px}
+ .home-panel a:hover{text-decoration:underline}
  .home-panel header>a{display:flex;align-items:center;white-space:nowrap}
  .tasks header>span{font-size:var(--v7-text-xs);color:var(--v7-muted)}
- .tasks>a{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--v7-line);padding-block:12px;color:var(--v7-ink)}
+ .tasks>a{display:flex;justify-content:space-between;align-items:center;gap:12px;border-block-start:1px solid var(--v7-line);padding-block:12px;color:var(--v7-ink);font-size:var(--v7-text-sm);font-weight:500;text-decoration:none}
+ .tasks>a:hover{color:var(--v7-link);text-decoration:none}
  .tasks>a>div{display:grid;gap:3px}
- .tasks>a small{color:var(--v7-muted);font-weight:400}
- .enquiries>a{display:flex;align-items:center;gap:12px;padding-block:14px;border-top:1px solid var(--v7-line);color:var(--v7-ink)}
- .person{display:grid;place-items:center;background:var(--v7-tint);color:var(--v7-link);border-radius:var(--v7-radius-control);width:36px;height:36px;font-size:var(--v7-text-sm);font-weight:650;flex:none}
+ .tasks>a small{color:var(--v7-muted);font-weight:400;font-size:var(--v7-text-xs)}
+ .enquiries>a{display:flex;align-items:center;gap:12px;padding-block:14px;border-block-start:1px solid var(--v7-line);color:var(--v7-ink);text-decoration:none}
+ .enquiries>a:hover{color:var(--v7-link)}
+ .person{display:grid;place-items:center;background:var(--v7-mint-soft);color:var(--v7-on-mint);border-radius:var(--v7-radius-control);width:36px;height:36px;font-size:var(--v7-text-sm);font-weight:650;flex:none}
  .enquiries a>div{display:grid;gap:4px}
  .enquiries small{color:var(--v7-muted);font-size:var(--v7-text-xs);font-weight:400}
- .lead-status{margin-inline-start:auto;font-size:var(--v7-text-xs);border-radius:var(--v7-radius-control);padding:4px 9px;background:var(--v7-soft);color:var(--v7-muted)}
- .empty{text-align:center;padding:24px 10px}
- .empty h4{margin:0;font-size:var(--v7-text-sm)}
- a:focus-visible{outline:3px solid var(--v7-focus);outline-offset:3px}
- @media(prefers-reduced-motion:reduce){.cta-signal,.cta-outline,.channel-row{transition:none}.cta-signal:hover{transform:none}}
+ .lead-status{margin-inline-start:auto;font-size:var(--v7-text-xs);font-weight:600;border-radius:var(--v7-radius-pill);padding-block:4px;padding-inline:10px;background:var(--v7-soft);color:var(--v7-ink-soft);border:1px solid var(--v7-line)}
+ .empty{text-align:center;padding-block:24px;padding-inline:12px}
+ .empty h4{margin:0;font-size:var(--v7-text-sm);color:var(--v7-ink)}
+ a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--v7-focus);outline-offset:2px}
+ @media(prefers-reduced-motion:reduce){.cta-signal,.cta-outline,.channel-row,.step-action,.checklist-row{transition:none}.cta-signal:hover{transform:none}}
  @media(max-width:1100px){.home-layout{grid-template-columns:1fr}.home-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
- @media(max-width:600px){.welcome-field{padding:22px 20px}.home-layout,.home-main,.home-side{gap:16px}.home-side{grid-template-columns:1fr}.overview-metrics{gap:8px}.overview-metrics>div{padding:14px 12px}.overview-metrics strong{font-size:var(--v7-text-2xl)}.home-panel,.channels-strip{padding:18px}}
+ @media(max-width:720px){.checklist-row{grid-template-columns:auto minmax(0,1fr);padding-inline:18px}.step-action{grid-column:1/-1;width:100%}.checklist-head,.setup-complete>summary{padding-inline:18px}}
+ @media(max-width:600px){.welcome-field{padding-block:22px;padding-inline:20px}.home-layout,.home-main,.home-side{gap:16px}.home-side{grid-template-columns:1fr}.overview-metrics{gap:8px}.overview-metrics>div{padding-block:14px;padding-inline:12px}.overview-metrics strong{font-size:var(--v7-text-2xl)}.home-panel,.channels-strip{padding:18px}}
 </style>

@@ -153,10 +153,10 @@ RESOURCE_PAGES: dict[str, Solution] = {
     },
 }
 
-def _install_guide(platform: str, title: str, steps: list[str], fallback: str) -> Solution:
+def _install_guide(platform: str, page_title: str, description: str, steps: list[str], fallback: str) -> Solution:
     return {
-        'title': f'Install V7 Chat on {platform} | Vertex Seven',
-        'description': f'Owner steps to add the V7 website chat to a {platform} site without writing code.',
+        'title': page_title,
+        'description': description,
         'label': f'{platform} install',
         'h1': f'Add V7 chat to your {platform} website',
         'intro': f'These steps are for a business owner using {platform}. Copy the snippet from your V7 workspace after you approve the published website address.',
@@ -183,8 +183,8 @@ def _install_guide(platform: str, title: str, steps: list[str], fallback: str) -
 
 RESOURCE_PAGES.update({
     '/guides/install-website-chat': {
-        'title': 'Install V7 Chat on Your Website | Vertex Seven',
-        'description': 'Owner install guides for adding V7 website chat to WordPress, Shopify, Wix and Squarespace.',
+        'title': 'Install V7 Website Chat Without Coding | Vertex Seven',
+        'description': 'Step-by-step owner install guides for adding V7 website chat to WordPress, Shopify, Wix and Squarespace without writing code or hiring a developer.',
         'label': 'Website install',
         'h1': 'Install V7 chat on the website you already use',
         'intro': 'Most owners can add the chat themselves. Approve the live website address in the V7 workspace, copy the snippet, then follow the guide for your site builder.',
@@ -209,7 +209,8 @@ RESOURCE_PAGES.update({
     },
     '/guides/install-wordpress': _install_guide(
         'WordPress',
-        'WordPress',
+        'Install V7 Website Chat on WordPress | Vertex Seven',
+        'Add V7 AI website chat to WordPress in minutes: approve your live domain, paste the snippet in your footer code tool or use the direct chat link.',
         [
             'Open the WordPress dashboard for the live site. Use the site-wide header or footer code tool, or add the script once in the theme footer.',
             'WordPress.com needs a plugin-enabled plan for JavaScript. If the plan strips the code, use the direct chat link instead.',
@@ -219,7 +220,8 @@ RESOURCE_PAGES.update({
     ),
     '/guides/install-shopify': _install_guide(
         'Shopify',
-        'Shopify',
+        'Install V7 Website Chat on Shopify | Vertex Seven',
+        'Add V7 AI website chat to your Shopify storefront: approve your store domain, back up your theme, paste the snippet before </body> and test live.',
         [
             'In Shopify admin, open Online Store, then Themes. Duplicate the current theme before editing code.',
             'Open Edit code, then layout/theme.liquid. Paste the floating script once, just before the closing body tag, and save.',
@@ -229,7 +231,8 @@ RESOURCE_PAGES.update({
     ),
     '/guides/install-wix': _install_guide(
         'Wix',
-        'Wix',
+        'Install V7 Website Chat on Wix Sites | Vertex Seven',
+        'Add V7 AI website chat to your Wix site: approve your live Wix domain, paste the floating script in Custom Code at Body end and test after publish.',
         [
             'In the Wix dashboard, open Settings, then Custom Code. Add the floating script to all pages at Body – end.',
             'Custom code depends on the Wix plan and site setup. If it is unavailable, add a button that opens the direct chat link.',
@@ -239,7 +242,8 @@ RESOURCE_PAGES.update({
     ),
     '/guides/install-squarespace': _install_guide(
         'Squarespace',
-        'Squarespace',
+        'Install V7 Chat on Squarespace Sites | Vertex Seven',
+        'Add V7 AI website chat to Squarespace: approve your published domain, paste the snippet in Footer Code Injection or link the direct chat button.',
         [
             'Open Website, Pages, Custom Code, then Code Injection. Paste the floating script in the Footer field and save.',
             'Code Injection depends on the Squarespace plan. If it is unavailable, add a button that opens the direct chat link.',

@@ -74,6 +74,9 @@ CONTACT_PLAN_LABELS: dict[str, str] = {
 _STATIC_PUBLIC_REDIRECT_PATHS: tuple[str, ...] = (
     "/about",
     "/faqs",
+    "/solutions",
+    "/guides",
+    "/compare",
     "/guides/getting-started",
     "/pricing",
     "/ai-usage-pricing",
@@ -85,10 +88,49 @@ _STATIC_PUBLIC_REDIRECT_PATHS: tuple[str, ...] = (
     "/cookies",
 )
 
+# Verified ISO YYYY-MM-DD revision dates per content source module/template.
+# Using explicit revision dates avoids container/checkout mtime resets emitting
+# deploy-day timestamps across every URL in /sitemap.xml.
+_SOURCE_FILE_LASTMOD: dict[str, str] = {
+    "dashboard/templates/home.html": "2026-12-23",
+    "dashboard/templates/ai_usage_pricing.html": "2026-12-23",
+    "dashboard/templates/hub_index.html": "2026-12-24",
+    "dashboard/templates/public_contact.html": "2026-12-24",
+    "dashboard/templates/business_application_policy.html": "2026-12-23",
+    "dashboard/templates/privacy.html": "2026-12-23",
+    "dashboard/templates/platform_privacy.html": "2026-12-23",
+    "dashboard/templates/cookies.html": "2026-12-23",
+    "service/plan_catalog.py": "2026-12-11",
+    "service/ai_budget_rates.py": "2026-12-23",
+    "service/business_applications.py": "2026-12-23",
+    "service/public_brand_content.py": "2026-12-23",
+    "service/public_faq_content.py": "2026-12-22",
+    "service/public_buying_content.py": "2026-12-23",
+    "service/public_site_content.py": "2026-12-23",
+    "service/public_resource_content.py": "2026-12-23",
+    "service/public_comparison_content.py": "2026-12-22",
+    "routes/privacy_routes.py": "2026-12-23",
+    "routes/public_seo_routes.py": "2026-12-24",
+}
+
+_PATH_EXPLICIT_LASTMOD: dict[str, str] = {
+    "/acceptable-use": "2026-12-24",
+    "/terms": "2026-12-23",
+    "/contact": "2026-12-24",
+    "/solutions": "2026-12-24",
+    "/guides": "2026-12-24",
+    "/compare": "2026-12-24",
+}
+
+DEFAULT_CONTENT_LASTMOD = "2026-12-23"
+
 _PATH_SOURCE_FILES: dict[str, tuple[str, ...]] = {
     "/": ("dashboard/templates/home.html", "service/plan_catalog.py"),
     "/about": ("service/public_brand_content.py", "service/plan_catalog.py"),
     "/faqs": ("service/public_faq_content.py", "service/plan_catalog.py"),
+    "/solutions": ("dashboard/templates/hub_index.html", "service/public_site_content.py"),
+    "/guides": ("dashboard/templates/hub_index.html", "service/public_brand_content.py", "service/public_buying_content.py", "service/public_resource_content.py"),
+    "/compare": ("dashboard/templates/hub_index.html", "service/public_comparison_content.py"),
     "/guides/getting-started": ("service/public_brand_content.py",),
     "/pricing": ("service/public_buying_content.py", "service/plan_catalog.py"),
     "/ai-usage-pricing": (
@@ -100,7 +142,7 @@ _PATH_SOURCE_FILES: dict[str, tuple[str, ...]] = {
     "/contact": ("dashboard/templates/public_contact.html", "routes/public_seo_routes.py"),
     "/acceptable-use": ("dashboard/templates/business_application_policy.html", "service/business_applications.py"),
     "/terms": ("dashboard/templates/business_application_policy.html", "service/plan_catalog.py"),
-    "/privacy": ("dashboard/templates/privacy.html", "routes/privacy_routes.py"),
+    "/privacy": ("dashboard/templates/platform_privacy.html", "dashboard/templates/privacy.html", "routes/privacy_routes.py"),
     "/cookies": ("dashboard/templates/cookies.html",),
 }
 
@@ -139,7 +181,14 @@ def public_canonical_redirect_paths() -> frozenset[str]:
 
 
 def lastmod_for_path(path: str) -> str:
-    """Return an ISO YYYY-MM-DD modification date derived from repository content files."""
+    """Return a deterministic ISO YYYY-MM-DD modification date for a public route.
+
+    Uses verified content revision dates per route/source module rather than
+    date.today() or volatile container checkout mtimes.
+    """
+    if path in _PATH_EXPLICIT_LASTMOD:
+        return _PATH_EXPLICIT_LASTMOD[path]
+
     candidates: tuple[str, ...]
     if path in _PATH_SOURCE_FILES:
         candidates = _PATH_SOURCE_FILES[path]
@@ -152,18 +201,14 @@ def lastmod_for_path(path: str) -> str:
     else:
         candidates = ("routes/public_seo_routes.py",)
 
-    mtimes: list[float] = []
-    for rel in candidates:
-        full_path = REPO_ROOT / rel
-        if full_path.is_file():
-            mtimes.append(full_path.stat().st_mtime)
-    if not mtimes:
-        fallback = REPO_ROOT / "routes" / "public_seo_routes.py"
-        if fallback.is_file():
-            mtimes.append(fallback.stat().st_mtime)
-    if not mtimes:
-        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    return datetime.fromtimestamp(max(mtimes), tz=timezone.utc).strftime("%Y-%m-%d")
+    dates = [
+        _SOURCE_FILE_LASTMOD[rel]
+        for rel in candidates
+        if rel in _SOURCE_FILE_LASTMOD
+    ]
+    if dates:
+        return max(dates)
+    return DEFAULT_CONTENT_LASTMOD
 
 
 def sitemap_paths() -> list[str]:
@@ -172,6 +217,9 @@ def sitemap_paths() -> list[str]:
         "/",
         "/about",
         "/faqs",
+        "/solutions",
+        "/guides",
+        "/compare",
         "/guides/getting-started",
         "/pricing",
         "/ai-usage-pricing",
@@ -182,7 +230,7 @@ def sitemap_paths() -> list[str]:
     for comp_path in get_comparison_pages():
         if comp_path not in paths:
             paths.append(comp_path)
-    paths.extend(("/privacy", "/terms", "/cookies", "/acceptable-use"))
+    paths.extend(("/contact", "/privacy", "/terms", "/cookies", "/acceptable-use"))
     return paths
 
 
@@ -206,6 +254,8 @@ def build_robots_txt(site_origin: str, non_indexable_prefixes: tuple[str, ...]) 
         block.append(f"Content-Signal: {CONTENT_SIGNAL_VALUE}")
         block.append("Allow: /")
         block.append("Allow: /static/")
+        block.append("Allow: /widget.js")
+        block.append("Allow: /.well-known/security.txt")
         block.extend(private_disallows)
         block.append("")
         return block
@@ -274,22 +324,26 @@ def _format_plan_summary_lines() -> list[str]:
         monthly = _format_gbp_whole_or_pence(int(plan["monthly_pence"]))
         setup = _format_gbp_whole_or_pence(int(plan["setup_pence"]))
         if vat:
-            monthly_vat = f"£{int(plan['monthly_pence']) * (100 + VAT_PERCENT) / 10000:.2f}"
-            price_text = f"{monthly}/month before VAT ({monthly_vat}/month incl. {VAT_PERCENT}% VAT)"
+            monthly_vat = f"£{int(plan['monthly_pence']) * (100 + vat) / 10000:.2f}"
+            price_text = f"{monthly}/month before VAT ({monthly_vat}/month incl. {vat}% VAT)"
             setup_text = f"{setup} optional one-time assistance before VAT"
         else:
             price_text = f"{monthly}/month (no VAT currently added)"
             setup_text = f"{setup} optional one-time assistance"
         status_note = "" if plan.get("purchasable", True) else " [Coming soon]"
+        locations_count = int(plan["locations"])
+        staff_count = int(plan["staff"])
+        locations_label = "location" if locations_count == 1 else "locations"
+        staff_label = "staff account" if staff_count == 1 else "staff accounts"
         lines.append(
             f"- **{plan['name']}**{status_note}: {price_text}; {setup_text}; "
-            f"channels: {plan['channel_summary']}; up to {plan['locations']} location(s), "
-            f"{plan['staff']} staff account(s); {plan['business_number_note']}"
+            f"channels: {plan['channel_summary']}; up to {locations_count} {locations_label}, "
+            f"{staff_count} {staff_label}; {plan['business_number_note']}"
         )
     packs = ", ".join(_format_gbp_whole_or_pence(pence) for pence in PUBLIC_AI_TOPUP_PENCE)
-    vat_credit_note = f" (before {VAT_PERCENT}% VAT)" if vat else " (no VAT currently added)"
+    vat_credit_note = f" (before {vat}% VAT)" if vat else " (no VAT currently added)"
     lines.append(
-        f"- **Prepaid AI processing credit**: purchased separately in {packs} packs{vat_credit_note}. "
+        f"- **Prepaid AI processing credit**: purchased separately in one-time or optional monthly scheduled {packs} packs{vat_credit_note}. "
         "No AI credit is included in the monthly subscription; paid requests pause when balance cannot "
         "cover the next call; automatic recharge is off unless explicitly authorised and available."
     )
@@ -338,16 +392,27 @@ def build_llms_txt(site_origin: str) -> str:
         "",
         "## Solutions",
         "",
+        f"- [All V7 Agents Solutions]({origin}/solutions): Overview of all website chatbot, sales, support, lead generation, and branded widget solutions.",
     ]
     for slug, page in SOLUTIONS.items():
         lines.append(f"- [{page['label']}]({origin}/solutions/{slug}): {page['description']}")
 
-    lines.extend(["", "## Guides & Resources", ""])
+    lines.extend([
+        "",
+        "## Guides & Resources",
+        "",
+        f"- [All V7 Agents Guides]({origin}/guides): Setup, buying, knowledge, use-case, and website installation guides.",
+    ])
     for path, page in RESOURCE_PAGES.items():
         lines.append(f"- [{page['label']}]({origin}{path}): {page['description']}")
 
     if comparisons:
-        lines.extend(["", "## Comparisons", ""])
+        lines.extend([
+            "",
+            "## Comparisons",
+            "",
+            f"- [All V7 Agents Comparisons]({origin}/compare): Side-by-side comparisons of V7 Agents against live chat, generic chatbots, and contact forms.",
+        ])
         for path, comp_page in comparisons.items():
             label = str(comp_page.get("label") or comp_page.get("title") or path)
             desc = str(comp_page.get("description") or "")
@@ -564,6 +629,7 @@ def v7_build_page_graph(
     service_name: str | None = None,
     service_description: str | None = None,
     date_modified: str | None = None,
+    collection_items: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Build a unified, self-contained Schema.org JSON-LD @graph with zero dangling @ids."""
     origin = site_origin.rstrip("/")
@@ -666,6 +732,26 @@ def v7_build_page_graph(
                     "item": item_url,
                 }
                 for idx, (name, item_url) in enumerate(breadcrumbs, start=1)
+            ],
+        })
+
+    if collection_items:
+        item_list_id = canonical_url + "#itemlist"
+        webpage_node["mainEntity"] = {"@id": item_list_id}
+        graph.append({
+            "@type": "ItemList",
+            "@id": item_list_id,
+            "name": webpage_node["name"],
+            "numberOfItems": len(collection_items),
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": idx,
+                    "name": str(item["name"]),
+                    "url": str(item["url"]),
+                    **({"description": str(item["description"])} if item.get("description") else {}),
+                }
+                for idx, item in enumerate(collection_items, start=1)
             ],
         })
 

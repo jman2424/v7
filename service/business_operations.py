@@ -78,7 +78,11 @@ def get(tenant, operation_id):
                                   (tenant, operation_id)).fetchone())
 
 
-def enqueue(tenant, channel, event_key, conversation_id, source_address, payload, *, daily_limit=50, allow_public_answer=False):
+def enqueue(tenant, channel, event_key, conversation_id, source_address, payload, *, daily_limit=50,
+            allow_public_answer=False, turn_limit=12, load_faq=None):
+    from service.business_channels import MAX_CALL_TURNS
+    if type(turn_limit) is not int or not 2 <= turn_limit <= MAX_CALL_TURNS:
+        raise ValueError('invalid_operation')
     if (channel not in {'email', 'phone', 'workflow'} or not isinstance(event_key, str)
             or not 1 <= len(event_key) <= 200 or not event_key.isascii()
             or not isinstance(conversation_id, str) or not 1 <= len(conversation_id) <= 200
@@ -102,7 +106,7 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
                 saved = json.loads(row['payload'])
                 if saved.get('phone_reply_verified') is True and saved.get('recipient') == payload.get('recipient'):
                     previous = saved
-        reply, payload = instant_turn(tenant, payload, previous)
+        reply, payload = instant_turn(tenant, payload, previous, load_faq=load_faq)
     encoded = json.dumps(payload, allow_nan=False, separators=(',', ':'))
     if len(encoded.encode()) > 20000:
         raise ValueError('operation_too_large')
@@ -131,7 +135,7 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
         if burst >= (10 if channel == 'email' else 36):
             raise ValueError('channel_sender_limit')
         if channel == 'phone' and db.execute('SELECT COUNT(*) AS n FROM business_operations WHERE tenant=? AND conversation_id=?',
-                                             (tenant, conversation_id)).fetchone()['n'] >= 12:
+                                             (tenant, conversation_id)).fetchone()['n'] >= turn_limit:
             raise ValueError('call_turn_limit')
         db.execute('INSERT INTO business_operations(id,tenant,channel,event_key,conversation_id,source_address,payload,state,reply,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                    (identifier, tenant, channel, event_key, conversation_id, source_address, encoded, 'completed' if reply else 'queued', reply, now, now))

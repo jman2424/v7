@@ -15,7 +15,7 @@ call_transcript_unclear channel_processing_failed channel_invalid_answer channel
 email_human_followup automated_email_skipped email_thread_limit email_receipt_sent
 reply_review_required email_provider_rejected email_provider_unavailable email_envelope_mismatch
 workspace_unavailable channel_not_entitled customer_daily_limit workspace_message_limit
-opt_out opted_in reply_suppressed delivery_window_closed retry_scheduled provider_unknown
+opt_out opted_in reply_suppressed delivery_window_closed delivery_layout_invalid retry_scheduled provider_unknown
 provider_send origin_rejected invalid_session allowance_paused generation_failed
 """.split())
 
@@ -24,7 +24,13 @@ def key(tenant, channel, value):
     return hashlib.sha256(f'{tenant}:{channel}:{value}'.encode()).hexdigest()[:24] if value else ''
 
 
-def record(tenant, channel, identifier, *stages, timings=None, account='', provider='', reason='', started=None):
+def record_call(tenant, identifier, outcome):
+    """Keep whole-call outcomes out of the per-question delivery timeline."""
+    record(tenant, 'phone', identifier, 'call.' + outcome)
+
+
+def record(tenant, channel, identifier, *stages, timings=None, account='', provider='', reason='', started=None,
+           call_milestone=None):
     """Batch milestones in one transaction. Omit durations when unmeasured."""
     if channel not in ('phone', 'email', 'whatsapp', 'web') or not identifier or not stages:
         return
@@ -44,10 +50,13 @@ def record(tenant, channel, identifier, *stages, timings=None, account='', provi
             rows.extend((tenant, trace, channel, key(tenant, channel, account), stage,
                          (reason if reason in REASONS else 'check_activity') if last and reason else '',
                          key(tenant, channel, provider) if stage in ('accepted','receipt_accepted') else '', at+index/1000000, elapsed))
+        if channel == 'phone' and call_milestone:
+            sid, milestone = call_milestone
+            rows.extend((tenant, key(tenant, channel, sid), channel, '', 'call.' + milestone, '', '', stamp, None))
         with connection(tenant, write=bool(provider)) as db:
             db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
             db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
-                       + ','.join(['(?,?,?,?,?,?,?,?,?)']*len(stages))+' ON CONFLICT DO NOTHING', tuple(rows))
+                       + ','.join(['(?,?,?,?,?,?,?,?,?)']*(len(rows) // 9))+' ON CONFLICT DO NOTHING', tuple(rows))
             if provider and ('accepted' in stages or 'receipt_accepted' in stages):
                 token = key(tenant, channel, provider)
                 for event in db.execute("""SELECT status,stamp FROM channel_feedback
@@ -103,12 +112,13 @@ def listing(tenant, channel='', day=None, status=''):
         rows = db.execute("""WITH recent AS (
             SELECT trace, MAX(stamp) AS latest FROM channel_activity
             WHERE tenant=? AND stamp>=? AND stamp<? AND (?='' OR channel=?)
+                AND substr(stage,1,5)<>'call.'
             GROUP BY trace HAVING (?='' OR MAX(CASE WHEN stage=? THEN 1 ELSE 0 END)=1)
             ORDER BY latest DESC LIMIT 100
         )
         SELECT a.trace,a.channel,a.account,a.stage,a.reason,a.stamp,a.elapsed
         FROM channel_activity a JOIN recent r ON a.trace=r.trace
-        WHERE a.tenant=? AND a.stamp>=? ORDER BY r.latest DESC,a.stamp""",
+        WHERE a.tenant=? AND a.stamp>=? AND substr(a.stage,1,5)<>'call.' ORDER BY r.latest DESC,a.stamp""",
         (tenant,start,end,channel,channel,status,status,tenant,time.time()-WINDOW)).fetchall()
         # Legacy/recovered holds have no provider trace. Project only the recorded state,
         # never infer playback, verification or generation from a saved draft.

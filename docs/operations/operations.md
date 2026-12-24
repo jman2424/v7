@@ -110,7 +110,7 @@ these local scripts.
 Imports remain on the configured HTTPS host, use a validated public unicast IP
 with hostname TLS verification, and disable redirects and proxies. Each page is
 limited to 512 KiB, a 5-second body read and a 10-second socket-fetch deadline;
-an import visits at most six pages. DNS resolution uses the operating system's
+an import visits at most 20 pages. DNS resolution uses the operating system's
 resolver timing and is outside the socket deadline.
 
 ---
@@ -217,8 +217,8 @@ setup is verified.
 | `V7_AI_BUDGET_WORKER` | Durable AI-budget notifications and fee collection | Budget bookkeeping waits for a later enabled pass. |
 | `V7_SYNC_WORKER` | Scheduled WooCommerce, Shopify, custom-feed and website checks | Defaults to `V7_CHANNEL_WORKER` when unset. Connect, Sync Now and signed webhooks still run in the request. |
 
-WhatsApp website replies are generated in the webhook request on the current
-one-worker, two-thread process. Meta processing returns HTTP 200 only after the
+WhatsApp replies are generated in the webhook request on the current
+one-worker, eight-thread process (`WEB_THREADS=8` default). Meta processing returns HTTP 200 only after the
 assistant finishes. Twilio returns the reply as TwiML in that same request.
 Moving Meta generation off the request needs a durable queue and recovery after
 restart. Adding another Render worker or instance would change hosting and still

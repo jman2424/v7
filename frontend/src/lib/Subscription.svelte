@@ -49,7 +49,12 @@
   const planRank:Record<string,number>={starter:0,business:1,scale:2};
   let reviewPlanId='';
   let initialBudgetTotal=0;
+  let supportOpen=false;
   let controller:AbortController|undefined;
+  function openSupport(){
+    supportOpen=true;
+    queueMicrotask(()=>document.getElementById('billing-support')?.scrollIntoView({behavior:'smooth',block:'start'}));
+  }
   let companyController:AbortController|undefined;
   let companyBusy=false;
   let disposed=false;
@@ -61,7 +66,7 @@
   $: name=(kind:string)=>$t(({platform:'Platform subscription',ai_monthly:'Monthly scheduled AI credit',whatsapp:'WhatsApp add-on',api:'API usage',implementation:'Optional one-time assistance'} as Record<string,string>)[kind]||'Other charge');
   $: count=(value:number)=>new Intl.NumberFormat(locale).format(value);
   $: status=(value:string|undefined)=>$t(({active:'Active',trialing:'Trial',past_due:'Payment overdue',unpaid:'Unpaid',incomplete:'Payment pending',paused:'Paused',canceled:'Cancelled',not_started:'Not subscribed',incomplete_expired:'Checkout expired',paid:'Paid',open:'Open',draft:'Draft',void:'Void',uncollectible:'Uncollectible'} as Record<string,string>)[value||'not_started']||'Not available');
-  $: usageAlert=(alert:UsageAlert)=>$t(alert.resource==='website_conversations'?'New website conversations are paused until the next monthly allowance. Existing conversations can continue.':alert.resource==='whatsapp_messages'?'WhatsApp is paused. Check your provider connection and usage budget.':'Paid AI requests are paused because the remaining allowance cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.');
+  $: usageAlert=(alert:UsageAlert)=>$t(alert.resource==='website_conversations'?'New website conversations are paused until the next billing period. Existing conversations can continue.':alert.resource==='whatsapp_messages'?'WhatsApp is paused. Check your provider connection and usage budget.':'Paid AI requests are paused because your prepaid AI credit cannot safely cover the request or its cost is unknown. Saved business knowledge remains available.');
   $: baseContract=data?.contracts.find(row=>row.kind==='platform');
   $: implementationPaid=Boolean(baseContract?.implementation_paid||data?.contracts.some(row=>row.kind==='implementation'&&row.status==='paid'));
   $: waContract=data?.contracts.find(row=>row.kind==='whatsapp');
@@ -96,7 +101,7 @@
   $: paidMonths=months.map(month=>(data?.invoices.filter(row=>row.month===month).reduce((sum,row)=>sum+row.paid,0)||0)/100);
   $: dueMonths=months.map(month=>(data?.invoices.filter(row=>row.month===month&&row.status==='open').reduce((sum,row)=>sum+row.remaining,0)||0)/100);
   async function read(path:string, body?:Record<string,unknown>, signal?:AbortSignal){
-    if(body&&data?.business_purchase_allowed===false&&['select-plan','checkout','change-plan','portal','usage-credit/checkout','ai-budget/schedule'].includes(path))throw new Error('Business approval is required before this purchase. Open My application.');
+    if(body&&data?.business_purchase_allowed===false&&['select-plan','checkout','change-plan','portal','usage-credit/checkout','ai-budget/schedule'].includes(path))throw new Error('business_approval_required');
     const response=await fetch(apiPrefix+'/billing/'+path+(path.includes('?')?'&':'?')+'tenant='+encodeURIComponent(tenant),{credentials:'same-origin',signal,...(body?{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)}:{})});
     const result=await response.json();
     if(!response.ok)throw new Error(subscriptionError(String(result.error||'')));
@@ -224,7 +229,7 @@
           <details class="panel fold" id="setup-assistance"><summary>{$t('Optional setup assistance')}</summary><p>{$t(data?.vat_percent ? '{price} assistance including {percent}% VAT' : '{price} assistance — no VAT charged',{price:money(setupTotal(data.setup_assistance_pence)),percent:count(data.vat_percent)})}</p><p>{$t('One payment for guided help setting up your business and assistant. Choose it only if you want setup help.')}</p>
             <ul><li>{$t('Import public content from your website with your permission')}</li><li>{$t('Help fix AI answers and improve your assistant using your business information')}</li><li>{$t('Guide email and WhatsApp setup where included in your plan')}</li></ul>
             <p>{$t('You authorise each website import and review the content before use. Website editing, custom development and provider charges are separate.')}</p>
-            <p><a href="/terms#setup-assistance">{$t('Read setup assistance and website import terms')}</a></p>{#if implementationPaid}<p><b>{$t('Assistance paid.')}</b> <a href="#billing-support">{$t('Request setup help')}</a></p>{:else if data.setup_assistance_available===false}<p class="notice" role="status">{$t('New setup assistance is temporarily paused. You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.')}</p>{:else}<button disabled={!canManageBilling||data.business_purchase_allowed===false||!selectedPlan||busy||!data.configured} on:click={()=>action('checkout',{kind:'implementation',plan_id:activePlan?.id||selectedPlan?.id})}>{$t(setupPercent===100?'Claim free setup assistance':'Add setup assistance')}</button>{/if}</details>
+            <p><a href="/terms#setup-assistance">{$t('Read setup assistance and website import terms')}</a></p>{#if implementationPaid}<p><b>{$t('Assistance paid.')}</b> <a href="#billing-support" on:click|preventDefault={openSupport}>{$t('Request setup help')}</a></p>{:else if data.setup_assistance_available===false}<p class="notice" role="status">{$t('New setup assistance is temporarily paused. You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.')}</p>{:else}<button disabled={!canManageBilling||data.business_purchase_allowed===false||!selectedPlan||busy||!data.configured} on:click={()=>action('checkout',{kind:'implementation',plan_id:activePlan?.id||selectedPlan?.id})}>{$t(setupPercent===100?'Claim free setup assistance':'Add setup assistance')}</button>{/if}</details>
     {/if}
     {#if canManageBilling}{#key tenant}<Referrals {tenant} {csrf} {apiPrefix} {isPlatform} configured={data.configured} on:changed={refresh}/>{/key}{/if}
       {#if !data.discount_percent}<details class="panel"><summary>{$t('Have a discount code?')}</summary><form on:submit|preventDefault={()=>action('discount',{code:discountCode})}><label>{$t('Discount code')}<input bind:value={discountCode} maxlength="100" autocomplete="off" spellcheck="false" required /></label><button disabled={busy||!discountCode.trim()}>{$t('Apply to this business')}</button></form></details>{/if}
@@ -251,7 +256,7 @@
     <p class="notice">{$t('Existing subscription pricing. Your recorded contract and invoices keep their original terms; the new plans do not automatically change them.')}</p>
     <div class="cards plans">
       <article class="panel"><h3>{$t('Platform subscription')}</h3><strong class="price"><bdi>{money(discounted(40000))}</bdi><small>{$t(data?.vat_percent ? 'per month before VAT' : 'per month')}</small></strong><p class="tax-total">{$t(data?.vat_percent ? '{price} / month including {percent}% VAT' : '{price} / month — no VAT charged',{price:money(totalWithVat(40000)),percent:count(data.vat_percent)})}</p><p>{$t('Your website sales agent and business workspace. This checkout charges only the monthly plan. Optional assistance, optional WhatsApp and API usage are paid separately.')}</p><p>{$t('Status')}: {status(baseContract?.status)}</p><p>{$t('Next payment')}: {baseContract?.cancel_at_end?$t('Renewal cancelled'):date(baseContract?.next_due)}</p>{#if !baseContract||['not_started','canceled','incomplete_expired'].includes(baseContract.status)}<button disabled={!canManageBilling||busy||!data.configured} on:click={()=>action('checkout',{kind:'platform'})}>{$t(data?.vat_percent ? 'Subscribe · {price}/month including VAT' : 'Subscribe · {price}/month',{price:money(totalWithVat(40000))})}</button>{/if}</article>
-      <article class="panel"><h3>{$t('Optional setup assistance')}</h3><strong class="price"><bdi>{money(setupDiscounted(data.setup_assistance_pence))}</bdi><small>{$t(data?.vat_percent ? 'one time before VAT' : 'one time')}</small></strong><p class="tax-total">{$t(data?.vat_percent ? '{price} assistance including {percent}% VAT' : '{price} assistance — no VAT charged',{price:money(setupTotal(data.setup_assistance_pence)),percent:count(data.vat_percent)})}</p><p>{$t('Optional guided help setting up your business and assistant. We guide you and do not sign in to your accounts. Paid once through its own checkout and invoice; never added to your monthly renewal.')}</p>{#if implementationPaid}<p><b>{$t('Assistance paid.')}</b> <a href="#billing-support">{$t('Request setup help')}</a></p>{:else if data.setup_assistance_available===false}<p class="notice" role="status">{$t('New setup assistance is temporarily paused. You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.')}</p>{:else}<button disabled={!canManageBilling||busy||!data.configured} on:click={()=>action('checkout',{kind:'implementation'})}>{$t(setupPercent===100?'Add free assistance':data?.vat_percent ? 'Add assistance · {price} including VAT' : 'Add assistance · {price}',{price:money(setupTotal(data.setup_assistance_pence))})}</button>{/if}</article>
+      <article class="panel"><h3>{$t('Optional setup assistance')}</h3><strong class="price"><bdi>{money(setupDiscounted(data.setup_assistance_pence))}</bdi><small>{$t(data?.vat_percent ? 'one time before VAT' : 'one time')}</small></strong><p class="tax-total">{$t(data?.vat_percent ? '{price} assistance including {percent}% VAT' : '{price} assistance — no VAT charged',{price:money(setupTotal(data.setup_assistance_pence)),percent:count(data.vat_percent)})}</p><p>{$t('Optional guided help setting up your business and assistant. We guide you and do not sign in to your accounts. Paid once through its own checkout and invoice; never added to your monthly renewal.')}</p>{#if implementationPaid}<p><b>{$t('Assistance paid.')}</b> <a href="#billing-support" on:click|preventDefault={openSupport}>{$t('Request setup help')}</a></p>{:else if data.setup_assistance_available===false}<p class="notice" role="status">{$t('New setup assistance is temporarily paused. You can still subscribe and set up V7 yourself. Already-paid assistance remains supported.')}</p>{:else}<button disabled={!canManageBilling||busy||!data.configured} on:click={()=>action('checkout',{kind:'implementation'})}>{$t(setupPercent===100?'Add free assistance':data?.vat_percent ? 'Add assistance · {price} including VAT' : 'Add assistance · {price}',{price:money(setupTotal(data.setup_assistance_pence))})}</button>{/if}</article>
       <article class="panel"><h3>{$t('WhatsApp add-on · optional')}</h3><strong class="price"><bdi>{money(20000)}</bdi><small>{$t(data?.vat_percent ? 'per month before VAT' : 'per month')}</small></strong><p class="tax-total">{$t(data?.vat_percent ? '{price} / month including {percent}% VAT' : '{price} / month — no VAT charged',{price:money(undiscountedTotal(20000)),percent:count(data.vat_percent)})}</p><p>{$t('Choose this only if you want your agent on WhatsApp. It has a separate subscription and requires a configured WhatsApp provider connection. Website chat works without it.')}</p><p>{$t('Phone numbers and Meta/provider charges are not included. Connect your own provider and business number in the WhatsApp section.')}</p><p>{waContract?(waContract.paused?$t('Deactivated'):status(waContract.status)):status(undefined)}</p><p>{$t(waContract?.cancel_at_end?'Paid-through date':'Next payment')}: {date(waContract?.next_due)}</p>
         {#if waContract&&['active','trialing'].includes(waContract.status)}<button disabled={!canManageBilling||busy||!data.configured} on:click={()=>action('whatsapp',{enabled:Boolean(waContract?.paused)})}>{waContract.paused?$t('Reactivate WhatsApp & renewals'):$t('Deactivate WhatsApp & stop renewals')}</button>
         {:else}<button disabled={!canManageBilling||busy||!data.configured||baseContract?.status!=='active'} on:click={()=>action('checkout',{kind:'whatsapp'})}>{$t(data.vat_percent ? 'Add WhatsApp · {price}/month including VAT' : 'Add WhatsApp · {price}/month',{price:money(undiscountedTotal(20000))})}</button>{#if baseContract?.status!=='active'}<p>{$t('Available after your platform subscription is active.')}</p>{/if}{/if}
@@ -259,7 +264,7 @@
       </article>
     </div>
     {/if}
-    <details class="panel fold" open={isPlatform}><summary>{$t('Setup and billing support')}</summary>{#key tenant}<SupportRequests {tenant} {csrf} {apiPrefix} {isPlatform} {canManageBilling}/>{/key}</details>
+    <details class="panel fold" open={isPlatform || supportOpen}><summary>{$t('Setup and billing support')}</summary>{#key tenant}<SupportRequests {tenant} {csrf} {apiPrefix} {isPlatform} {canManageBilling}/>{/key}</details>
     <details class="panel fold" id="cancel-subscription" open={Boolean(baseContract?.cancel_at_end)}><summary>{$t('Cancel subscription')}</summary>
       {#if data.internal}
         <p class="notice">{$t('This is an internal workspace. There is no paid platform subscription to cancel.')}</p>
@@ -308,95 +313,100 @@
   {/if}
 </section>
 <style>
-  .billing { display:grid; gap:20px; min-width:0; overflow-wrap:anywhere; color:var(--v7-ink,var(--v7-ink)); }
-  .panel { background:var(--v7-surface,#fff); border:1px solid var(--v7-line,var(--v7-line)); border-radius:var(--v7-radius-panel); padding:20px; min-width:0; }
+  .billing { display:grid; gap:20px; min-width:0; overflow-wrap:anywhere; color:var(--v7-ink); }
+  .panel { background:var(--v7-surface); border:1px solid var(--v7-line); border-radius:var(--v7-radius-panel); padding:22px; min-width:0; }
   .cancellation-plan { color:var(--v7-ink); }
-  .cancel-button { margin-top:8px; border-color:#c58e85; color:var(--v7-danger); }
+  .cancel-button { margin-block-start:8px; border-color:var(--v7-danger-line); color:var(--v7-danger); background:var(--v7-surface); }
   .cancel-button:hover:not(:disabled) { background:var(--v7-danger-soft); border-color:var(--v7-danger); }
-  .channel-features { list-style:none; padding:0; margin:18px 0; }
-  .channel-features li { display:flex; justify-content:space-between; gap:12px; padding:9px 0; border-bottom:1px solid var(--v7-line); font-size:var(--v7-text-sm); }
+  .billing-interval { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; padding:6px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-panel); background:var(--v7-surface); width:fit-content; max-width:100%; }
+  .billing-interval legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .billing-interval label { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding-block:8px; padding-inline:14px; border:1px solid transparent; border-radius:var(--v7-radius-control); color:var(--v7-ink); font-size:var(--v7-text-sm); font-weight:600; cursor:pointer; }
+  .billing-interval label:has(input:checked) { background:var(--v7-mint-soft); border-color:var(--v7-mint-line); color:var(--v7-on-mint); }
+  .billing-interval input { min-height:18px; width:18px; margin:0; accent-color:var(--v7-accent); }
+  .channel-features { list-style:none; padding:0; margin-block:18px; width:100%; }
+  .channel-features li { display:flex; justify-content:space-between; gap:12px; padding-block:9px; border-block-end:1px solid var(--v7-line); font-size:var(--v7-text-sm); }
   .channel-features strong { color:var(--v7-link); font-size:var(--v7-text-xs); }
   .channel-features .excluded, .channel-features .excluded strong { color:var(--v7-muted); }
-  .plan-credit { margin-top:auto; }
+  .plan-credit { margin-block-start:auto; }
   #change-plan, #setup-assistance { scroll-margin-top:24px; }
   #setup-assistance { border-color:var(--v7-accent); }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:16px; }
   header,.controls { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:14px; }
   header>div:first-child { flex:1 1 280px; min-width:0; }
-  .controls { justify-content:start; margin-top:18px; }
-  header>.controls { margin-top:0; }
+  .controls { justify-content:start; margin-block-start:18px; }
+  header>.controls { margin-block-start:0; }
   .controls label { flex:1 1 180px; }
-  h2,h3 { margin:0 0 8px; letter-spacing:-.02em; }
+  h2,h3 { margin-block:0 8px; letter-spacing:-.02em; }
   h2 { font-size:var(--v7-text-xl); }
   h3 { font-size:var(--v7-text-lg); }
-  p { font-size:var(--v7-text-sm); color:var(--v7-muted,var(--v7-muted)); line-height:1.65; margin:10px 0; }
-  .price { display:block; font-size:var(--v7-text-figure); margin:16px 0 10px; letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
-  .price small { font-size:var(--v7-text-xs); font-weight:400; display:block; margin-top:6px; color:var(--v7-muted); letter-spacing:0; }
-  .tax-total { display:block; margin:0 0 12px; font-size:var(--v7-text-sm); font-weight:600; color:var(--v7-ink); }
-  .ai-plus { display:block; margin:0 0 6px; font-size:var(--v7-text-sm); font-weight:650; color:var(--v7-link); }
+  p { font-size:var(--v7-text-sm); color:var(--v7-muted); line-height:1.65; margin-block:10px; }
+  .price { display:block; font-size:var(--v7-text-figure); margin-block:16px 10px; letter-spacing:-.035em; font-variant-numeric:tabular-nums; color:var(--v7-ink); }
+  .price small { font-size:var(--v7-text-xs); font-weight:400; display:block; margin-block-start:6px; color:var(--v7-muted); letter-spacing:0; }
+  .tax-total { display:block; margin-block:0 12px; font-size:var(--v7-text-sm); font-weight:600; color:var(--v7-ink); }
+  .ai-plus { display:block; margin-block:0 6px; font-size:var(--v7-text-sm); font-weight:650; color:var(--v7-link); }
   button,input,select { font:inherit; font-size:var(--v7-text-sm); max-width:100%; box-sizing:border-box; }
-  button { padding:10px 14px; border:1px solid var(--v7-control-line,var(--v7-control-line)); border-radius:var(--v7-radius-control); background:var(--v7-surface,#fff); color:var(--v7-ink); font-weight:600; cursor:pointer; min-height:44px; }
-  button:hover:not(:disabled) { background:var(--v7-soft,var(--v7-tint)); border-color:var(--v7-accent,var(--v7-accent)); }
-  button:disabled { opacity:.5; cursor:default; }
+  button { padding-block:10px; padding-inline:14px; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-control); background:var(--v7-surface); color:var(--v7-ink); font-weight:600; cursor:pointer; min-height:44px; }
+  button:hover:not(:disabled) { background:var(--v7-soft); border-color:var(--v7-accent); }
+  button:disabled { opacity:.55; cursor:default; }
   label { display:grid; gap:7px; font-size:var(--v7-text-xs); font-weight:600; color:var(--v7-muted); min-width:0; }
-  input,select { padding:10px 12px; border:1px solid var(--v7-control-line,var(--v7-control-line)); border-radius:var(--v7-radius-control); min-width:0; min-height:44px; background:var(--v7-surface,#fff); color:var(--v7-ink); }
-  .notice { margin:0; padding:14px 16px; background:var(--v7-soft,var(--v7-tint)); border-radius:var(--v7-radius-control); border:1px solid var(--v7-line); }
-  .loading { color:var(--v7-link); }
+  input,select { padding-block:10px; padding-inline:12px; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-control); min-width:0; min-height:44px; background:var(--v7-surface); color:var(--v7-ink); }
+  .notice { margin:0; padding-block:14px; padding-inline:16px; background:var(--v7-mint-soft); border-radius:var(--v7-radius-control); border:1px solid var(--v7-mint-line); color:var(--v7-on-mint); }
+  .loading { color:var(--v7-on-mint); }
   .error { background:var(--v7-danger-soft); border-color:var(--v7-danger-line); color:var(--v7-danger); }
-  .scroll { overflow-x:auto; max-width:100%; margin-top:18px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); }
+  .scroll { overflow-x:auto; max-width:100%; margin-block-start:18px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); }
   table { width:100%; border-collapse:collapse; text-align:start; font-size:var(--v7-text-sm); }
-  th,td { padding:12px; border-bottom:1px solid var(--v7-line); vertical-align:top; line-height:1.55; font-variant-numeric:tabular-nums; }
-  thead th { background:var(--v7-canvas,var(--v7-canvas)); color:var(--v7-muted); font-size:var(--v7-text-xs); font-weight:600; white-space:nowrap; }
-  tbody tr:last-child td { border-bottom:0; }
-  tbody tr:hover { background:var(--v7-canvas,var(--v7-canvas)); }
-  .invoice-status { display:inline-block; padding:4px 7px; border-radius:var(--v7-radius-control); background:var(--v7-canvas,var(--v7-canvas)); color:var(--v7-muted); font-size:var(--v7-text-xs); font-weight:600; }
-  .invoice-status.paid { background:var(--v7-soft,var(--v7-tint)); color:var(--v7-link); }
+  th,td { padding:12px; border-block-end:1px solid var(--v7-line); vertical-align:top; line-height:1.55; font-variant-numeric:tabular-nums; }
+  thead th { background:var(--v7-canvas); color:var(--v7-muted); font-size:var(--v7-text-xs); font-weight:600; white-space:nowrap; }
+  tbody tr:last-child td { border-block-end:0; }
+  tbody tr:hover { background:var(--v7-canvas); }
+  .invoice-status { display:inline-block; padding-block:3px; padding-inline:9px; border-radius:var(--v7-radius-pill); background:var(--v7-soft); border:1px solid var(--v7-line); color:var(--v7-ink-soft); font-size:var(--v7-text-xs); font-weight:600; }
+  .invoice-status.paid { background:var(--v7-mint-soft); border-color:var(--v7-mint-line); color:var(--v7-on-mint); }
   td small { display:block; color:var(--v7-muted); font-size:var(--v7-text-xs); }
   td:has(details) { min-width:180px; }
   a { color:var(--v7-link); }
-  details { margin-top:8px; font-size:var(--v7-text-xs); }
+  details { margin-block-start:8px; font-size:var(--v7-text-xs); }
   summary { min-height:44px; display:list-item; align-content:center; cursor:pointer; color:var(--v7-link); }
-  details.panel { margin-top:0; padding-block:12px; }
-  details.panel form { display:flex; flex-wrap:wrap; align-items:end; gap:12px; padding-top:12px; }
+  details.panel { margin-block-start:0; padding-block:12px; }
+  details.panel form { display:flex; flex-wrap:wrap; align-items:end; gap:12px; padding-block-start:12px; }
   details.panel form label { flex:1 1 220px; max-width:400px; }
-  .company-list { display:grid; gap:8px; margin-top:18px; }
-  .company-list button { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:12px; padding:12px 14px; text-align:start; }
+  .company-list { display:grid; gap:8px; margin-block-start:18px; }
+  .company-list button { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:12px; padding-block:12px; padding-inline:14px; text-align:start; }
   .company-list button>span:last-child { text-align:end; }
   .company-list span { font-size:var(--v7-text-xs); color:var(--v7-muted); }
-  .company-list button.chosen { background:var(--v7-soft,var(--v7-tint)); border-color:var(--v7-accent); }
+  .company-list button.chosen { background:var(--v7-mint-soft); border-color:var(--v7-accent); color:var(--v7-on-mint); }
   .cards .panel { display:flex; flex-direction:column; align-items:flex-start; }
   .plans .panel:first-child { border-color:var(--v7-accent); }
   .tiered-plans .panel:first-child { border-color:var(--v7-line); }
-  .tiered-plans .panel.selected { border-color:var(--v7-accent); background:var(--v7-soft,var(--v7-tint)); }
-  .tiered-plans .panel.reviewing { border-color:var(--v7-accent); box-shadow:0 0 0 2px var(--v7-soft,var(--v7-tint)); }
-  .plan-audience { margin:0 0 10px; font-size:var(--v7-text-xs); }
+  .tiered-plans .panel.selected { border-color:var(--v7-accent); background:var(--v7-tint); }
+  .tiered-plans .panel.reviewing { border-color:var(--v7-accent); box-shadow:0 0 0 2px var(--v7-mint-line); }
+  .plan-audience { margin-block:0 8px; font-size:var(--v7-text-xs); }
   .plan-title { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
   .plan-title h3 { font-size:var(--v7-text-xl); margin:0; }
-  .plan-badge { display:inline-block; padding:5px 8px; border-radius:var(--v7-radius-control); background:var(--v7-soft,var(--v7-tint)); color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:600; }
-  .selected .plan-badge { background:var(--v7-surface,#fff); }
-  .setup-price { margin-top:0; font-weight:600; }
-  .plan-features { display:grid; gap:9px; list-style:none; padding:0; margin:15px 0 24px; font-size:var(--v7-text-xs); line-height:1.55; }
-  .plan-features li::before { content:'✓'; color:var(--v7-link); margin-inline-end:7px; }
-  .usage-cards { margin-top:22px; gap:24px; }
+  .plan-badge { display:inline-block; padding-block:4px; padding-inline:10px; border-radius:var(--v7-radius-pill); background:var(--v7-mint-soft); border:1px solid var(--v7-mint-line); color:var(--v7-on-mint); font-size:var(--v7-text-xs); font-weight:600; }
+  .selected .plan-badge { background:var(--v7-surface); border-color:var(--v7-mint-line); color:var(--v7-on-mint); }
+  .setup-price { margin-block-start:0; font-weight:600; color:var(--v7-ink); }
+  .plan-features { display:grid; gap:9px; list-style:none; padding:0; margin-block:15px 24px; font-size:var(--v7-text-xs); line-height:1.55; color:var(--v7-ink-soft); }
+  .plan-features li::before { content:'✓'; color:var(--v7-link); margin-inline-end:7px; font-weight:700; }
+  .usage-cards { margin-block-start:22px; gap:24px; }
   .usage-cards>div { min-width:0; }
   .usage-cards h3 { font-size:var(--v7-text-sm); }
-  .usage-total { margin:10px 0; font-variant-numeric:tabular-nums; }
+  .usage-total { margin-block:10px; font-variant-numeric:tabular-nums; }
   .usage-total strong { font-size:var(--v7-text-xl); color:var(--v7-ink); }
-  progress { width:100%; height:8px; accent-color:var(--v7-accent,var(--v7-accent)); }
-  .usage-alert { margin-top:12px; }
-  .company-alert { display:block; color:var(--v7-danger); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
-  .company-plan { display:block; color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:500; margin-top:6px; }
-  .cards button { margin-top:auto; background:var(--v7-accent,var(--v7-accent)); border-color:var(--v7-accent,var(--v7-accent)); color:#fff; }
-  .cards button:hover:not(:disabled) { background:var(--v7-accent-hover); }
+  progress { width:100%; height:8px; accent-color:var(--v7-accent); }
+  .usage-alert { margin-block-start:12px; }
+  .company-alert { display:block; color:var(--v7-danger); font-size:var(--v7-text-xs); font-weight:500; margin-block-start:6px; }
+  .company-plan { display:block; color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:500; margin-block-start:6px; }
+  .cards button { margin-block-start:auto; background:var(--v7-accent); border-color:var(--v7-accent); color:#fff; }
+  .cards button:hover:not(:disabled) { background:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep)); border-color:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep)); }
   .summaries h3 { font-size:var(--v7-text-xs); font-weight:600; color:var(--v7-muted); }
-  .summaries .price { margin:8px 0; font-size:var(--v7-text-2xl); }
-  .summaries p { font-size:var(--v7-text-xs); margin:4px 0 0; }
-  :is(button,input,select,a,summary,.scroll):focus-visible { outline:3px solid var(--v7-accent,var(--v7-accent)); outline-offset:3px; }
+  .summaries .price { margin-block:8px; font-size:var(--v7-text-2xl); }
+  .summaries p { font-size:var(--v7-text-xs); margin-block:4px 0; }
+  :is(button,input,select,a,summary,.scroll):focus-visible { outline:3px solid var(--v7-focus); outline-offset:2px; }
   @media(max-width:700px) { .company-list button { grid-template-columns:minmax(0,1fr) auto; } .company-list button>span:last-child { grid-column:1 / -1; text-align:start; } }
   @media(max-width:600px) { .panel { padding:16px; } .controls label { width:100%; } header { align-items:start; } header>.controls { width:100%; } .price { font-size:var(--v7-text-2xl); } }
   .fold>summary { min-height:44px; align-content:center; font-size:var(--v7-text-md); font-weight:600; cursor:pointer; }
   .panel.fold { padding-block:8px; }
-  .fold[open] { padding-bottom:20px; }
+  .fold[open] { padding-block-end:20px; }
   .fold { scroll-margin-top:24px; }
   .fold :global(.support) { border:0; padding:0; }
   .fold :global(.support>h2) { display:none; }

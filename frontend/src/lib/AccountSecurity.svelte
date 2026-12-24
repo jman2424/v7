@@ -234,8 +234,8 @@
   .device-footer {display:flex;align-items:center;gap:18px;margin-top:18px}
   .device-footer .note {margin:0;max-width:510px}
   .message {margin:0;padding:14px 17px;border:1px solid;border-radius:var(--v7-radius-panel);font-size:var(--v7-text-sm);line-height:1.65}
-  .message.error {background:var(--v7-danger-soft);border-color:#ffd6cc;color:var(--v7-danger)}
-  .message.success {background:var(--v7-tint);border-color:#cce8d7;color:#236742}
+  .message.error {background:var(--v7-danger-soft);border-color:var(--v7-danger);color:var(--v7-danger)}
+  .message.success {background:var(--v7-tint);border-color:var(--v7-tint-line);color:var(--v7-link)}
   .retry {justify-self:start}
   @media(max-width:640px) {.security-card {padding:20px}.provider-row {flex-wrap:wrap}.provider-actions {width:100%;padding-inline-start:56px}.device-footer {align-items:flex-start;flex-direction:column}.device-list li {flex-direction:column;gap:5px}}
   .device-summary strong { font-variant-numeric:tabular-nums; }

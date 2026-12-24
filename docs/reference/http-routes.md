@@ -18,11 +18,13 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/privacy` | PUT | `routes/privacy_routes.py` · `privacy_put` |
 | `/ai-usage-pricing` | GET | `routes/public_seo_routes.py` · `ai_usage_pricing_page` |
 | `/auth/privacy/export` | GET | `routes/privacy_routes.py` · `own_account_export` |
+| `/compare` | GET | `routes/public_seo_routes.py` · `compare_hub` |
 | `/compare/<slug>` | GET | `routes/public_seo_routes.py` · `comparison_page` |
 | `/contact` | GET, POST | `routes/public_seo_routes.py` · `contact_page` |
 | `/cookies` | GET | `routes/privacy_routes.py` · `cookies_page` |
 | `/faqs` | GET | `routes/public_seo_routes.py` · `faq_page` |
 | `/favicon.ico` | GET | `routes/public_seo_routes.py` · `favicon` |
+| `/guides` | GET | `routes/public_seo_routes.py` · `guides_hub` |
 | `/guides/business-knowledge` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/guides/business-use-cases` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/guides/choosing-a-website-chatbot` | GET | `routes/public_seo_routes.py` · `buying_guide` |
@@ -41,6 +43,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/robots.txt` | GET | `routes/public_seo_routes.py` · `robots` |
 | `/security` | GET | `routes/public_seo_routes.py` · `resource_page` |
 | `/sitemap.xml` | GET | `routes/public_seo_routes.py` · `sitemap` |
+| `/solutions` | GET | `routes/public_seo_routes.py` · `solutions_hub` |
 | `/solutions/<slug>` | GET | `routes/public_seo_routes.py` · `solution_page` |
 | `/static/<path:filename>` | GET | `flask` · `<lambda>` |
 | `/terms` | GET | `routes/public_seo_routes.py` · `application_terms_page` |
@@ -72,6 +75,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/channels/phone/handover` | POST | `routes/business_channel_routes.py` · `phone_handover` |
 | `/channels/phone/incoming` | POST | `routes/business_channel_routes.py` · `phone_incoming` |
 | `/channels/phone/poll` | POST | `routes/business_channel_routes.py` · `phone_poll` |
+| `/channels/phone/status` | POST | `routes/business_channel_routes.py` · `phone_status` |
 | `/channels/phone/turn` | POST | `routes/business_channel_routes.py` · `phone_turn` |
 | `/export_catalog_csv` | GET | `routes/catalog_routes.py` · `export_catalog_csv` |
 | `/whatsapp/status` | GET, POST | `routes/whatsapp_routes.py` · `whatsapp_status` |
@@ -360,3 +364,4 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/data-sources/diagnostics` | GET | `routes/data_sync_routes.py` · `diagnostics` |
 | `/admin/api/data-sources/imports` | POST | `routes/data_sync_routes.py` · `create_import` |
 | `/sync/hooks/<tenant>/<source_id>` | POST | `routes/data_sync_routes.py` · `source_notification` |
+| `/webhook/meta/social/<channel>` | GET, POST | `routes/meta_social_routes.py` · `webhook` |
