@@ -100,6 +100,7 @@
   let retryText = '';
   let actionBusy = false;
   let conversationGeneration = 0, replyController = null;
+  let updateTimer = null, updating = false, hostHidden = config.deferActions === true, activeAt = Date.now(), teamCursor = 0;
   let activeAction = "";
   let actionRequestId = "";
   let availableActions = {};
@@ -115,7 +116,7 @@
   };
   try { token = sessionStorage.getItem(key) || ""; } catch {}
   const remember = value => {
-    if (value !== token) queuedRows = [];
+    if (value !== token) { queuedRows = []; teamCursor = 0; }
     token = typeof value === "string" ? value : "";
     try { sessionStorage.setItem(key, token); } catch {}
     if (!token) { transcript = []; chatSession?.clear(); }
@@ -332,18 +333,89 @@
   };
   const add = (text, from, restored) => {
     const row = document.createElement("div");
-    row.className = from === "me" ? "msg msg--me" : from === "activity" ? "msg msg--activity" : "msg";
+    row.className = from === "me" ? "msg msg--me" : from === "activity" ? "msg msg--activity" : from === "team" ? "msg msg--team" : "msg";
     const bubble = document.createElement("div");
     bubble.className = "msg__bubble";
     const content = document.createElement("span");
     renderMessageText(content, text, from);
     bubble.append(content);
+    if (from === "team") {
+      const label = document.createElement("span");
+      label.className = "msg__from";
+      label.textContent = "Team member · a person";
+      row.append(label);
+    }
     row.append(bubble); log.append(row); log.scrollTop = log.scrollHeight;
     const saved = {id:restored?.id || newRequestId(),at:restored?.at ?? Date.now(),text,from,actions:[]};
     transcript.push(saved); transcript = transcript.slice(-40);
     bubbleRows.set(bubble, saved);
     saveTranscript();
     return bubble;
+  };
+  // While a member of staff has this chat, a person answers and the assistant is
+  // silent. Handover rows are saved with the transcript, so reloads and other
+  // tabs agree on who is replying.
+  const handover = document.getElementById("chat-handover");
+  const teamTurn = () => {
+    const row = transcript.findLast?.(item => item.id.startsWith("handover-"));
+    return row?.id.startsWith("handover-team-") ? row.id.slice("handover-team-".length) : "";
+  };
+  const showHandover = () => {
+    if (!handover) return;
+    handover.hidden = !teamTurn();
+    handover.textContent = handover.hidden ? "" : "You’re chatting with the team. A person will reply here.";
+  };
+  const setHandover = (mode, turn, notice) => {
+    const current = teamTurn();
+    if (mode === "team" && !current) {
+      add(notice || "The team is handling this chat now. A person will reply here.", "activity", {id: "handover-team-" + (Number(turn) || 0)});
+    } else if (mode === "ai" && (current || notice)) {
+      add(notice || "The AI assistant is answering this chat again.", "activity", {id: "handover-ai-" + (current || newRequestId())});
+    }
+    showHandover();
+  };
+  const scheduleUpdates = delay => {
+    clearTimeout(updateTimer);
+    if (!config.teamUpdatesEndpoint || config.preview || document.hidden || hostHidden || !token) return;
+    const inTeam = !!teamTurn();
+    if (!inTeam && (!transcript.some(row => row.from === "me") || Date.now() - activeAt > 3600000)) return;
+    updateTimer = setTimeout(checkUpdates, delay ?? (inTeam ? 4000 : 12000));
+  };
+  const checkUpdates = async () => {
+    if (busy || updating) { scheduleUpdates(); return; }
+    updating = true;
+    const generation = conversationGeneration, asked = token;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    let again = true;
+    try {
+      for (const row of transcript) if (/^team-\d+$/.test(row.id)) teamCursor = Math.max(teamCursor, Number(row.id.slice(5)));
+      const response = await fetch(config.teamUpdatesEndpoint, {
+        method: "POST", credentials: "same-origin", signal: controller.signal,
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({tenant: config.tenant, conversation_token: asked, after: teamCursor})
+      });
+      // An expired or closed chat has nothing more to show.
+      if (response.status === 403) again = false;
+      if (!response.ok) return;
+      const data = await response.json();
+      if (generation !== conversationGeneration || token !== asked) return;
+      if (data.mode === "team") setHandover("team", data.turn);
+      for (const message of Array.isArray(data.messages) ? data.messages : []) {
+        if (!Number.isInteger(message?.id) || message.id <= teamCursor || typeof message.text !== "string") continue;
+        teamCursor = message.id;
+        if (transcript.some(row => row.id === "team-" + message.id)) continue;
+        const bubble = add(message.text, "team", {id: "team-" + message.id});
+        const playback = addPlayback(bubble, message.text);
+        if (aloud.checked && playback) speak(message.text, playback);
+      }
+      if (data.mode === "ai") setHandover("ai");
+    } catch { /* The next check tries again. */
+    } finally {
+      clearTimeout(timer);
+      updating = false;
+      if (again) scheduleUpdates();
+    }
   };
   const setActionStatus = (message, isError = false) => {
     actionStatus.textContent = message;
@@ -637,7 +709,8 @@
     const painted = () => { if (firstVisibleAt === null) (window.requestAnimationFrame || (fn => fn()))(() => { firstVisibleAt ??= now(); }); };
     busy = true; send.disabled = true; dictation.disabled = true;
     pendingText = text;
-    chatStatus.textContent = "Getting a reply…";
+    activeAt = Date.now();
+    chatStatus.textContent = teamTurn() ? "Sending…" : "Getting a reply…";
     cancelAudio();
     const replySpeechGeneration = speechGeneration;
     acceptingRecognition = false;
@@ -751,6 +824,11 @@
       pendingText = '';
       remember(data.conversation_token);
       if (progressRow) { progressRow.remove();progressRow=null; }
+      if (data.handover) {
+        // The message was saved for a person: this is a notice, not an answer.
+        setHandover(data.handover.mode, data.handover.turn, data.reply);
+        return;
+      }
       const bubble = add(data.reply, "bot");
       painted();
       addSuggestedActions(bubble, data.actions);
@@ -788,6 +866,7 @@
         restoreTranscript(merged, true);
       }
       saveTranscript();
+      scheduleUpdates();
       if (!document.hidden && replySpeechGeneration === speechGeneration && [input, send, dictation, document.body].includes(document.activeElement)) input.focus();
     }
   });
@@ -1004,12 +1083,17 @@
         || !["V7_WIDGET_HIDE", "V7_WIDGET_SHOW"].includes(event.data.type)) return;
     const approvedOrigins = Array.isArray(config.parentOrigins) ? config.parentOrigins : [];
     if (event.origin !== window.location.origin && !approvedOrigins.includes(event.origin)) return;
-    if (event.data.type === "V7_WIDGET_SHOW") startActions();
-    else releaseVoice();
+    hostHidden = event.data.type === "V7_WIDGET_HIDE";
+    if (hostHidden) releaseVoice();
+    else { startActions(); activeAt = Date.now(); }
+    scheduleUpdates(0);
   });
   input.addEventListener('input', saveTranscript);
   window.addEventListener("pagehide", () => { saveTranscript(); releaseVoice(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseVoice(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) releaseVoice(); else activeAt = Date.now();
+    scheduleUpdates(0);
+  });
   const restoreTranscript = (shared, keepDraft = false) => {
     const savedChat = chatSession?.read(token, shared);
     if (!savedChat) return;
@@ -1025,11 +1109,13 @@
         if (Object.keys(availableActions).length) addSuggestedActions(bubble, requests);
         else restoredRequests.push([bubble, requests]);
       }
-      if (message.from === 'bot') addPlayback(bubble, message.text);
+      if (message.from === 'bot' || message.from === 'team') addPlayback(bubble, message.text);
     }
     if (!keepDraft) input.value = savedChat.draft || savedChat.pending;
     if (savedChat.pending) chatStatus.textContent = 'Your previous reply was interrupted. You can send the message again.';
     restoring = false;
+    showHandover();
+    scheduleUpdates();
   };
   const clearConversation = (broadcast = true) => {
     const previous = token;
@@ -1054,6 +1140,8 @@
       activeAction = ''; actionRequestId = ''; actionForm.reset(); actionForm.hidden = true;
       actionName.value = ''; actionContact.value = ''; actionDetails.value = ''; actionConsent.checked = false;
     }
+    clearTimeout(updateTimer);
+    showHandover();
     clearConfirmation.hidden = true;
     clearChat?.setAttribute('aria-expanded', 'false');
     if (broadcast) chatTabs?.reset(previous);
@@ -1122,6 +1210,7 @@
   restoreTranscript();
   let site = window.location.origin;
   try { if (document.referrer) site = new URL(document.referrer).origin; } catch {}
+  scheduleUpdates(0);
   chatTabs = window.V7ChatTabs?.(config.tenant + ':' + site, () => {
     // Never transfer an unfinished request or a private draft to another tab.
     if (busy || !token || !transcript.length) return '';

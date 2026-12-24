@@ -32,6 +32,9 @@ def erase_customer(container, tenant: str, lead_id: str) -> bool:
     session_id = exported["lead"].get("last_session_id") or ""
     crm = exported.get("crm") or {}
     _delete_messages(tenant, lead_id, session_id)
+    if session_id:
+        from service.staff_takeover import erase
+        erase(tenant, session_id)
     _delete_analytics_lead(tenant, lead_id)
     if crm.get("id"):
         container.crm.delete_lead(tenant, crm["id"])

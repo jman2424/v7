@@ -28,6 +28,7 @@ HTTP endpoints. One Flask blueprint per file.
 | `routes/admin_channels_api.py` | Admin API routes for business channels, email setup, channel routing, and queued operations. |
 | `routes/admin_platform_api.py` | Admin API routes for platform overview, message limits, service kill switches, and retention. |
 | `routes/admin_routes.py` | Compatibility redirects for retired Flask dashboard URLs. |
+| `routes/admin_takeover_api.py` | Admin API routes for staff takeover: hold a customer chat, reply in it and hand it back to the AI. |
 | `routes/ai_budget_routes.py` | AI Budget: authenticated tenant owners; provider finances: platform only. |
 | `routes/analytics_routes.py` | Authenticated, tenant-scoped analytics KPIs, rollups and CSV export. |
 | `routes/auth_routes.py` | Sign-in, sign-out, MFA, registration, password and email changes, trusted devices and session state. |
@@ -192,6 +193,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/service_controls.py` | Live service controls: a business pausing its AI and the platform kill switch, enforced on the server. |
 | `service/session_store.py` | Revocable management sessions and login throttling shared by workers. |
 | `service/speech_transcription.py` | Bounded, in-memory transcription for customer voice messages. |
+| `service/staff_takeover.py` | Staff takeover of web chat and WhatsApp: who holds a conversation, AI silence and staff replies. |
 | `service/statistics.py` | Bounded, aggregate-only company statistics from recorded channel events. |
 | `service/storage_readiness.py` | Read-only checks before accepting writes through the PostgreSQL runtime. |
 | `service/subscriptions.py` | Stripe-backed subscription and invoice ledger, isolated by company. |
