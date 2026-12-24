@@ -18,7 +18,18 @@ document.querySelectorAll('[data-open-assistant]').forEach(function (control) {
   control.addEventListener('click', function (event) {
     var root = document.querySelector('[id^="v7-widget-"][id$="-root"]');
     var launcher = root && root.querySelector('button');
-    if (!launcher) return;
+    if (!launcher) {
+      var demo = document.getElementById('demo');
+      if (demo && control.getAttribute('href') === '#demo') {
+        event.preventDefault();
+        demo.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+          block: 'start'
+        });
+        demo.querySelector('iframe, button, a')?.focus({ preventScroll: true });
+      }
+      return;
+    }
     event.preventDefault();
     var frame = root.querySelector('iframe');
     if (!frame || frame.style.display === 'none') launcher.click();
