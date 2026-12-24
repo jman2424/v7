@@ -88,7 +88,7 @@
       <article class="panel wide"><div class="panel-heading"><span class="step-number" aria-hidden="true">03</span><h3>Add the chat</h3></div><div class="chat-columns"><div><label class="platform-picker">Website platform<select bind:value={platform}>{#each Object.entries(guides) as [key, guide]}<option value={key}>{guide.name}</option>{/each}</select></label>
         <ol>{#each guides[platform].steps as step}<li>{step}</li>{/each}</ol>
         {#if guides[platform].url}<a href={guides[platform].url} target="_blank" rel="noreferrer">Official {guides[platform].name} instructions ↗</a>{/if}</div>
-        <div><div class="code-tools"><label>Installation type<select bind:value={format}><option value="floating">Floating chat button</option><option value="panel">Embedded panel</option><option value="link">Direct chat link</option></select></label><button disabled={!code} on:click={copy}>{format === 'link' ? 'Copy link' : 'Copy code'}</button></div>
+        <div><div class="code-tools"><label>Installation type<select bind:value={format}><option value="floating">Floating chat button</option><option value="panel">Embedded panel</option><option value="link">Direct chat link</option></select></label><button class="primary" type="button" disabled={!code} on:click={copy}>{format === 'link' ? 'Copy link' : 'Copy code'}</button></div>
         <label>{format === 'link' ? 'Public customer chat link' : 'Company installation code'}<textarea readonly value={code} rows={format === 'panel' ? 5 : 3} spellcheck="false"></textarea></label>
         {#if copyStatus}<p class="result" role="status">{copyStatus}</p>{/if}
         <p class="hint">{format === 'floating' ? 'Adds a floating button. Install it once per page.' : format === 'panel' ? 'Place this in an HTML area where the chat should appear. Adjust the height to fit your page.' : 'Use this as the destination of a website button, or share it with customers. No script installation is needed.'} The code contains a public company identifier, never an API key.</p></div></div>
@@ -149,28 +149,28 @@
   .panel { min-width:0; padding:24px; border:1px solid var(--v7-line, var(--v7-line)); background:var(--v7-surface, #fff); border-radius:var(--v7-radius-panel); }
   .panel > p:last-child { margin-bottom:0; }
   .panel-heading { flex-wrap:nowrap; gap:12px; }
-  .step-number { display:grid; place-items:center; flex-shrink:0; width:32px; height:32px; border-radius:var(--v7-radius-control); background:var(--v7-soft, var(--v7-tint)); color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:700; font-variant-numeric:tabular-nums; }
-  button, select, input, textarea { box-sizing:border-box; max-width:100%; border:1px solid var(--v7-control-line, var(--v7-control-line)); border-radius:var(--v7-radius-control); background:var(--v7-surface, #fff); color:var(--v7-ink, var(--v7-ink)); padding:10px 12px; font:inherit; font-size:var(--v7-text-sm); }
+  .step-number { display:grid; place-items:center; flex-shrink:0; width:32px; height:32px; border-radius:var(--v7-radius-pill); background:var(--v7-mint-soft); border:1px solid var(--v7-mint-line); color:var(--v7-on-mint); font-size:var(--v7-text-xs); font-weight:700; font-variant-numeric:tabular-nums; }
+  button, select, input, textarea { box-sizing:border-box; max-width:100%; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-control); background:var(--v7-surface); color:var(--v7-ink); padding-block:10px; padding-inline:12px; font:inherit; font-size:var(--v7-text-sm); }
   button, select, input { min-height:44px; }
   button { cursor:pointer; font-weight:600; }
-  button:disabled { opacity:.6; cursor:default; }
-  button:hover:not(:disabled) { background:var(--v7-soft, var(--v7-tint)); border-color:var(--v7-accent, var(--v7-accent)); }
-  button.active, .primary { background:var(--v7-accent, var(--v7-accent)); border-color:var(--v7-accent, var(--v7-accent)); color:#fff; }
-  button.active:hover, .primary:hover { background:var(--v7-accent-hover); border-color:var(--v7-accent-hover); }
+  button:disabled { opacity:.58; cursor:default; }
+  button:hover:not(:disabled) { background:var(--v7-soft); border-color:var(--v7-accent); }
+  button.active, .primary { background:var(--v7-accent); border-color:var(--v7-accent); color:#fff; }
+  button.active:hover:not(:disabled), .primary:hover:not(:disabled) { background:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep)); border-color:color-mix(in srgb,var(--v7-accent) 84%,var(--v7-brand-deep)); }
   a { color:var(--v7-link); font-size:var(--v7-text-sm); font-weight:500; text-underline-offset:.2em; }
-  .primary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 16px; border:1px solid var(--v7-accent, var(--v7-accent)); border-radius:var(--v7-radius-control); font-weight:600; text-decoration:none; }
+  .primary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding-block:10px; padding-inline:16px; border:1px solid var(--v7-accent); border-radius:var(--v7-radius-control); font-weight:600; text-decoration:none; }
   label { display:grid; gap:8px; font-size:var(--v7-text-sm); font-weight:600; min-width:0; }
-  form { align-items:end; padding:16px; border:1px solid var(--v7-line, var(--v7-line)); border-radius:var(--v7-radius-control); background:var(--v7-canvas, var(--v7-canvas)); }
+  form { align-items:end; padding:16px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); background:var(--v7-canvas); }
   form label { flex:1 1 260px; }
-  .platform-picker { max-width:380px; margin-top:20px; }
-  textarea { width:100%; min-width:0; font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:var(--v7-text-xs); resize:vertical; overflow-wrap:anywhere; background:var(--v7-canvas, var(--v7-canvas)); line-height:1.75; padding:14px; }
-  .code-tools { align-items:end; margin:24px 0 16px; padding-top:20px; border-top:1px solid var(--v7-line, var(--v7-line)); }
+  .platform-picker { max-width:380px; margin-block-start:20px; }
+  textarea { width:100%; min-width:0; font-family:var(--v7-font-mono); font-size:var(--v7-text-xs); resize:vertical; overflow-wrap:anywhere; background:var(--v7-canvas); line-height:1.75; padding:14px; }
+  .code-tools { align-items:end; margin-block:24px 16px; padding-block-start:20px; border-block-start:1px solid var(--v7-line); }
   .code-tools label { flex:1 1 220px; }
-  .origins { display:flex; gap:8px; flex-wrap:wrap; margin:18px 0; }
-  code { max-width:100%; border:1px solid var(--v7-line, var(--v7-line)); background:var(--v7-canvas, var(--v7-canvas)); padding:7px 10px; border-radius:var(--v7-radius-control); font-size:var(--v7-text-xs); color:var(--v7-ink, var(--v7-ink)); }
+  .origins { display:flex; gap:8px; flex-wrap:wrap; margin-block:18px; }
+  code { max-width:100%; border:1px solid var(--v7-line); background:var(--v7-canvas); padding-block:7px; padding-inline:10px; border-radius:var(--v7-radius-control); font-size:var(--v7-text-xs); color:var(--v7-ink); }
   .hint { font-size:var(--v7-text-xs); }
-  .notice { width:100%; margin:0; padding:12px 14px; border:1px solid var(--v7-line, var(--v7-line)); border-radius:var(--v7-radius-control); background:var(--v7-canvas, var(--v7-canvas)); font-size:var(--v7-text-sm); }
-  .result { padding:12px 14px; border-inline-start:3px solid var(--v7-control-line, var(--v7-control-line)); border-radius:0 6px 6px 0; background:var(--v7-canvas, var(--v7-canvas)); font-size:var(--v7-text-sm); color:var(--v7-ink, var(--v7-ink)); }
+  .notice { width:100%; margin:0; padding-block:12px; padding-inline:14px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); background:var(--v7-canvas); font-size:var(--v7-text-sm); }
+  .result { padding-block:12px; padding-inline:14px; border:1px solid var(--v7-mint-line); border-radius:var(--v7-radius-control); background:var(--v7-mint-soft); font-size:var(--v7-text-sm); font-weight:500; color:var(--v7-on-mint); }
   .error { padding:14px 16px; margin:0; border:1px solid var(--v7-danger-line); border-radius:var(--v7-radius-control); background:var(--v7-danger-soft); color:var(--v7-danger); font-size:var(--v7-text-sm); }
   .loading { display:flex; align-items:center; gap:10px; padding:18px; margin:0; border:1px solid var(--v7-line, var(--v7-line)); border-radius:var(--v7-radius-panel); background:var(--v7-surface, #fff); font-size:var(--v7-text-sm); }
   .loading-indicator { width:14px; height:14px; border:2px solid var(--v7-tint-line); border-top-color:var(--v7-accent, var(--v7-accent)); border-radius:50%; animation:setup-spin .8s linear infinite; }
