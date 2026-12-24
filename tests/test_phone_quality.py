@@ -64,9 +64,13 @@ def test_signed_status_and_quality_are_redacted_deduplicated_and_owner_only(clie
     assert data['median_ms'] >= 0 and data['won'] is None
     assert all(value not in result.text for value in (CALL, '447700', 'plus one'))
     assert phone_quality.report('OTHER')['calls'] == 0
+    from service.channel_activity import listing
+    trace, = listing('EXAMPLE', 'phone')
+    assert 'playback_requested' in {step['stage'] for step in trace['steps']}
+    assert not any(step['stage'].startswith('call.') for step in trace['steps'])
 
 
-def test_report_uses_bound_patterns_for_production_postgres(monkeypatch):
+def test_report_uses_valid_placeholders_for_production_postgres(monkeypatch):
     from service.subscriptions import _PostgresBillingCursor
 
     def execute(sql, params):

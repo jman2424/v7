@@ -17,7 +17,7 @@ from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import VoiceResponse
 
 from connectors import business_email, phone_draco
-from service.channel_activity import key as activity_trace_key, record, receipt
+from service.channel_activity import key as activity_trace_key, record, record_call, receipt
 from service.request_trace import current_request_id, trace_event
 from routes import get_container
 from service import business_channels as channels, business_operations as operations, channel_worker
@@ -331,7 +331,7 @@ def _phone_context():
     from service.service_controls import blocked
     if not activation(tenant)['active'] or blocked(tenant, 'phone'):
         trace_event('phone', 'skipped', 'blocked', source='twilio', reason='workspace_unavailable')
-        record(tenant, 'phone', call, 'ended_unavailable')
+        record_call(tenant, call, 'ended_unavailable')
         # A verified call to an unpaid or paused business hears how to reach it; no AI runs.
         response = VoiceResponse()
         _say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
@@ -380,7 +380,7 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
         clips = None
         trace_event('phone', 'failed', 'error', source='twilio', reason='speech_unavailable')
     if phone_draco.enabled(call.tenant, language) and not clips:
-        record(call.tenant, 'phone', playback or call.sid + ':prompt:' + str(turn), 'speech_fallback')
+        record_call(call.tenant, playback or call.sid + ':prompt:' + str(turn), 'speech_fallback')
     if clips:
         # The URL contains only an expiring, unguessable ID, never caller text.
         base = get_container().settings.BASE_URL.rstrip('/')
@@ -407,7 +407,7 @@ def phone_audio():
 def phone_incoming():
     container, call = _phone_context()
     config = g.phone_settings
-    record(call.tenant, 'phone', call.sid, 'call_started')
+    record_call(call.tenant, call.sid, 'started')
     trace_event('phone', 'received', 'opening_prompt', source='twilio',
                 trace_id=activity_trace_key(call.tenant, 'phone', call.sid))
     response = VoiceResponse()
@@ -444,7 +444,7 @@ def _proof(call):
 
 
 def _record_end(reason):
-    record(g.phone_tenant, 'phone', g.phone_sid, 'ended_' + reason)
+    record_call(g.phone_tenant, g.phone_sid, 'ended_' + reason)
     trace_event('phone', 'sent', 'call_ended', source='twilio', reason=reason,
                 trace_id=activity_trace_key(g.phone_tenant, 'phone', g.phone_sid))
 
@@ -477,7 +477,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
     remaining = operations.PHONE_REPLY_WINDOW - (time.time() - job['created'])
     timed_out = pending and automatic_intake and (polls >= _MAX_CALL_POLLS or remaining <= 0)
     def review_notice():
-        record(call.tenant, 'phone', job['id'], 'needs_review', call_milestone=(call.sid, 'call_deferred'),
+        record(call.tenant, 'phone', job['id'], 'needs_review', call_milestone=(call.sid, 'deferred'),
                reason=reason if mode_changed or timed_out else job['error_code'])
         if automatic_intake and mode == 'automatic' and turn < config['turn_limit']:
             next_step = phone_copy(language, 'anything_else')
@@ -510,7 +510,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
         else:
             _say(response, job['reply'], language)
         record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'],
-               call_milestone=(call.sid, 'call_answered'))
+               call_milestone=(call.sid, 'answered'))
         trace_event('phone', 'sent', 'playback_requested', source='twilio',
                     trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
                     elapsed_ms=(time.time() - job['created']) * 1000)
@@ -531,7 +531,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
         return _xml(response)
 
     if not automatic_intake and (pending or job['state'] == 'needs_review'):
-        record(call.tenant, 'phone', call.sid, 'message_saved')
+        record_call(call.tenant, call.sid, 'message_saved')
         if mode == 'automatic' and payload.get('resume_after_unclear') is True and turn < config['turn_limit']:
             _gather(response, call, turn+1, language,
                     phone_copy(language, 'saved')+' '+phone_copy(language, 'try_again'), call_mode=mode)

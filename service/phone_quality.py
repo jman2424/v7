@@ -8,7 +8,7 @@ import re
 import time
 
 from service import business_channels, business_operations
-from service.channel_activity import WINDOW, key, record
+from service.channel_activity import WINDOW, key, record_call
 
 _FINAL = {'completed', 'failed', 'busy', 'no-answer', 'canceled'}
 
@@ -20,10 +20,10 @@ def provider_status(tenant, sid, status):
     with business_operations.connection(tenant) as db:
         started = db.execute(
             "SELECT 1 FROM channel_activity WHERE tenant=? AND channel='phone' "
-            "AND trace=? AND stage='call_started' AND stamp>=?",
+            "AND trace=? AND stage='call.started' AND stamp>=?",
             (tenant, key(tenant, 'phone', sid), time.time() - WINDOW)).fetchone()
     if started:
-        record(tenant, 'phone', sid, 'provider_' + status)
+        record_call(tenant, sid, 'provider_' + status)
 
 
 def _wins(tenant, captured):
@@ -41,18 +41,16 @@ def report(tenant):
     with business_operations.connection(tenant) as db:
         rows = db.execute(
             "SELECT trace,stage,elapsed FROM channel_activity WHERE tenant=? AND channel='phone' "
-            "AND stamp>=? AND (stage IN ('call_started','call_answered','callback_saved','message_saved',"
-            "'speech_fallback','playback_requested','call_deferred') OR stage LIKE ? "
-            "OR stage LIKE ?) ORDER BY stamp",
-            (tenant, time.time() - WINDOW, 'ended_%', 'provider_%')).fetchall()
+            "AND stamp>=? AND (stage='playback_requested' OR substr(stage,1,5)='call.') ORDER BY stamp",
+            (tenant, time.time() - WINDOW)).fetchall()
     events = defaultdict(set)
     times = []
     for row in rows:
-        events[row['stage']].add(row['trace'])
+        events[row['stage'].removeprefix('call.')].add(row['trace'])
         if row['stage'] == 'playback_requested' and row['elapsed'] is not None:
             times.append(row['elapsed'])
     times.sort()
-    started = events['call_started']
+    started = events['started']
     ended, provider = set(), set()
     reasons = {}
     for stage, calls in events.items():
@@ -65,10 +63,10 @@ def report(tenant):
             provider.update(calls)
     callbacks = started & events['callback_saved']
     return {
-        'calls': len(started), 'answered': len(started & events['call_answered']),
+        'calls': len(started), 'answered': len(started & events['answered']),
         'transfers': len(started & events['ended_transfer_completed']),
         'messages': len(started & events['message_saved']), 'callbacks': len(callbacks),
-        'deferred': len(started & events['call_deferred']), 'won': _wins(tenant, callbacks),
+        'deferred': len(started & events['deferred']), 'won': _wins(tenant, callbacks),
         'endings': reasons, 'unknown': len(started - ended - provider),
         'completed': len(started & events['provider_completed']),
         'provider_failed': len(started & provider - events['provider_completed']),

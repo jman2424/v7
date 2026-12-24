@@ -24,6 +24,11 @@ def key(tenant, channel, value):
     return hashlib.sha256(f'{tenant}:{channel}:{value}'.encode()).hexdigest()[:24] if value else ''
 
 
+def record_call(tenant, identifier, outcome):
+    """Keep whole-call outcomes out of the per-question delivery timeline."""
+    record(tenant, 'phone', identifier, 'call.' + outcome)
+
+
 def record(tenant, channel, identifier, *stages, timings=None, account='', provider='', reason='', started=None,
            call_milestone=None):
     """Batch milestones in one transaction. Omit durations when unmeasured."""
@@ -47,7 +52,7 @@ def record(tenant, channel, identifier, *stages, timings=None, account='', provi
                          key(tenant, channel, provider) if stage in ('accepted','receipt_accepted') else '', at+index/1000000, elapsed))
         if channel == 'phone' and call_milestone:
             sid, milestone = call_milestone
-            rows.extend((tenant, key(tenant, channel, sid), channel, '', milestone, '', '', stamp, None))
+            rows.extend((tenant, key(tenant, channel, sid), channel, '', 'call.' + milestone, '', '', stamp, None))
         with connection(tenant, write=bool(provider)) as db:
             db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
             db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
@@ -107,12 +112,13 @@ def listing(tenant, channel='', day=None, status=''):
         rows = db.execute("""WITH recent AS (
             SELECT trace, MAX(stamp) AS latest FROM channel_activity
             WHERE tenant=? AND stamp>=? AND stamp<? AND (?='' OR channel=?)
+                AND substr(stage,1,5)<>'call.'
             GROUP BY trace HAVING (?='' OR MAX(CASE WHEN stage=? THEN 1 ELSE 0 END)=1)
             ORDER BY latest DESC LIMIT 100
         )
         SELECT a.trace,a.channel,a.account,a.stage,a.reason,a.stamp,a.elapsed
         FROM channel_activity a JOIN recent r ON a.trace=r.trace
-        WHERE a.tenant=? AND a.stamp>=? ORDER BY r.latest DESC,a.stamp""",
+        WHERE a.tenant=? AND a.stamp>=? AND substr(a.stage,1,5)<>'call.' ORDER BY r.latest DESC,a.stamp""",
         (tenant,start,end,channel,channel,status,status,tenant,time.time()-WINDOW)).fetchall()
         # Legacy/recovered holds have no provider trace. Project only the recorded state,
         # never infer playback, verification or generation from a saved draft.
