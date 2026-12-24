@@ -16,7 +16,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from twilio.request_validator import RequestValidator
 from twilio.twiml.voice_response import VoiceResponse
 
-from connectors import business_email
+from connectors import business_email, phone_draco
 from service.channel_activity import key as activity_trace_key, record, receipt
 from service.request_trace import current_request_id, trace_event
 from routes import get_container
@@ -352,9 +352,27 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
                              method='POST', language=language, **model,
                              hints=hints, speech_timeout=str(pause), timeout=6,
                              num_digits=1, action_on_empty_result=True)
-    _say(gather, prompt, language)
+    clip = phone_draco.speak(prompt, language, call.tenant)
+    if clip:
+        # The URL contains only an expiring, unguessable ID, never caller text.
+        base = get_container().settings.BASE_URL.rstrip('/')
+        gather.play(f'{base}/channels/phone/audio?clip={clip}')
+    else:
+        _say(gather, prompt, language)
     _say(response, phone_copy(language, 'silent' if turn == 1 else 'end'), language)
     response.hangup()
+
+
+@bp.get('/phone/audio')
+def phone_audio():
+    ids = request.args.getlist('clip')
+    audio = phone_draco.read_clip(ids[0]) if len(ids) == 1 else None
+    if audio is None:
+        abort(404)
+    return Response(audio, content_type='audio/mpeg', headers={
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+    })
 
 
 @bp.post('/phone/incoming')

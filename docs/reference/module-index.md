@@ -238,6 +238,7 @@ Adapters for external providers.
 |---|---|
 | `connectors/billing.py` | Billing connector (Stripe / Paddle). |
 | `connectors/business_email.py` | Bounded Resend transport; no redirects, attachments or caller-chosen hosts. |
+| `connectors/phone_draco.py` | Optional Cloudflare Aura-2 speech with short-lived Twilio media clips. |
 | `connectors/store_sync.py` | Read-only product adapters for WooCommerce, Shopify and custom JSON feeds. |
 | `connectors/web_widget.py` | Web widget connector + iframe bridge. |
 | `connectors/whatsapp.py` | WhatsApp connector. |
