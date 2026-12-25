@@ -10,8 +10,9 @@ from service.security import authorized_tenant, require_permission
 bp = Blueprint("health", __name__)
 
 # The host probes /ready every few seconds and a catalogue read transfers the whole
-# document. The database itself is still checked on every probe.
+# document. The database is queried unless it has just answered other work.
 _CATALOG_CHECK_SECONDS = 300
+_DATABASE_CHECK_SECONDS = 15
 
 @bp.get("/health")
 def health():
@@ -41,10 +42,11 @@ def ready():
                 c.catalog.count_items()
             # Recorded only on success, so a failing catalogue is retried every probe.
             current_app.extensions["v7_catalog_checked"] = time.monotonic()
-        from service import session_store
+        from service import postgres_pool, session_store
         if session_store._using_postgres():
-            with session_store.postgres_connection() as db:
-                db.execute("SELECT 1").fetchone()
+            if not postgres_pool.answered_within(_DATABASE_CHECK_SECONDS):
+                with session_store.postgres_connection() as db:
+                    db.execute("SELECT 1").fetchone()
         else:
             with session_store.connection() as db:
                 db.execute("SELECT 1").fetchone()

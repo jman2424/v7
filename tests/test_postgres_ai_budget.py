@@ -46,9 +46,13 @@ def test_native_concurrent_recharge_reservations_share_one_cap_slot(pg_runtime,m
     seed(tenant)
     monkeypatch.setattr(payments,'_actor_valid',lambda row:True)
     monkeypatch.setattr(budget,'require_eligible',lambda tenant:None)
+    due=worker._due(tenant)
+    assert due['recharge'] and not due['unfinished']
     with ThreadPoolExecutor(max_workers=6) as pool:
         refs=list(pool.map(lambda _:payments.reserve_recharge(tenant),range(12)))
     assert len(set(refs))==1 and refs[0]
+    assert worker._due(tenant)['unfinished']
+    assert not worker._due(other)['unfinished'] and not worker._due(other)['recharge']
     with store.connection(tenant) as db:
         assert store.monthly_reserved(db,tenant)==500
     with store.connection(other) as db:
