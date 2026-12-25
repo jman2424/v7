@@ -10,6 +10,7 @@ import os
 import re
 from threading import BoundedSemaphore
 import time
+from time import monotonic
 
 from flask import Blueprint, Response, abort, current_app, g, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -71,9 +72,9 @@ def _wait_for_reply(call, job, seconds):
         job = operations.get(call.tenant, job['id']) or job
         if job['state'] not in {'queued', 'processing'}:
             return job, True
-        deadline = time.monotonic() + seconds
+        deadline = monotonic() + seconds
         while True:
-            left = deadline - time.monotonic()
+            left = deadline - monotonic()
             signalled = waiter.wait(timeout=max(0, min(0.5, left)))
             # A worker in another process cannot signal our local event, so the
             # durable result is checked on every slice.
@@ -175,7 +176,7 @@ def _voice_clips(text, language, *, operation=None, disclosure=None, event='prom
     if not phone_draco.enabled(tenant, language) or g.get('phone_speech_failed'):
         return None
     limit = _AUDIO_WAIT_SECONDS if operation else _PROMPT_SECONDS
-    deadline = min(g.phone_audio_deadline, time.monotonic() + limit)
+    deadline = min(g.phone_audio_deadline, monotonic() + limit)
     clips = None
     try:
         clips = phone_draco.playback(operation, text, language, tenant, standard_phone_sentences(language),
@@ -341,7 +342,7 @@ def email_webhook():
 
 
 def _phone_context():
-    g.phone_audio_deadline = time.monotonic() + _WEBHOOK_AUDIO_SECONDS
+    g.phone_audio_deadline = monotonic() + _WEBHOOK_AUDIO_SECONDS
     g.phone_speech_failed = False
     container = get_container()
     token, account = os.getenv('V7_PHONE_AUTH_TOKEN', ''), os.getenv('V7_PHONE_ACCOUNT_SID', '')
