@@ -3,12 +3,15 @@
   import { t } from './i18n';
   import {conversationThreads,type InboxMessage} from './conversationInbox';
   import { onMount, onDestroy } from 'svelte';
+  import LiveReply from './LiveReply.svelte';
+  import {author,duration,stateLabel,takeoverClient,withLive,type LiveMessage,type Overview,type ShownMessage} from './takeover';
 
   export let tenant: string;
   import ChannelActivity from './ChannelActivity.svelte';
   export let activityAllowed = false;
   export let phoneHref = '';
   export let apiPrefix = '';
+  export let csrf = '';
   type View = 'messages' | 'leads' | 'questions';
   export let initialView:View='messages';
   export let showViewSwitcher=true;
@@ -41,11 +44,60 @@
   }
   $: if(mounted)schedule(tenant,view,minutes,query,channel);
 
+  // Staff takeover. The overview says who has each chat; only an open chat is followed live.
+  let overview:Overview|undefined, live:LiveMessage[]=[], shown:ShownMessage[]=[], liveKey='', allBusy=false, allProblem='';
+  let overviewTimer:ReturnType<typeof setTimeout>, ticks=0, disposed=false;
+  $: liveReference=currentThread&&['web','whatsapp'].includes(currentThread.channel)&&currentThread.key.startsWith(currentThread.channel+':')?currentThread.key.slice(currentThread.channel.length+1):'';
+  $: if(liveKey!==tenant+liveReference){liveKey=tenant+liveReference;live=[];}
+  $: shown=currentThread?(query?currentThread.messages:withLive(currentThread.messages,live)):[];
+  async function loadOverview(){
+    clearTimeout(overviewTimer);
+    const company=tenant;
+    if(view==='messages'&&!document.hidden){
+      try{const data=await takeoverClient(apiPrefix,company,csrf)<Overview>('');if(company===tenant&&!disposed)overview=data;}
+      catch{/* The inbox still works; the next check tries again. */}
+      if(overview?.included&&overview.can_reply&&++ticks%2===0)await newest(company);
+    }
+    if(!disposed)overviewTimer=setTimeout(loadOverview,8000);
+  }
+  /** Add new messages without clearing what the user is reading. */
+  async function newest(company:string){
+    if(busy||query||error)return;
+    const filter=channel,period=minutes;
+    const params=new URLSearchParams({tenant:company,minutes:String(period||43200)});
+    if(!period)params.set('period','all');
+    if(filter)params.set('channel',filter);
+    try{
+      const response=await fetch(apiPrefix+'/admin/api/conversations?'+params,{credentials:'same-origin'});
+      if(!response.ok)return;
+      const data=await response.json();
+      if(disposed||busy||query||company!==tenant||filter!==channel||period!==minutes||view!=='messages'||!Array.isArray(data.messages))return;
+      const known=new Set(messages.map(message=>message.id));
+      const fresh=data.messages.filter((message:Message)=>!known.has(message.id));
+      if(fresh.length){
+        // Keep the open chat open when a newer one moves above it.
+        selectedThread=selectedThread||currentThread?.key||'';
+        messages=[...fresh,...messages];
+      }
+    }catch{/* Refresh remains available. */}
+  }
+  async function everyChat(action:'claim'|'release'){
+    if(allBusy)return;allBusy=true;allProblem='';
+    try{await takeoverClient(apiPrefix,tenant,csrf)('/all',{action});}
+    catch(failure){allProblem=(failure as Error).message;}
+    finally{allBusy=false;await loadOverview();}
+  }
+  const holderOf=(state:Overview|undefined,key:string)=>{
+    const hold=state?.chats[key.slice(key.indexOf(':')+1)];
+    return hold?.scope==='chat'?(hold.mine?'You are replying':hold.name+' is replying'):'';
+  };
+
   onMount(() => {
 
     mounted=true;
+    loadOverview();
   });
-  onDestroy(() => { clearTimeout(debounce);controller?.abort(); controller = undefined; });
+  onDestroy(() => { disposed=true;clearTimeout(overviewTimer);clearTimeout(debounce);controller?.abort(); controller = undefined; });
 
   function highlight(text:string,term:string){
     const needle=term.trim().toLowerCase(),index=needle?text.toLowerCase().indexOf(needle):-1;
@@ -137,6 +189,16 @@
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     {#if view==='messages'}<div class="inbox-filters"><label>Search messages<input type="search" bind:value={query} maxlength="150" placeholder="Name, message, contact or YYYY-MM-DD"/></label><label>Channel<select bind:value={channel}><option value="">All channels</option>{#each channels as value}<option value={value}>{value}</option>{/each}</select></label></div>{/if}
+    {#if view==='messages'&&overview}
+      {#if overview.can_reply&&(overview.included||overview.all)}
+        <div class="all-chats" class:active={overview.all}>
+          <p role="status">{#if overview.all}<strong>{overview.all.mine?'You have':overview.all.name+' has'} taken over every web and WhatsApp chat.</strong> The AI returns in {duration(overview.all.seconds_left)} if nobody replies.{:else}<strong>The AI is answering customers.</strong> Take over one chat below, or all of them at once.{/if}</p>
+          {#if overview.all}{#if overview.all.mine||overview.owner}<button type="button" disabled={allBusy} on:click={()=>everyChat('release')}>Hand all chats back to AI</button>{/if}
+          {:else}<button type="button" disabled={allBusy} on:click={()=>everyChat('claim')}>Take over all chats</button>{/if}
+        </div>
+        {#if allProblem}<p class="error" role="alert">{allProblem}</p>{/if}
+      {:else if overview.owner&&!overview.included}<p class="hint plan-note">On Business and Scale, you and your team can take over a web or WhatsApp chat from the AI and reply here.</p>{/if}
+    {/if}
     {#if activityAllowed && view==='messages'}
       {#key tenant+':'+channel}<ChannelActivity {tenant} {apiPrefix} {channel} {phoneHref}/>{/key}
     {/if}
@@ -146,10 +208,10 @@
 
       <div class="inbox" class:thread-open={threadOpen}>
         <div class="thread-list" role="region" aria-label="Customer conversations">
-          {#each threads as thread}<button class="thread" class:selected={currentThread?.key===thread.key} aria-pressed={currentThread?.key===thread.key} on:click={()=>{selectedThread=thread.key;threadOpen=true;}}><span class="thread-top"><strong>{thread.channel}</strong><time datetime={thread.latest.ts_utc}>{new Date(thread.latest.ts_utc).toLocaleDateString()}</time></span><span class="thread-title">{thread.title}</span><span class="thread-preview">{thread.latest.text}</span><span class="thread-count">{thread.messages.length} loaded messages</span></button>{:else}<div class="empty"><strong>{query||channel?'No matching conversations':'No messages recorded'}</strong><p>{query||channel?'Try another name, phrase, date or channel.':'Choose a longer time period to find earlier conversations.'}</p></div>{/each}
+          {#each threads as thread}<button class="thread" class:selected={currentThread?.key===thread.key} aria-pressed={currentThread?.key===thread.key} on:click={()=>{selectedThread=thread.key;threadOpen=true;}}><span class="thread-top"><strong>{thread.channel}</strong><time datetime={thread.latest.ts_utc}>{new Date(thread.latest.ts_utc).toLocaleDateString()}</time></span><span class="thread-title">{thread.title}</span><span class="thread-preview">{thread.latest.text}</span><span class="thread-count">{thread.messages.length} loaded messages</span>{#if holderOf(overview,thread.key)}<span class="thread-holder">{holderOf(overview,thread.key)}</span>{/if}</button>{:else}<div class="empty"><strong>{query||channel?'No matching conversations':'No messages recorded'}</strong><p>{query||channel?'Try another name, phrase, date or channel.':'Choose a longer time period to find earlier conversations.'}</p></div>{/each}
         </div>
         <div class="thread-content" role="region" aria-label="Selected conversation">
-          {#if currentThread}<div class="thread-heading"><button class="back-to-inbox" on:click={()=>threadOpen=false}>← Conversations</button><div><h3>Customer conversation</h3><p>{currentThread.channel} · Loaded history in the selected period</p></div></div><div class="message-bubbles">{#each currentThread.messages as message (message.id)}<article class="bubble" id={recordAnchor('conversations',message.id)} class:agent={message.event_type==='msg_out'} class:activity={message.event_type==='navigation_click'}><div class="message-meta"><strong>{message.event_type==='navigation_click'?'Customer clicked a button':message.event_type==='msg_in'?'Customer':'AI assistant'}</strong><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time></div><p>{#each highlight(message.text,query) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>{#if query||channel}<a href={'?'+new URLSearchParams({tenant,view:'messages'}).toString()+'#'+recordAnchor('conversations',message.id)} data-sveltekit-reload>Open message in context</a>{/if}</article>{/each}</div>{:else}<div class="thread-placeholder"><strong>Your customer conversations, together</strong><p>Select a conversation to read its available history.</p></div>{/if}
+          {#if currentThread}<div class="thread-heading"><button class="back-to-inbox" on:click={()=>threadOpen=false}>← Conversations</button><div><h3>Customer conversation</h3><p>{currentThread.channel} · Loaded history in the selected period</p></div></div><div class="message-bubbles">{#each shown as message (message.key??message.id)}<article class="bubble" id={message.id>0?recordAnchor('conversations',message.id):undefined} class:staff={message.from_staff} class:agent={message.event_type==='msg_out'} class:activity={message.event_type==='navigation_click'}><div class="message-meta"><strong>{author(message)}</strong><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time>{#if message.state&&currentThread.channel==='whatsapp'}<span class="send-state" class:bad={message.state==='failed'||message.state==='uncertain'}>{stateLabel[message.state]||''}</span>{/if}</div><p>{#each highlight(message.text,query) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>{#if query||channel}<a href={'?'+new URLSearchParams({tenant,view:'messages'}).toString()+'#'+recordAnchor('conversations',message.id)} data-sveltekit-reload>Open message in context</a>{/if}</article>{/each}</div>{#if liveReference&&overview&&(overview.included||overview.chats[liveReference])}{#key tenant+liveReference}<LiveReply {tenant} {csrf} {apiPrefix} {overview} reference={liveReference} channel={currentThread.channel} bind:messages={live} on:changed={loadOverview}/>{/key}{/if}{:else}<div class="thread-placeholder"><strong>Your customer conversations, together</strong><p>Select a conversation to read its available history.</p></div>{/if}
         </div>
       </div>
       {#if nextBefore}<button class="load-older" type="button" disabled={busy} on:click={() => refresh(tenant, view, minutes, nextBefore ?? undefined)}>Load older messages</button>{/if}
@@ -189,6 +251,14 @@
   .empty { margin:0; padding:28px 20px; background:var(--v7-canvas,var(--v7-canvas)); border:1px dashed var(--v7-line); border-radius:var(--v7-radius-control); text-align:center; }
   .empty strong { color:var(--v7-ink); font-size:var(--v7-text-sm); }
   .empty p { margin:6px 0 0; }
+  .all-chats { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:0 0 20px; padding:12px 16px; border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); background:var(--v7-canvas); font-size:var(--v7-text-sm); }
+  .all-chats.active { border-color:var(--v7-accent); background:var(--v7-soft,var(--v7-tint)); }
+  .all-chats p { flex:1 1 260px; margin:0; line-height:1.6; }
+  .plan-note { margin:0 0 20px; }
+  .thread-holder { color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:600; }
+  .send-state { color:var(--v7-muted); font-size:var(--v7-text-xs); }
+  .send-state.bad { color:var(--v7-danger); font-weight:600; }
+  .bubble.staff { border-inline-start:3px solid var(--v7-accent); }
   .loading { margin:0 0 16px; padding:12px 14px; background:var(--v7-soft,var(--v7-tint)); border-radius:var(--v7-radius-control); font-size:var(--v7-text-sm); color:var(--v7-link); }
   .lead,.question { padding:16px 0; border-top:1px solid var(--v7-line); }
   .message-meta { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:var(--v7-text-sm); }

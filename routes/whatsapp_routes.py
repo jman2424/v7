@@ -16,7 +16,7 @@ from werkzeug.exceptions import BadRequest
 from connectors.whatsapp import parse_inbound, send_reply, show_typing
 from connectors.whatsapp_audio import AudioMediaError, download_audio
 from routes import get_container
-from service import webhook_inbox
+from service import staff_takeover, webhook_inbox
 from service.ai_disclosure import message_reply
 from service.analytics_db import log_error, log_message, upsert_lead_session
 from service.channel_activity import key as activity_trace_key
@@ -124,8 +124,28 @@ class _Draft:
     audit: dict
 
 
-def _reply(c, event, source) -> _Draft | str:
-    """Return a generated draft with metrics or a plain service notice."""
+def _save_for_team(c, event, source, sent=''):
+    """Keep a customer's message for the person handling the chat. No AI or transcription runs."""
+    text, sender = _validate_event(event, source)
+    tenant, sid = c.settings.BUSINESS_KEY, 'wa:' + sender
+    if not text.strip():
+        text = ('[Voice message. V7 cannot play it here. Ask the customer to type it.]' if event.get('audio')
+                else '[Attachment. V7 cannot show it here. Ask the customer to describe it.]')
+    raw = event['raw']
+    upsert_lead_session(tenant=tenant, lead_id=sid, phone='+' + sender, session_id=sid)
+    log_message(tenant=tenant, channel='whatsapp', direction='inbound', session_id=sid, text=text, lead_id=sid,
+                message_id=raw['id'] if source == 'cloud' else raw['MessageSid'])
+    if sent:
+        # Part of a long AI reply had already left before the person took over.
+        log_message(tenant=tenant, channel='whatsapp', direction='outbound', session_id=sid, text=sent, lead_id=sid,
+                    message_id=(raw['id'] if source == 'cloud' else raw['MessageSid']) + ':out')
+        return
+    staff_takeover.forget_exchange(c.handler.memory, 'whatsapp', sid, text)
+    staff_takeover.remember(c.handler.memory, 'whatsapp', sid, 'user', text)
+
+
+def _reply(c, event, source, ticket=None) -> _Draft | str | None:
+    """Return a generated draft with metrics, a plain service notice, or None if a person took over."""
     text, sender = _validate_event(event, source)
     tenant = c.settings.BUSINESS_KEY
     import time
@@ -157,12 +177,16 @@ def _reply(c, event, source) -> _Draft | str:
     generated_at = time.monotonic()
     try:
         metadata = {"source": source, "wa_id": sender}
+        if ticket is not None:
+            metadata["takeover"] = ticket
         if voice:
             metadata["input_method"] = "voice"
         if source == "cloud":
             metadata["phone_number_id"] = event.get("metadata", {}).get("phone_number_id")
         result = c.handler.handle(text, tenant=tenant, session_id=sid, channel="whatsapp",
                                   metadata=metadata)
+        if isinstance(result, dict) and result.get("intent") == staff_takeover.HANDLING:
+            return None
         reply = result.get("reply") if isinstance(result, dict) else None
         if not isinstance(reply, str) or not reply.strip() or result.get("intent") == "system_error":
             raise ValueError("Invalid agent response")
@@ -241,6 +265,7 @@ def _process(c, event, source):
             abort(503, description='message_processing')
         if (source == 'twilio' and pending.get('reply') and available() and connected()
                 and whatsapp_enabled(tenant) and not policy.held(tenant, 'whatsapp', sender)
+                and not staff_takeover.snapshot(tenant, 'whatsapp', 'wa:' + sender).held
                 and _current_links(c, pending['reply'])):
             return pending['reply']
         return ''
@@ -251,6 +276,20 @@ def _process(c, event, source):
         check('done', base)
         note('blocked', reason=reason)
         trace_event('whatsapp', 'skipped', 'blocked', source=source, trace_id=trace_id, reason=reason)
+        return ''
+
+    sid = 'wa:' + sender
+    ticket = staff_takeover.Hold()
+
+    def taken():
+        return staff_takeover.interrupted(tenant, 'whatsapp', sid, ticket)
+
+    def for_team(sent=''):
+        """Finish without a further AI reply because a person has this chat."""
+        _save_for_team(c, event, source, sent)
+        check('done', base)
+        note('handoff')
+        trace_event('whatsapp', 'skipped', 'staff_handling', source=source, trace_id=trace_id)
         return ''
 
     command = text.strip().lower().rstrip('.!')
@@ -269,6 +308,10 @@ def _process(c, event, source):
     unavailable = not available()
     if not unavailable and not whatsapp_enabled(tenant):
         return stop('channel_not_entitled')
+    # Meta's reply window is counted from here, so staff know how long they have.
+    staff_takeover.note_inbound(tenant, sid, stamp, {
+        'source': source, 'number': str(phone_id or ''), 'account': str(raw.get('AccountSid') or '') if source == 'twilio' else ''})
+    ticket = staff_takeover.snapshot(tenant, 'whatsapp', sid)
     audit = pending.get('audit', {})
     attempt = pending.get('attempt', 0) + 1
     try:
@@ -277,6 +320,8 @@ def _process(c, event, source):
             if pending.get('reply'):
                 return stop('workspace_unavailable')
             reply = unavailable_notice(c.business_profile) if notice_due(tenant, sender) else ''
+        elif ticket.held:
+            return for_team()
         elif pending.get('reply'):
             reply = pending['reply']
             if not _current_links(c, reply):
@@ -292,7 +337,9 @@ def _process(c, event, source):
         else:
             if source == 'cloud':
                 show_typing(event, settings=replace(c.settings, WHATSAPP_PHONE_ID=phone_id))
-            draft = _reply(c, event, source)
+            draft = _reply(c, event, source, ticket)
+            if draft is None or taken():
+                return for_team()
             if isinstance(draft, _Draft):
                 reply, audit = draft.text, draft.audit
             else:
@@ -341,6 +388,8 @@ def _process(c, event, source):
                 return stop('channel_not_entitled')
             if policy.held(tenant, 'whatsapp', sender):
                 return stop('opt_out')
+            if not unavailable and taken():
+                return for_team('\n\n'.join(parts[:index]))
             if len(parts) > 1 and not _current_links(c, reply):
                 return stop('channel_route_changed')
 
@@ -376,6 +425,8 @@ def _process(c, event, source):
                         reason='retry_reused_reply' if pending.get('reply') else '',
                         elapsed_ms=(time.time() - sent_at) * 1000)
     else:
+        if not unavailable and taken():
+            return for_team()
         check('done', {**base, 'reply': reply})
         trace_event('whatsapp', 'sent', 'twiml_returned', source=source, trace_id=trace_id)
     if audit:

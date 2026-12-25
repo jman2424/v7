@@ -54,7 +54,7 @@ def _notify(tenant: str, kind: str, reference: str, summary: str) -> None:
     if not recipients:
         return
     subject = _SUBJECTS[kind]
-    path = "/console/pipeline" if kind in {"new_lead", "quote", "callback", "consultation", "human"} else "/console/budget"
+    path = "/console/pipeline" if kind in {"new_lead", "quote", "callback", "consultation"} else "/console/conversations" if kind == "human" else "/console/budget"
     url = getattr(current_app, "container").settings.BASE_URL.rstrip("/") + path + "?" + urlencode({"tenant": tenant})
     text = (
         f"{summary}\n\nOpen your workspace: {url}\n\n"

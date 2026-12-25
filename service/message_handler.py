@@ -353,6 +353,13 @@ class MessageHandler:
             if options:
                 reply['agent'].update(last_offering_ids=options, selected_offering_id=None,
                                       phone_service_options=True)
+        ticket = ctx.metadata.get('takeover')
+        if ticket is not None:
+            from service import staff_takeover
+            if staff_takeover.interrupted(ctx.tenant, ctx.channel, ctx.session_id, ticket):
+                # A person took this chat while the reply was being written. Leave
+                # no trace of an answer the customer never receives.
+                return {'reply': '', 'intent': staff_takeover.HANDLING}
         self._remember_turn(ctx, sess, user_text, reply)
         self._save_session(ctx, sess, reply)
         try:

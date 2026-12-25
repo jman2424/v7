@@ -60,6 +60,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/chat/navigation-click` | POST | `routes/webchat_routes.py` · `navigation_click` |
 | `/chat/performance` | POST | `routes/webchat_routes.py` · `chat_performance` |
 | `/chat/transcribe` | POST | `routes/webchat_routes.py` · `transcribe_api` |
+| `/chat/updates` | POST | `routes/webchat_routes.py` · `chat_updates` |
 | `/chat_api` | OPTIONS | `routes/webchat_routes.py` · `chat_api_options` |
 | `/chat_api` | POST | `routes/webchat_routes.py` · `chat_api` |
 | `/chat_ui` | GET | `routes/webchat_routes.py` · `chat_ui` |
@@ -211,6 +212,12 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/service-controls` | PUT | `routes/admin_platform_api.py` · `api_service_controls_put` |
 | `/admin/api/sessions_timeseries` | GET | `routes/admin_api_routes.py` · `api_sessions_timeseries` |
 | `/admin/api/statistics` | GET | `routes/admin_api_routes.py` · `api_statistics` |
+| `/admin/api/takeover` | GET | `routes/admin_takeover_api.py` · `api_takeover` |
+| `/admin/api/takeover/<ref>` | GET | `routes/admin_takeover_api.py` · `api_takeover_chat` |
+| `/admin/api/takeover/<ref>/claim` | POST | `routes/admin_takeover_api.py` · `api_takeover_claim` |
+| `/admin/api/takeover/<ref>/release` | POST | `routes/admin_takeover_api.py` · `api_takeover_release` |
+| `/admin/api/takeover/<ref>/reply` | POST | `routes/admin_takeover_api.py` · `api_takeover_reply` |
+| `/admin/api/takeover/all` | POST | `routes/admin_takeover_api.py` · `api_takeover_all` |
 | `/admin/api/tenants` | GET | `routes/admin_api_routes.py` · `api_tenants_get` |
 | `/admin/api/tenants` | POST | `routes/admin_api_routes.py` · `api_tenants_post` |
 | `/admin/api/test-agent` | POST | `routes/admin_api_routes.py` · `api_test_agent` |

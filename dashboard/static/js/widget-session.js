@@ -19,7 +19,7 @@
     return 'legacy:' + String(index).padStart(3,'0') + ':' + (hash >>> 0).toString(16);
   };
   const rows = values => (Array.isArray(values) ? values : []).slice(-40).flatMap((row,index) =>
-    row && ['me','bot','activity'].includes(row.from) && typeof row.text === 'string' && row.text.length <= 4000
+    row && ['me','bot','activity','team'].includes(row.from) && typeof row.text === 'string' && row.text.length <= 4000
       ? [{id:typeof row.id === 'string' && /^[A-Za-z0-9:.-]{1,100}$/.test(row.id) ? row.id : legacyId(row,index),
         at:Number.isFinite(row.at) && row.at >= 0 ? row.at : 0,
         from:row.from,text:row.text,actions:actions(row.actions)}] : []);

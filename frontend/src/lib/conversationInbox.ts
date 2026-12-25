@@ -1,4 +1,4 @@
-export type InboxMessage={id:number;ts_utc:string;channel:string;event_type:string;text:string;conversation_ref?:string|null};
+export type InboxMessage={id:number;ts_utc:string;channel:string;event_type:string;text:string;conversation_ref?:string|null;from_staff?:boolean};
 export type InboxThread={key:string;channel:string;title:string;latest:InboxMessage;messages:InboxMessage[]};
 export function conversationThreads(messages:InboxMessage[],channel='',search=''):InboxThread[]{
  const grouped=new Map<string,InboxThread>();

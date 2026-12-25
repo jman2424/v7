@@ -473,9 +473,11 @@
   let accountViewCosts=false;
   let accountViewSubscriptions=false;
   let accountPauseService=false;
+  let accountReply=false;
   let selectedViewCosts=false;
   let selectedViewSubscriptions=false;
   let selectedPauseService=false;
+  let selectedReply=false;
   let draftConfirmation:ConfirmDialog;
   let savedBusinessDrafts:Record<string,string>={};
   $: businessDrafts={catalog,faq:faqs,offers,delivery,profile,branches,'agent-settings':agentSettings};
@@ -800,7 +802,7 @@
     delivery = normalizeDelivery({}); profile = normalizeProfile({}); branches = [];
     agentSettings = normalizeAgentSettings({}); snippet = ''; originText = '';
     accounts = []; selectedAccountId = ''; selectedAccountPassword = ''; accountPassword = ''; accountEmail = '';
-    selectedAccountActive = true; selectedViewCosts = false; selectedViewSubscriptions = false; selectedPauseService = false;
+    selectedAccountActive = true; selectedViewCosts = false; selectedViewSubscriptions = false; selectedPauseService = false; selectedReply = false;
     insights = normalizeInsights({}); insightsAvailable=false;insightsBusy=false;activityStatus = '';
     formStatus = ''; createStatus = ''; accountStatus = ''; catalogStatus = ''; faqStatus = '';
     offersStatus = ''; deliveryStatus = ''; profileStatus = ''; branchesStatus = ''; agentStatus = '';
@@ -1006,6 +1008,7 @@
     selectedViewCosts = next?.permissions?.includes('view_costs') ?? false;
     selectedViewSubscriptions = next?.permissions?.includes('view_subscriptions') ?? false;
     selectedPauseService = next?.permissions?.includes('service.pause') ?? false;
+    selectedReply = next?.permissions?.includes('conversations.reply') ?? false;
     selectedAccountPassword = '';
     return true;
     } catch {
@@ -1025,6 +1028,7 @@
     selectedViewCosts = selected?.permissions?.includes('view_costs') ?? false;
     selectedViewSubscriptions = selected?.permissions?.includes('view_subscriptions') ?? false;
     selectedPauseService = selected?.permissions?.includes('service.pause') ?? false;
+    selectedReply = selected?.permissions?.includes('conversations.reply') ?? false;
     selectedAccountPassword = '';
   }
 
@@ -1403,7 +1407,7 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
       credentials: 'same-origin',
-      body: JSON.stringify({ email: accountEmail.trim(), password: accountPassword, roles: [accountRole], ...(accountRole === 'business_staff' ? {permissions: [...(accountViewCosts?['view_costs']:[]),...(accountViewSubscriptions?['view_subscriptions']:[]),...(accountPauseService?['service.pause']:[])]} : {}) })
+      body: JSON.stringify({ email: accountEmail.trim(), password: accountPassword, roles: [accountRole], ...(accountRole === 'business_staff' ? {permissions: [...(accountViewCosts?['view_costs']:[]),...(accountViewSubscriptions?['view_subscriptions']:[]),...(accountPauseService?['service.pause']:[]),...(accountReply?['conversations.read','conversations.reply']:[])]} : {}) })
     }, message => { accountStatus = message; accountError = true; });
     if (!result || !isCurrentWorkspace(result.activeLoad)) return;
     const { response, data } = result;
@@ -1418,6 +1422,7 @@
     accountViewCosts = false;
     accountViewSubscriptions = false;
     accountPauseService = false;
+    accountReply = false;
     await loadAccounts(result.selectedTenant, result.activeLoad);
   }
 
@@ -1428,7 +1433,7 @@
     const selected = accounts.find(account => account.id === selectedAccountId);
     if (!selected) return;
     const payload: { active: boolean; password?: string; permissions?:string[] } = { active: selectedAccountActive };
-    if (selected.roles.includes('business_staff') && !selected.roles.includes('business_owner')) payload.permissions = [...(selectedViewCosts?['view_costs']:[]),...(selectedViewSubscriptions?['view_subscriptions']:[]),...(selectedPauseService?['service.pause']:[])];
+    if (selected.roles.includes('business_staff') && !selected.roles.includes('business_owner')) payload.permissions = [...(selectedViewCosts?['view_costs']:[]),...(selectedViewSubscriptions?['view_subscriptions']:[]),...(selectedPauseService?['service.pause']:[]),...(selectedReply?['conversations.read','conversations.reply']:[])];
     if (selectedAccountPassword) payload.password = selectedAccountPassword;
     const result = await mutateWorkspace(`/admin/api/accounts/${encodeURIComponent(selectedAccountId)}?tenant=${encodeURIComponent(tenant)}`, {
       method: 'PUT',
@@ -1988,7 +1993,7 @@
 
       {#if section === 'conversations'}
         {#if mayOpenScreen('operations')}<div class="message-views" role="group" aria-label="Messages and follow-ups"><button class:active={messagePanel==='history'} aria-pressed={messagePanel==='history'} on:click={()=>messagePanel='history'}>Conversation inbox</button><button class:active={messagePanel==='approvals'} aria-pressed={messagePanel==='approvals'} on:click={()=>{messagePanel='approvals';approvalsOpened=true;}}>Approvals & follow-ups</button></div>{/if}
-        <div hidden={messagePanel!=='history'}>{#await import('./Conversations.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConversations}<svelte:component this={loadedConversations.default} activityAllowed={mayOpenScreen('phone')} phoneHref={mayOpenScreen('phone')?sectionHref(base,'phone',tenant):''} showViewSwitcher={false} {tenant} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
+        <div hidden={messagePanel!=='history'}>{#await import('./Conversations.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedConversations}<svelte:component this={loadedConversations.default} activityAllowed={mayOpenScreen('phone')} phoneHref={mayOpenScreen('phone')?sectionHref(base,'phone',tenant):''} showViewSwitcher={false} {tenant} {csrf} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
         {#if approvalsOpened&&mayOpenScreen('operations')}<div hidden={messagePanel!=='approvals'}>{#key tenant}{#await import('./BusinessHub.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedBusinessHub}<svelte:component this={loadedBusinessHub.default} presentation="activity" showRules={false} {tenant} {csrf} isPlatform={platformMode&&isPlatform} canManage={Boolean(user.permissions?.includes('business_settings.write'))} apiPrefix={import.meta.env.DEV?'/api':''}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}{/key}</div>{/if}
       {/if}
       {#if section === 'usage'}
@@ -2102,7 +2107,7 @@
               <label>Access level<input value="Business staff" readonly aria-readonly="true" /></label>
             {/if}
             <label>Temporary password<input bind:value={accountPassword} type="password" minlength="12" maxlength="256" autocomplete="new-password" required /></label>
-            {#if accountRole==='business_staff'}<label class="account-active"><input type="checkbox" bind:checked={accountViewCosts}/><span>View API costs</span></label><label class="account-active"><input type="checkbox" bind:checked={accountViewSubscriptions}/><span>View subscriptions (read only)</span></label><label class="account-active"><input type="checkbox" bind:checked={accountPauseService}/><span>Pause and resume AI</span></label>{/if}
+            {#if accountRole==='business_staff'}<label class="account-active"><input type="checkbox" bind:checked={accountViewCosts}/><span>View API costs</span></label><label class="account-active"><input type="checkbox" bind:checked={accountViewSubscriptions}/><span>View subscriptions (read only)</span></label><label class="account-active"><input type="checkbox" bind:checked={accountPauseService}/><span>Pause and resume AI</span></label><label class="account-active"><input type="checkbox" bind:checked={accountReply}/><span>Read chats and reply to customers</span></label>{/if}
             <button class="primary" type="submit">Add access</button>
           </form>
           {#if accounts.some((account) => isPlatform || account.roles.includes('business_staff'))}
@@ -2110,7 +2115,7 @@
               <label>Account<select value={selectedAccountId} on:change={(event) => selectManagedAccount(event.currentTarget.value)}>{#each accounts.filter((account) => isPlatform || account.roles.includes('business_staff')) as account}<option value={account.id}>{account.email}</option>{/each}</select></label>
               <label>New password <span>Optional</span><input bind:value={selectedAccountPassword} type="password" minlength="12" maxlength="256" autocomplete="new-password" /></label>
               <label class="account-active"><input bind:checked={selectedAccountActive} type="checkbox" /><span>Account active</span></label>
-              {#if accounts.find(account=>account.id===selectedAccountId)?.roles.includes('business_staff')}<label class="account-active"><input type="checkbox" bind:checked={selectedViewCosts}/><span>View API costs</span></label><label class="account-active"><input type="checkbox" bind:checked={selectedViewSubscriptions}/><span>View subscriptions (read only)</span></label><label class="account-active"><input type="checkbox" bind:checked={selectedPauseService}/><span>Pause and resume AI</span></label>{/if}
+              {#if accounts.find(account=>account.id===selectedAccountId)?.roles.includes('business_staff')}<label class="account-active"><input type="checkbox" bind:checked={selectedViewCosts}/><span>View API costs</span></label><label class="account-active"><input type="checkbox" bind:checked={selectedViewSubscriptions}/><span>View subscriptions (read only)</span></label><label class="account-active"><input type="checkbox" bind:checked={selectedPauseService}/><span>Pause and resume AI</span></label><label class="account-active"><input type="checkbox" bind:checked={selectedReply}/><span>Read chats and reply to customers</span></label>{/if}
               <button class="secondary" type="submit">Update access</button>
               {#if isPlatform && accounts.find(account=>account.id===selectedAccountId)?.roles.join(',')==='business_owner'}
                 <div class="surface-body"><p>Restore standard owner access grants management of this company's profile, catalogue, conversations, team, integrations and billing. It grants no platform-admin access and signs this login out.</p><button class="secondary" type="button" on:click={restoreOwnerAccount}>Restore standard owner access</button></div>

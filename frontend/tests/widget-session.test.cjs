@@ -75,3 +75,14 @@ test('an expired in-memory conversation cannot be renewed by another tab request
  assert.equal(session.read('old-token'),null);
  assert.ok(session.write('new-token',{messages:[]}),'A genuinely new conversation still works');
 });
+
+test('replies from a person keep their own label when a chat is restored', () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../dashboard/static/js/widget-session.js'), 'utf8'),
+    {window, TextEncoder, URL, Date});
+  const merged = window.V7MergeChatRows(
+    [{id: 'team-1', at: 1, from: 'team', text: 'Hello'}],
+    [{id: 'team-1', at: 9, from: 'team', text: 'Hello'}, {id: 'x', at: 2, from: 'staff', text: 'ignored'}]);
+  assert.equal(JSON.stringify(merged.map(row => [row.id, row.from])), '[["team-1","team"]]');
+});

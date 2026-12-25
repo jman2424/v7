@@ -113,7 +113,7 @@ def test_whatsapp_customer_over_the_limit_is_told_once_and_no_ai_runs(client, ap
     monkeypatch.setattr('service.subscriptions.whatsapp_enabled', lambda tenant: True)
     monkeypatch.setattr('service.plan_usage.use_resource', lambda *args: True)
     answered = []
-    monkeypatch.setattr(whatsapp_routes, '_reply', lambda c, event, source: answered.append(1) or 'Agent reply')
+    monkeypatch.setattr(whatsapp_routes, '_reply', lambda *args: answered.append(1) or 'Agent reply')
     with app.test_request_context():
         limits.save('EXAMPLE', 'whatsapp', 5, 'owner')
 
