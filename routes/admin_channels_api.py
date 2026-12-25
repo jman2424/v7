@@ -41,7 +41,11 @@ def register_channel_routes(
         tenant = tenant_fn()
         # One read shows every channel's state, so the overview stays well inside the rate limit.
         delivery = {name: channel_controls.read(storage_fn(), tenant, name)['mode'] for name in channel_controls.CHANNELS}
-        response = jsonify(**readiness(get_container(), tenant), delivery=delivery)
+        # Use the exact base against which the inbound signatures are verified.
+        from service.whatsapp_configuration import public_origin
+        origin = public_origin(get_container().settings)
+        setup = {name: f'{origin}/channels/phone/{name}' for name in ('incoming', 'status')} if origin else {}
+        response = jsonify(**readiness(get_container(), tenant), delivery=delivery, phone_setup=setup)
         response.headers['Cache-Control'] = 'no-store'
         return response
 
@@ -82,12 +86,18 @@ def register_channel_routes(
         require_permission('integrations.read')
         from service import business_channels as channels
         data = request.get_json(silent=True)
-        if not isinstance(data, dict) or set(data) != {'settings'}:
+        if (not isinstance(data, dict) or set(data) not in ({'settings'}, {'settings', 'revision'})
+                or ('revision' in data and not isinstance(data['revision'], str))):
             return jsonify(error='invalid_channel_settings'), 400
         tenant, storage = tenant_fn(), storage_fn()
         try:
             value = channels.validate(data['settings'])
             ready = channels.readiness(get_container(), tenant)
+            # Older clients omit the revision. Still guard against changes
+            # between the checks below and the audited write.
+            expected = data.get('revision', ready['revision'])
+            if expected != ready['revision']:
+                return jsonify(error='channel_settings_changed'), 409
             # A connection outage must not prevent an owner from switching handling off.
             previous = ready['settings']
             disabling_only = any(previous[key]['enabled'] and not row['enabled'] for key, row in value.items()) and all(
@@ -110,7 +120,8 @@ def register_channel_routes(
                             return jsonify(error='email_cleanup_not_supported'), 409
         except ValueError as exc:
             return _validation_failure(exc, 'invalid_channel_settings')
-        audited_json_write_fn(storage, tenant, channels.FILENAME, value, action='business.channels.update')
+        audited_json_write_fn(storage, tenant, channels.FILENAME, value, action='business.channels.update',
+                              expected_revision=expected)
         return jsonify(ok=True, **channels.readiness(get_container(), tenant))
 
     @bp.put('/business-channel-grants')

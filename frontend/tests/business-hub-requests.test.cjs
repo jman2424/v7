@@ -15,19 +15,21 @@ function harness(channel=''){
     let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
     requests.push({url,options,resolve,reject});return promise;
   }});
-  vm.runInContext(`let dirty=false,savedSettings='',savedDrafts='';
+  vm.runInContext(`let phoneWebhook='',phoneStatusWebhook='',metaPhoneWebhook='',quickConsent=false;
+    let dirty=false,savedSettings='',savedDrafts='',settingsRevision='',delivery={},progress={pane:'settings'};
     let tenant='FIRST',csrf='csrf-test',apiPrefix='',isPlatform=false,canManage=true;
     let settings=null,grants={},readiness={},workerEnabled=false,emailNotice='',operations=[],drafts={},status='',error=false,loading=false,saving=false,busyId='',disposed=false,generation=0;
     let actionFor='',actionType='callback',actionName='',actionContact='',actionDetails='',actionSlot='',actionConsent=false;
     const controllers=new Set();${constants}${functions}
-    globalThis.subject={load,decide,performAction,prepareAction,
+    globalThis.subject={load,loadActivity,edit(value){settings=value;dirty=true;},decide,performAction,prepareAction,startPhone,
+      phoneConsent(){quickConsent=true;},
       dispose(){disposed=true;generation++;for(const controller of controllers)controller.abort();},
       draft(id,text){drafts[id]=text;},consent(value){actionConsent=value;},
       state(){return {operations,settings,status,error,busyId,loading};}};`,context);
   return {subject:context.subject,requests};
 }
 function respond(request,data,ok=true){request.resolve({ok,json:async()=>data});}
-function config(marker){return {settings:{marker},grants:{},channels:{},worker_enabled:false};}
+function config(marker){return {revision:'initial',settings:{marker},grants:{},channels:{},worker_enabled:false};}
 test('one channel loads its scoped review queue without scoping settings',async()=>{
   const {subject,requests}=harness('phone');const run=subject.load();
   assert.equal(requests[0].url,'/admin/api/business-channels?tenant=FIRST');
@@ -81,4 +83,72 @@ test('missing queue storage leaves client setup and settings accessible',async()
   assert.equal(subject.state().settings.marker,'available');
   assert.equal(subject.state().operations.length,0);
   assert.match(subject.state().status,/awaiting platform provisioning/);
+});
+
+test('opening phone or email setup skips the customer activity queue',async()=>{
+  for(const channel of ['phone','email']){
+    const {subject,requests}=harness(channel);
+    const pending=subject.load(false);
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].url,'/admin/api/business-channels?tenant=FIRST');
+    respond(requests[0],config(channel));
+    await pending;
+    assert.equal(subject.state().settings.marker,channel);
+    assert.equal(subject.state().error,false);
+  }
+});
+
+test('phone shortcut requires consent and an enabled line, keeps the saved mode and rolls back failures',async()=>{
+  for(const mode of ['enabled','disconnected']){
+    const {subject,requests}=harness('phone');
+    const settings={phone:{enabled:false,mode:'review',privacy_confirmed:false,voice:'natural'},email:{enabled:true}};
+    const pending=subject.load(false);
+    respond(requests[0],{...config('phone'),settings,delivery:{phone:mode}});
+    await pending;
+    await subject.startPhone();
+    assert.equal(requests.length,1);
+    subject.phoneConsent();
+    const first=subject.startPhone();
+    if(mode!=='enabled'){
+      await first;
+      assert.equal(requests.length,1);
+      continue;
+    }
+    assert.equal(requests[1].options.method,'PUT');
+    const saved={...settings,phone:{...settings.phone,enabled:true,privacy_confirmed:true}};
+    assert.deepEqual(JSON.parse(requests[1].options.body),{settings:saved,revision:'initial'});
+    respond(requests[1],{error:'channel_settings_changed'},false);
+    await first;
+    assert.equal(subject.state().settings.phone.enabled,false);
+    assert.equal(subject.state().settings.phone.privacy_confirmed,false);
+    assert.equal(subject.state().error,true);
+    assert.match(subject.state().status,/Reload them/);
+    const refresh=subject.load(false);
+    const latest={...settings,email:{enabled:false}};
+    respond(requests[2],{...config('phone'),settings:latest,revision:'latest',delivery:{phone:mode}});
+    await refresh;
+    await subject.startPhone();
+    assert.equal(requests.length,3);
+    subject.phoneConsent();
+    const retry=subject.startPhone();
+    saved.email.enabled=false;
+    assert.deepEqual(JSON.parse(requests[3].options.body),{settings:saved,revision:'latest'});
+    respond(requests[3],{...config('phone'),settings:saved});
+    await retry;
+    assert.equal(subject.state().settings.phone.enabled,true);
+    assert.match(subject.state().status,/Call your number/);
+  }
+});
+
+test('opening activity keeps unsaved settings and only reads the review queue',async()=>{
+  const {subject,requests}=harness('email');
+  const first=subject.load(false);respond(requests[0],config('saved'));await first;
+  subject.edit({marker:'unsaved'});
+  const opening=subject.loadActivity();
+  assert.equal(requests.length,2);
+  assert.equal(requests[1].url,'/admin/api/business-operations?tenant=FIRST&review=email');
+  respond(requests[1],{operations:[{id:'job',reply:'Draft'}]});await opening;
+  assert.equal(subject.state().settings.marker,'unsaved');
+  assert.equal(subject.state().operations[0].id,'job');
+  assert.equal(subject.state().loading,false);
 });

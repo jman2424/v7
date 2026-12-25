@@ -33,3 +33,13 @@ test('WhatsApp needs a plan, a number and a finished connection before it is liv
   assert.equal(whatsappStatus(value(['123'],{setup:{public_https:false}})).state,'waiting');
   assert.equal(whatsappStatus(value(['123'],{subscription_enabled:false})).pane,'billing');
 });
+
+test('inactive workspaces and existing routes do not look ready to activate',()=>{
+  const inactive=hubStatus('phone',on,{...ready,checks:{business_active:false}},true,true);
+  assert.equal(inactive.pane,'billing');
+  const routed=hubStatus('phone',on,{configured:false,recipients:['+447700900123']},true,true);
+  assert.equal(routed.state,'waiting');
+  assert.doesNotMatch(routed.next,/connect your phone number/i);
+  assert.equal(websiteStatus(['https://shop.example.test']).title,'Website approved');
+  assert.equal(hubStatus('phone',on,ready,true,true).title,'Configured');
+});

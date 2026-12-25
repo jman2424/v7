@@ -80,7 +80,7 @@ def valid_meta_api_url(value: object, *, media: bool = False) -> bool:
                 and (not media or parsed.hostname == "graph.facebook.com"))
 
 
-def setup_urls(settings) -> dict:
+def public_origin(settings) -> str:
     """Use the configured public origin, never an untrusted request Host header."""
     origin = getattr(settings, "BASE_URL", "")
     valid = False
@@ -93,10 +93,14 @@ def setup_urls(settings) -> dict:
                          and parsed.path in {"", "/"})
         except ValueError:
             pass
-    origin = origin.rstrip("/") if valid else ""
+    return origin.rstrip("/") if valid else ""
+
+
+def setup_urls(settings) -> dict:
+    origin = public_origin(settings)
     return {"webhook_url": origin + "/whatsapp/webhook" if origin else "",
             "status_callback_url": origin + "/whatsapp/status" if origin else "",
-            "public_https": valid}
+            "public_https": bool(origin)}
 
 
 def setup_billing(tenant: str, *, include_costs: bool = False) -> dict:

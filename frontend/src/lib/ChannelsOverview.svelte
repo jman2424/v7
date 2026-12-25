@@ -4,6 +4,10 @@
   import type {TestChannel} from './testScenarios';
   export let tenant:string;
   export let csrf:string;
+  export let ownerSetup=false;
+  let offerPair=false,showPair=false,checked=false;
+  let phoneNeeded=false,whatsappNeeded=false,phoneCanStart=false;
+  $: offerPair=ownerSetup&&phoneNeeded&&whatsappNeeded;
   export let apiPrefix='';
   /** Channels this person may open. */
   export let available:ChannelKey[]=[];
@@ -24,7 +28,8 @@
   const unknown=():ChannelStatus=>({state:'unknown',title:'Status unavailable',next:'Open the channel to check it',pane:null,steps:[]});
   async function load() {
     loading=true;
-    const hub=available.length?read('business-channels').catch(()=>null):null;
+    let phoneMissing=false,whatsappMissing=false,readyToStart=false;
+    const hub=available.some(key=>key==='phone'||key==='email')?read('business-channels').catch(()=>null):null;
     await Promise.all(available.map(async channel=>{
       let status=unknown();
       try {
@@ -32,19 +37,37 @@
           const [data,shared]=await Promise.all([read('widget'),hub]);status=websiteStatus(data.widget.allowed_origins||[],shared?.delivery.web);
         } else if(channel==='whatsapp'){
           const [data,shared]=await Promise.all([read('integrations'),hub]);
-          if(data.tenant===tenant)status=whatsappStatus(data.whatsapp,shared?shared.delivery.whatsapp==='enabled':true);
+          if(data.tenant===tenant){
+            status=whatsappStatus(data.whatsapp,shared?shared.delivery.whatsapp==='enabled':true);
+            whatsappMissing=status.pane==='setup' && !status.steps[1].done;
+          }
         } else {
           const data=await hub;
-          if(data)status=hubStatus(channel,data.settings[channel],data.channels[channel],data.grants[channel],data.worker_enabled,data.delivery[channel]==='enabled');
+          if(data){
+            status=hubStatus(channel,data.settings[channel],data.channels[channel],data.grants[channel],data.worker_enabled,data.delivery[channel]==='enabled');
+            if(channel==='phone'){
+              phoneMissing=status.pane==='setup'&&data.channels.phone.recipients?.length===0;
+              readyToStart=status.pane==='settings'&&!data.settings.phone.enabled&&data.delivery.phone==='enabled'&&Boolean(data.revision);
+            }
+          }
         }
       } catch {/* Shown as unavailable; the other channels still load. */}
       if(!controller.signal.aborted)rows={...rows,[channel]:status};
     }));
-    if(!controller.signal.aborted)loading=false;
+    if(!controller.signal.aborted){
+      phoneNeeded=phoneMissing;whatsappNeeded=whatsappMissing;phoneCanStart=readyToStart;
+      loading=false;checked=true;
+      if(!phoneMissing||!whatsappMissing)showPair=false;
+    }
   }
-  function action(channel:ChannelKey,status:ChannelStatus) {
+  function action(channel:ChannelKey,status:ChannelStatus,canStart:boolean) {
+    if(channel==='phone'&&canStart&&status.pane==='settings')return {label:'Review and start',href:link(channel,'setup')};
     if(status.pane==='billing')return {label:'See plans',href:billingHref};
-    if(status.state==='setup')return {label:'Continue setup',href:link(channel,status.pane||'')};
+    if(channel==='website'&&status.state!=='paused')return {label:status.state==='live'?'Copy install code':'Install widget',href:link(channel,'install')};
+    if(status.state==='setup'){
+      const label=status.pane==='settings'?'Open settings':channel==='email'?'Set up email':channel==='phone'?'Set up calls':'Set up WhatsApp';
+      return {label,href:link(channel,status.pane||'')};
+    }
     return {label:'Manage',href:link(channel)};
   }
   const progress=(status:ChannelStatus)=>status.steps.filter(step=>step.done).length;
@@ -53,6 +76,10 @@
 </script>
 
 <section class="overview" aria-label="Your channels" aria-busy={loading}>
+  <header class="toolbar">
+    <div><h2>Connect your channels</h2><p>Check the setup steps here. Use a real call or message to confirm delivery.</p></div>
+    <button type="button" class="button" disabled={loading} on:click={load}>{loading?'Checking…':'Check connections'}</button>
+  </header>
   <ul>
     {#each available as channel}{@const status=rows[channel]}
       <li>
@@ -70,11 +97,25 @@
           {/if}
         </div>
         <div class="actions">
-          {#if status}{@const next=action(channel,status)}<a class="button" class:go={status.state==='setup'} href={next.href} data-sveltekit-reload={channel==='website'||undefined}>{next.label}<span class="sr">&nbsp;{names[channel]}</span></a>{/if}
+          {#if status}{@const next=action(channel,status,phoneCanStart)}<a class="button" class:go={status.state==='setup'} href={next.href} data-sveltekit-reload={channel==='website'||undefined}>{next.label}<span class="sr">&nbsp;{names[channel]}</span></a>{/if}
         </div>
       </li>
     {/each}
   </ul>
+  {#if offerPair}
+    <div class="pair">
+      <div><h2>Use one number for calls and WhatsApp</h2>
+        <p>Enter the details once. We’ll check whether the number works for both channels and confirm any charges with you.</p>
+      </div>
+      <button type="button" class="button" aria-expanded={showPair} on:click={()=>showPair=!showPair}>{showPair?'Close':'Request both together'}</button>
+    </div>
+    {#if showPair}
+      {#await import('./SupportRequests.svelte')}<p role="status">Loading…</p>{:then support}
+        <svelte:component this={support.default} {tenant} {csrf} {apiPrefix} canManageBilling={ownerSetup} setupChannel="both" />
+      {:catch}<p role="alert">Could not load setup. Open a channel above to try again.</p>{/await}
+    {/if}
+  {/if}
+  {#if checked&&!loading}<span role="status" class="sr">Channel checks finished</span>{/if}
 </section>
 {#if testChannels.length}
   <section class="try" aria-labelledby="try-title"><h2 id="try-title">Try your assistant</h2><p>Private test. Nothing reaches customers.</p>
@@ -83,6 +124,11 @@
 {/if}
 
 <style>
+  .toolbar,.pair{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+  .toolbar>div,.pair>div{flex:1 1 305px}
+  .pair{margin-top:18px;padding:20px;border-radius:var(--v7-radius-panel);background:var(--v7-mint-soft);border:1px solid var(--v7-mint-line)}
+  button.button{cursor:pointer;font-family:inherit}
+  button.button:disabled{opacity:.65;cursor:wait}
   ul{list-style:none;margin:0;padding:0;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);overflow:hidden}
   li{display:grid;grid-template-columns:auto minmax(160px,1fr) minmax(220px,1.4fr) auto;align-items:center;gap:10px 20px;padding-block:18px;padding-inline:22px;transition:background-color .14s var(--v7-ease-out)}
   li+li{border-block-start:1px solid var(--v7-line)}
