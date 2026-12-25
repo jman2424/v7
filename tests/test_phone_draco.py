@@ -5,6 +5,8 @@ import pytest
 import requests
 
 from connectors import phone_draco
+from service import business_operations, channel_worker
+from service.ai_disclosure import phone_copy
 from tests.test_business_channel_providers import phone
 from tests.test_phone_general_question import configured as _configured
 
@@ -51,12 +53,13 @@ def draco(monkeypatch, tmp_path):
 def test_signed_call_plays_draco_and_keeps_disclosure(client, app, configured, draco):
     response = phone(client, app)
     xml = ElementTree.fromstring(response.data)
-    assert xml.find("Say") is not None  # Required identification still precedes Gather.
-    assert xml.find("Gather/Say") is None
-    plays = [node.text for node in xml.findall("Gather/Play")]
+    assert [node.tag for node in xml] == ["Play", "Gather"]
+    assert xml.find(".//Say") is None
+    assert {item["text"] for item in draco} == {phone_copy("en-GB", "automatic"), phone_copy("en-GB", "question")}
+    plays = [node.text for node in xml.findall(".//Play")]
     play = plays[0]
     assert play and "/channels/phone/audio?clip=" in play
-    assert len(draco) == len(plays) and draco[0]["speaker"] == "draco"
+    assert len(draco) == len(plays) == 2 and all(item["speaker"] == "draco" for item in draco)
     assert all(item["text"] not in play for item in draco)
     audio = client.get("/channels/phone/audio?clip=" + play.split("clip=")[1])
     assert audio.status_code == 200 and audio.data == _AUDIO
@@ -70,7 +73,8 @@ def test_provider_timeout_falls_back_to_existing_voice(client, app, configured, 
     monkeypatch.setattr(phone_draco.requests, "post", timeout)
     response = phone(client, app)
     xml = ElementTree.fromstring(response.data)
-    assert xml.find("Gather/Play") is None
+    assert xml.find(".//Play") is None
+    assert xml.findtext("Say/prosody") == phone_copy("en-GB", "automatic")
     assert xml.find("Gather/Say") is not None
 
 
@@ -197,7 +201,8 @@ def test_signed_call_keeps_draco_when_provider_only_accepts_two_requests(
     assert response.status_code == 200
     xml = ElementTree.fromstring(response.data)
     assert xml.find("Gather/Say") is None
-    plays = [node.text for node in xml.findall("Gather/Play")]
+    assert [node.tag for node in xml] == ["Play", "Gather"]
+    plays = [node.text for node in xml.findall(".//Play")]
     assert len(plays) == len(provider_calls) == 2
     heard = []
     for play in plays:
@@ -205,4 +210,157 @@ def test_signed_call_keeps_draco_when_provider_only_accepts_two_requests(
         clip = client.get("/channels/phone/audio?clip=" + play.split("clip=")[1])
         assert clip.status_code == 200
         heard.append(clip.data[3:].decode())
-    assert " ".join(heard) == reply
+    assert heard == [phone_copy("en-GB", "automatic"), reply]
+
+
+def test_signed_delayed_speech_resumes_same_job_without_switching_voice(client, app, configured, draco, monkeypatch):
+    """Reproduce the observed 2.5 second timeout and then take another question."""
+    from routes import business_channel_routes as routes
+    from service import phone_quality
+
+    original = phone_draco._synthesise
+    syntheses = []
+    release = phone_draco.threading.Event()
+    started = phone_draco.threading.Event()
+
+    def simulate(text, account, token, deadline):
+        if text == "3.":
+            syntheses.append(text)
+            started.set()
+            assert deadline - phone_draco.time.monotonic() > 3
+            assert release.wait(6)
+        return original(text, account, token, deadline)
+
+    monkeypatch.setattr(phone_draco, "_synthesise", simulate)
+    monkeypatch.setattr(routes, "_AUDIO_WAIT_SECONDS", 0.2)
+    action = ElementTree.fromstring(phone(client, app).data).find("Gather").get("action")
+    try:
+        first = ElementTree.fromstring(phone(client, app, action, SpeechResult="1 plus 2").data)
+        assert started.is_set()
+        assert [node.tag for node in first] == ["Play", "Redirect"]
+        assert any(item["text"] == phone_copy("en-GB", "checking") for item in draco)
+        assert phone_quality.report("EXAMPLE")["answers"] == 0
+        second = ElementTree.fromstring(phone(client, app, first.findtext("Redirect")).data)
+        assert [node.tag for node in second] == ["Redirect"]
+        assert phone_quality.report("EXAMPLE")["fallbacks"] == 0
+    finally:
+        release.set()
+    monkeypatch.setattr(routes, "_AUDIO_WAIT_SECONDS", 3)
+    spoken = ElementTree.fromstring(phone(client, app, second.findtext("Redirect")).data)
+    assert spoken.find("Gather/Play") is not None and spoken.find(".//Say") is None
+    assert syntheses == ["3."] and len(business_operations.listing("EXAMPLE")) == 1
+    next_turn = phone(client, app, spoken.find("Gather").get("action"), SpeechResult="2 plus 4")
+    followup = ElementTree.fromstring(next_turn.data)
+    assert followup.find("Gather/Play") is not None and followup.find(".//Say") is None
+    goodbye = ElementTree.fromstring(phone(client, app, followup.find("Gather").get("action"), Digits="9").data)
+    assert [node.tag for node in goodbye] == ["Play", "Hangup"]
+    assert any(item["text"] == phone_copy("en-GB", "goodbye") for item in draco)
+    report = phone_quality.report("EXAMPLE")
+    assert report["answers"] == 2 and report["fallbacks"] == 0
+
+
+def test_worker_draco_waits_past_old_cutoff(client, app, configured, draco, monkeypatch):
+    from tests.test_business_channel_providers import fake_answer
+    from service import subscriptions
+
+    fake_answer(monkeypatch, configured)
+    monkeypatch.setattr(subscriptions, "internal_business", lambda tenant: False)
+    monkeypatch.setenv("V7_PHONE_INLINE_WAIT_MS", "0")
+    original = phone_draco.requests.post
+    attempts = []
+
+    def slow(url, **kwargs):
+        if "starting price" in kwargs["json"]["text"]:
+            attempts.append(kwargs["json"]["text"])
+            assert kwargs["timeout"][1] > 2.5
+            phone_draco.time.sleep(2.65)
+        return original(url, **kwargs)
+
+    monkeypatch.setattr(phone_draco.requests, "post", slow)
+    opening = ElementTree.fromstring(phone(client, app).data)
+    pending = ElementTree.fromstring(phone(client, app, opening.find("Gather").get("action"),
+                                           SpeechResult="Tell me about these options.").data)
+    with app.app_context():
+        assert channel_worker.process_one(configured, "EXAMPLE", lane="phone")
+    reply = ElementTree.fromstring(phone(client, app, pending.findtext("Redirect")).data)
+    if reply.find("Redirect") is not None:
+        reply = ElementTree.fromstring(phone(client, app, reply.findtext("Redirect")).data)
+    assert len(attempts) == 1 and "100 pounds" in attempts[0]
+    assert reply.find("Gather/Play") is not None and reply.find(".//Say") is None
+    assert phone_draco._failures == 0 and phone_draco._paused_until == 0
+
+
+def test_partial_opening_failure_still_identifies_the_ai(client, app, configured, draco, monkeypatch):
+    def synth(text, *_args):
+        if text == phone_copy("en-GB", "question"):
+            raise phone_draco._Rejected("provider_timeout")
+        return _AUDIO
+
+    monkeypatch.setattr(phone_draco, "_synthesise", synth)
+    response = ElementTree.fromstring(phone(client, app).data)
+    assert [node.tag for node in response] == ["Say", "Gather"]
+    assert response.findtext("Say/prosody") == phone_copy("en-GB", "automatic")
+    assert response.findtext("Gather/Say/prosody") == phone_copy("en-GB", "question")
+    assert response.find(".//Play") is None
+
+
+def test_budgeted_long_reply_uses_at_most_two_cold_requests(draco):
+    reply = " ".join(["Here is the current published information about opening times."] * 12 + ["Anything else?"])
+    assert len(reply) > 650
+    clips = phone_draco.speak(reply, "en-GB", "EXAMPLE", {"Anything else?"})
+    assert clips and len(clips) == len(draco) == 2
+    with phone_draco.closing(phone_draco._db()) as db:
+        assert not db.execute("SELECT id FROM phrases").fetchall()
+
+
+def test_signed_audio_poll_respects_mode_change(client, app, configured, draco, monkeypatch):
+    from routes import business_channel_routes as routes
+    from tests.test_phone_speed_and_voice import save_phone
+
+    action = ElementTree.fromstring(phone(client, app).data).find("Gather").get("action")
+    original = phone_draco.playback
+    attempted = []
+
+    def still_preparing(operation, *args, **kwargs):
+        if operation:
+            attempted.append(operation)
+            raise phone_draco.AudioPending
+        return original(operation, *args, **kwargs)
+
+    monkeypatch.setattr(routes.phone_draco, "playback", still_preparing)
+    waiting = ElementTree.fromstring(phone(client, app, action, SpeechResult="10 plus 6").data)
+    poll = waiting.findtext("Redirect")
+    assert poll and len(attempted) == 1
+    save_phone(configured, mode="review")
+    final = phone(client, app, poll)
+    assert final.status_code == 200 and len(attempted) == 1
+    assert all(item["text"] != "16." for item in draco)
+    assert not ElementTree.fromstring(final.data).findtext("Redirect")
+
+
+def test_transient_failures_recover_and_rate_limits_still_back_off(draco, monkeypatch):
+    original = phone_draco._synthesise
+    now = phone_draco.time.monotonic()
+    monkeypatch.setattr(phone_draco, "time", type("Clock", (), {
+        "monotonic": staticmethod(lambda: now), "time": staticmethod(phone_draco.time.time),
+    }))
+
+    def timeout(*_args):
+        raise phone_draco._Rejected("total_timeout")
+
+    monkeypatch.setattr(phone_draco, "_synthesise", timeout)
+    for _ in range(2):
+        assert phone_draco.speak("Testing.", "en-GB", "EXAMPLE") is None
+    monkeypatch.setattr(phone_draco, "_synthesise", original)
+    assert phone_draco.speak("Testing.", "en-GB", "EXAMPLE") is None
+    now += 11
+    assert phone_draco.speak("Testing.", "en-GB", "EXAMPLE")
+
+    def rate_limited(*_args):
+        raise phone_draco._Rejected("provider_http_error", 429)
+
+    monkeypatch.setattr(phone_draco, "_synthesise", rate_limited)
+    assert phone_draco.speak("Testing.", "en-GB", "EXAMPLE") is None
+    monkeypatch.setattr(phone_draco, "_synthesise", original)
+    now += 11
+    assert phone_draco.speak("Testing.", "en-GB", "EXAMPLE") is None
