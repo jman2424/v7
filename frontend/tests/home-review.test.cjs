@@ -96,9 +96,37 @@ test('WorkspaceHome gates review queue fetches by role/permission and renders Fl
   const home = readSrc('lib/WorkspaceHome.svelte');
   assert.ok(home.includes('Flagged for review'));
   assert.match(home, /isOwner \|\| isPlatform/);
-  assert.match(home, /business-operations/);
-  assert.match(home, /business-applications\/queue/);
-  assert.match(home, /knowledge-review/);
-  assert.match(home, /\/admin\/api\/takeover/);
+  assert.match(home, /reviewSources\(tenant/);
   assert.match(home, /reviewController/);
+});
+
+test('each person only requests the queues they may open, with waiting items first', () => {
+  const { reviewSources } = loadHomeReview();
+  const none = { operations: false, applications: false, knowledge: false, takeovers: false };
+  assert.equal(reviewSources('ACME', none).length, 0);
+  assert.deepEqual(Array.from(reviewSources('A&B', { ...none, operations: true }), row => row.path), [
+    '/admin/api/business-operations?tenant=A%26B&review=email',
+    '/admin/api/business-operations?tenant=A%26B&review=phone'
+  ]);
+  assert.deepEqual(Array.from(reviewSources('ACME', { ...none, applications: true }), row => row.path), [
+    '/business-applications/queue?page=1&status=PENDING_REVIEW',
+    '/business-applications/queue?page=1&status=NEEDS_INFORMATION'
+  ]);
+});
+
+test('a failed check is never reported as all clear', () => {
+  const { reviewSummary } = loadHomeReview();
+  assert.equal(reviewSummary(0, false), 'All clear');
+  assert.equal(reviewSummary(0, true), 'Check incomplete');
+  assert.equal(reviewSummary(3, false), '3 to review');
+  assert.equal(reviewSummary(3, true), '3+ to review');
+});
+
+test('several FAQ issues of the same kind keep distinct list keys', () => {
+  const { buildFlaggedKnowledge } = loadHomeReview();
+  const items = buildFlaggedKnowledge([
+    { code: 'faq_conflict', message: 'Hours differ.', section: 'faqs', severity: 'error' },
+    { code: 'faq_conflict', message: 'Prices differ.', section: 'faqs', severity: 'error' }
+  ], '/console', 'ACME');
+  assert.equal(new Set(items.map(item => item.id)).size, 2);
 });

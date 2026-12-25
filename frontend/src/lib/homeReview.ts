@@ -93,6 +93,31 @@ function formatShortDate(epochSeconds?: number): string {
   }
 }
 
+export type ReviewSource = { kind: 'operations' | 'applications' | 'knowledge' | 'takeovers'; path: string };
+
+/** Requests for the queues this person may open. Scoped requests put waiting items first,
+ * so a busy channel's newer completed work cannot hide an older unanswered enquiry. */
+export function reviewSources(
+  tenant: string,
+  may: { operations: boolean; applications: boolean; knowledge: boolean; takeovers: boolean }
+): ReviewSource[] {
+  const q = `tenant=${encodeURIComponent(tenant)}`;
+  const sources: ReviewSource[] = [];
+  if (may.operations) for (const channel of ['email', 'phone'])
+    sources.push({ kind: 'operations', path: `/admin/api/business-operations?${q}&review=${channel}` });
+  if (may.applications) for (const status of ['PENDING_REVIEW', 'NEEDS_INFORMATION'])
+    sources.push({ kind: 'applications', path: `/business-applications/queue?page=1&status=${status}` });
+  if (may.knowledge) sources.push({ kind: 'knowledge', path: `/admin/api/knowledge-review?${q}` });
+  if (may.takeovers) sources.push({ kind: 'takeovers', path: `/admin/api/takeover?${q}` });
+  return sources;
+}
+
+/** Never report "All clear" when part of the check failed. */
+export function reviewSummary(count: number, incomplete: boolean): string {
+  if (count > 0) return `${count}${incomplete ? '+' : ''} to review`;
+  return incomplete ? 'Check incomplete' : 'All clear';
+}
+
 export function buildFlaggedOperations(
   rows: OperationRow[] | null | undefined,
   base: string,
@@ -184,7 +209,7 @@ export function buildFlaggedKnowledge(
         ? sectionHref(base, secKey, tenant)
         : sectionHref(base, 'faqs', tenant);
     items.push({
-      id: `kb:${issue.code || idx}:${secKey}`,
+      id: `kb:${issue.code || 'issue'}:${secKey}:${idx}`,
       category: 'knowledge',
       tone: isError ? 'danger' : 'attention',
       badge: isError ? 'Knowledge error' : 'Knowledge check',

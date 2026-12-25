@@ -11,6 +11,8 @@
    buildFlaggedOperations,
    buildFlaggedTakeovers,
    combineFlaggedItems,
+   reviewSources,
+   reviewSummary,
    type FlaggedReviewItem,
    type ReviewCategory
  } from './homeReview';
@@ -87,50 +89,24 @@
    reviewController = controller;
    reviewLoading = true;
    reviewPartialError = false;
-   const q = encodeURIComponent(tenant);
    try {
-     const [opsRes, appsRes, kbRes, takeoverRes] = await Promise.all([
-       canSeeOperations
-         ? readJson(`${apiPrefix}/admin/api/business-operations?tenant=${q}`, controller.signal).catch(() => ({ ok: false as const, status: 0, data: null }))
-         : Promise.resolve(null),
-       canSeeApplications
-         ? readJson(`${apiPrefix}/business-applications/queue?page=1`, controller.signal).catch(() => ({ ok: false as const, status: 0, data: null }))
-         : Promise.resolve(null),
-       canSeeKnowledge
-         ? readJson(`${apiPrefix}/admin/api/knowledge-review?tenant=${q}`, controller.signal).catch(() => ({ ok: false as const, status: 0, data: null }))
-         : Promise.resolve(null),
-       canSeeTakeovers
-         ? readJson(`${apiPrefix}/admin/api/takeover?tenant=${q}`, controller.signal).catch(() => ({ ok: false as const, status: 0, data: null }))
-         : Promise.resolve(null)
-     ]);
+     const results = await Promise.all(reviewSources(tenant, {
+       operations: canSeeOperations, applications: canSeeApplications,
+       knowledge: canSeeKnowledge, takeovers: canSeeTakeovers
+     }).map(async source => ({
+       kind: source.kind,
+       ...await readJson(apiPrefix + source.path, controller.signal).catch(() => ({ ok: false as const, status: 0, data: null }))
+     })));
      if (controller.signal.aborted || current !== reviewGeneration) return;
      const groups: FlaggedReviewItem[][] = [];
      let hadError = false;
-     if (opsRes) {
-       if (opsRes.ok && opsRes.data && Array.isArray(opsRes.data.operations)) {
-         groups.push(buildFlaggedOperations(opsRes.data.operations, base, tenant));
-       } else if (opsRes.status !== 403 && opsRes.status !== 503) {
-         hadError = true;
-       }
-     }
-     if (appsRes) {
-       if (appsRes.ok && appsRes.data && Array.isArray(appsRes.data.applications)) {
-         groups.push(buildFlaggedApplications(appsRes.data.applications, base, tenant));
-       } else if (appsRes.status !== 403) {
-         hadError = true;
-       }
-     }
-     if (kbRes) {
-       if (kbRes.ok && kbRes.data && Array.isArray(kbRes.data.issues)) {
-         groups.push(buildFlaggedKnowledge(kbRes.data.issues, base, tenant));
-       } else if (kbRes.status !== 403 && kbRes.status !== 503) {
-         hadError = true;
-       }
-     }
-     if (takeoverRes) {
-       if (takeoverRes.ok && takeoverRes.data && typeof takeoverRes.data === 'object') {
-         groups.push(buildFlaggedTakeovers(takeoverRes.data, base, tenant));
-       }
+     for (const { kind, ok, status, data } of results) {
+       if (ok && kind === 'operations' && Array.isArray(data?.operations)) groups.push(buildFlaggedOperations(data.operations, base, tenant));
+       else if (ok && kind === 'applications' && Array.isArray(data?.applications)) groups.push(buildFlaggedApplications(data.applications, base, tenant));
+       else if (ok && kind === 'knowledge' && Array.isArray(data?.issues)) groups.push(buildFlaggedKnowledge(data.issues, base, tenant));
+       else if (ok && kind === 'takeovers' && data && typeof data === 'object') groups.push(buildFlaggedTakeovers(data, base, tenant));
+       // A queue this person may not open is not a failed check.
+       else if (status !== 403) hadError = true;
      }
      reviewItems = combineFlaggedItems(groups);
      reviewPartialError = hadError;
@@ -294,7 +270,7 @@
    <a class="cta-outline" href={sectionHref(base,'catalog',tenant)}>{$t('Update products & prices')}</a>
   {/if}
  </div>
- </section>
+</section>
 
 {#if canSeeReviewQueue}
  <section class="review-panel" aria-labelledby="home-review-title" aria-busy={reviewLoading}>
@@ -303,8 +279,8 @@
     <div class="review-title-row">
      <h3 id="home-review-title">{$t('Flagged for review')}</h3>
      {#if reviewLoaded}
-      <span class="review-count-pill" class:has-items={reviewItems.length > 0} aria-live="polite">
-       {reviewItems.length > 0 ? `${reviewItems.length} to review` : 'All clear'}
+      <span class="review-count-pill" class:has-items={reviewItems.length > 0 || reviewPartialError} aria-live="polite">
+       {reviewSummary(reviewItems.length, reviewPartialError)}
       </span>
      {/if}
     </div>
@@ -316,6 +292,10 @@
     {$t(reviewLoading ? 'Checking…' : 'Refresh')}
    </button>
   </header>
+
+  {#if reviewPartialError && reviewItems.length > 0}
+   <p class="review-partial" role="status">{$t('Some review queues could not be reached right now. Refresh to check again.')}</p>
+  {/if}
 
   {#if activeReviewCategories.length > 1}
    <div class="review-filters" role="group" aria-label={$t('Filter flagged items')}>
@@ -551,6 +531,7 @@
  .review-filters button:hover{border-color:var(--v7-accent);color:var(--v7-ink)}
  .review-filters button.active{background:var(--v7-mint-soft);border-color:var(--v7-mint-line);color:var(--v7-on-mint)}
 
+ .review-partial{margin:0;padding-block:12px;padding-inline:24px;border-block-end:1px solid var(--v7-line);background:var(--v7-warning-soft);color:var(--v7-warning-ink);font-size:var(--v7-text-sm)}
  .review-list{list-style:none;margin:0;padding:0}
  .review-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 16px;padding-block:16px;padding-inline:24px;transition:background-color .14s var(--v7-ease-out)}
  .review-row + .review-row{border-block-start:1px solid var(--v7-line)}
