@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import hashlib
 import os
 from pathlib import Path
 import re
@@ -286,13 +285,10 @@ def build_security_txt(site_origin: str, *, now: datetime | None = None) -> str:
     return "\n".join(lines)
 
 
-def active_indexnow_key(site_origin: str) -> str:
-    """Return configured V7_INDEXNOW_KEY or a deterministic valid 32-char hex fallback."""
-    configured = os.getenv("V7_INDEXNOW_KEY", "").strip()
-    if configured:
-        return configured if INDEXNOW_KEY_RE.fullmatch(configured) else ""
-    origin = site_origin.rstrip("/")
-    return hashlib.sha256(f"v7-indexnow:{origin}".encode("utf-8")).hexdigest()[:32]
+def active_indexnow_key(_site_origin: str) -> str:
+    """Return a valid explicitly configured key; accept the legacy variable."""
+    configured = (os.getenv("INDEXNOW_KEY") or os.getenv("V7_INDEXNOW_KEY") or "").strip()
+    return configured if INDEXNOW_KEY_RE.fullmatch(configured) else ""
 
 
 def build_contact_prefill(topic: str | None, plan: str | None) -> str:

@@ -17,7 +17,7 @@ Before expanding entity signals or trust blocks further, supply real verified va
 5. **Social & third-party entity profiles:** Only Instagram and TikTok are verified today; verify LinkedIn Company Page, YouTube channel, and G2/Capterra/Trustpilot listings before adding them to `Organization.sameAs`.
 6. **Consented customer proof:** Collect real written/consented UK SMB case studies or testimonials before adding any review or case-study section.
 7. **Cloudflare edge polish:** Add a single Cloudflare Redirect Rule for `http://www.vertex-seven.com/*` → `https://vertex-seven.com/$1` (eliminating the 2-hop redirect), and decide whether to enable HSTS `includeSubDomains` once all subdomains are HTTPS-only.
-8. **Search console & IndexNow verification:** Verify `https://vertex-seven.com` in Google Search Console and Bing Webmaster Tools, set `V7_INDEXNOW_KEY` in Render env vars (or keep the deterministic default), and run `python scripts/submit_indexnow.py --base-url https://vertex-seven.com` after each public content deploy.
+8. **Search console & IndexNow verification:** Verify `https://vertex-seven.com` in Google Search Console and Bing Webmaster Tools, set `INDEXNOW_KEY` in Render env vars (`V7_INDEXNOW_KEY` is accepted for compatibility; there is no default), and run `python scripts/submit_indexnow.py --base-url https://vertex-seven.com` after each public content deploy.
 
 ---
 
