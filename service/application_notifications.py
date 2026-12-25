@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 from service import business_applications as applications, registration_mail, session_store
 
 _stop = Event()
+_IDLE_SECONDS = 15  # Every check is a database round trip, even with nothing to send.
 _thread = None
 _pid = None
 SUBJECTS = {'PENDING_REVIEW': 'Your Vertex Seven Application',
@@ -135,7 +136,7 @@ def start(app):
             except Exception as exc:
                 app.logger.warning('Application worker failed error_type=%s', type(exc).__name__)
                 worked = False
-            _stop.wait(0.2 if worked else 3)
+            _stop.wait(0.2 if worked else _IDLE_SECONDS)
     _thread = Thread(target=loop, daemon=True, name='v7-application-notifications')
     _thread.start()
     atexit.register(_stop.set)

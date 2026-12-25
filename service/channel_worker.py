@@ -25,6 +25,10 @@ _wake_events = {lane: Event() for lane in ('phone', 'background')}
 # Callers wait in silence, so simultaneous calls must not queue behind each other.
 # Leases in operations.claim() stop two threads taking the same job.
 _LANE_THREADS = {'phone': 3, 'background': 2}
+# New work calls wake(), so this only finds expired leases, scheduled retries and
+# work queued by another process. Each check costs several database round trips.
+_IDLE_SECONDS = 15
+_last_checks: dict[str, float] = {}
 _threads = {}
 _retention_thread = None
 _pid = None
@@ -64,6 +68,19 @@ def release_job_waiter(job_id: str, signal: Event) -> None:
 def wake():
     for signal in _wake_events.values():
         signal.set()
+
+
+def _wait_for_work(lane, signal):
+    """Return when woken, or when no thread in this lane has checked recently."""
+    while not _stop.is_set():
+        with _lock:
+            now = time.monotonic()
+            remaining = _last_checks.get(lane, 0) + _IDLE_SECONDS - now
+            if remaining <= 0:
+                _last_checks[lane] = now  # One thread checks on behalf of the lane.
+                return
+        if signal.wait(remaining):
+            return
 
 
 def _shutdown():
@@ -531,6 +548,8 @@ def start(app):
         def loop(lane, signal):
             while not _stop.is_set():
                 signal.clear()
+                with _lock:
+                    _last_checks[lane] = time.monotonic()
                 handled = 0
                 try:
                     with app.app_context():
@@ -539,7 +558,7 @@ def start(app):
                     app.logger.warning('Business channel worker failed (%s)', type(exc).__name__)
                 # Finished work often leaves a next step, such as sending a drafted email.
                 if not handled:
-                    signal.wait(3)
+                    _wait_for_work(lane, signal)
         for lane, index in slots:
             slot = lane, index
             if slot not in _threads or not _threads[slot].is_alive():
