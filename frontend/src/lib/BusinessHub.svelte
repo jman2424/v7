@@ -22,7 +22,7 @@
   export let pane:Pane|''='';
   export let billingHref='';
   const dispatch=createEventDispatcher<{open:Pane}>();
-  $: progress=channel&&settings?hubStatus(channel,settings[channel],readiness[channel],grants[channel],workerEnabled,delivery[channel]!=='disconnected'):null;
+  $: progress=channel&&savedSettings?hubStatus(channel,JSON.parse(savedSettings)[channel],readiness[channel],grants[channel],workerEnabled,delivery[channel]!=='disconnected'):null;
   $: visibleChannels=channel?[channel]:['email','phone'] as Channel[];
   export let initialReview = false;
   let activitySearch='',activityState=initialReview?'needs_review':'';
@@ -43,6 +43,9 @@
   let workerEnabled = false;
   let moduleInitialized = false;
   let phoneWebhook = '';
+  let phoneStatusWebhook = '';
+  let quickConsent=false;
+  let activityRequested=false;
   let metaPhoneWebhook = '';
   let phoneProvider: 'twilio' | 'meta' = 'twilio';
   let operations:Operation[] = [];
@@ -100,16 +103,20 @@
       throw err;
     } finally {clearTimeout(timeout);controllers.delete(controller);}
   }
-  async function load() {
+  async function load(withActivity=true) {
     if(dirty&&!await confirmation.ask())return;
     const current = ++generation;loading = true;status = '';error = false;
     try {
-      const [configurationResult,activityResult] = await Promise.allSettled([call('business-channels'),call('business-operations')]);
+      const [configurationResult,activityResult] = await Promise.allSettled([call('business-channels'),withActivity?call('business-operations'):Promise.resolve({operations:[]})]);
       if (disposed || current !== generation) return;
       if(configurationResult.status==='rejected')throw configurationResult.reason;
       const configuration=configurationResult.value;
       settings = configuration.settings;grants = configuration.grants;readiness = configuration.channels;
       delivery = configuration.delivery || {};
+      phoneWebhook=configuration.phone_setup?.incoming||'';
+      phoneStatusWebhook=configuration.phone_setup?.status||'';
+      metaPhoneWebhook=phoneWebhook?new URL('/whatsapp/webhook',phoneWebhook).href:'';
+      quickConsent=false;
       workerEnabled = configuration.worker_enabled;
       emailNotice=configuration.email_notice||'';
       if(activityResult.status==='fulfilled')operations=activityResult.value.operations;
@@ -118,6 +125,17 @@
       savedSettings=JSON.stringify(settings);savedDrafts=JSON.stringify(drafts);
     } catch (err) {if (!disposed && current === generation) {error = true;status = err instanceof Error?err.message:'Could not load the business hub.';}}
     finally {if (!disposed && current === generation) loading = false;}
+  }
+  async function startPhone() {
+    if (!canManage||saving||dirty||loading||!quickConsent||!settings||settings.phone.enabled||
+        channel!=='phone'||progress?.pane!=='settings'||delivery.phone!=='enabled') return;
+    const previous=settings.phone;
+    settings={...settings,phone:{...previous,privacy_confirmed:true,enabled:true}};
+    await save();
+    if(disposed)return;
+    if(error){settings={...settings,phone:previous};return;}
+    quickConsent=false;
+    status='Phone settings saved. Call your number from another phone to check the connection.';
   }
   async function save() {
     if (!settings || saving || !canManage) return;
@@ -170,10 +188,15 @@
     finally {if(!disposed)busyId='';}
   }
   onMount(()=>{
-    phoneWebhook = new URL(`${apiPrefix}/channels/phone/incoming`,window.location.origin).href;
-    metaPhoneWebhook = new URL(`${apiPrefix}/whatsapp/webhook`,window.location.origin).href;
-    load();
+    activityRequested=!pane||pane==='activity';
+    void load(activityRequested);
   });
+  // Opening setup needs configuration only. Keep the customer's review
+  // queue off the initial path and fetch it once when Activity opens.
+  $: if(pane==='activity'&&!activityRequested&&!loading&&!disposed){
+    activityRequested=true;
+    void load();
+  }
   onDestroy(()=>{disposed = true;generation++;for(const controller of controllers) controller.abort();});
 </script>
 
@@ -183,18 +206,19 @@
   {#if status}<p role="status" class:error>{status}</p>{/if}
   {#if loading}<p role="status">Loading…</p>{/if}
   {#if settings && presentation!=='activity'}
-    {#if showRules}<AgentModules {tenant} {csrf} {canManage} {isPlatform} {apiPrefix} onReady={(value)=>moduleInitialized=value} onSaved={load}/>{/if}
+    {#if showRules}<AgentModules {tenant} {csrf} {canManage} {isPlatform} {apiPrefix} onReady={(value)=>moduleInitialized=value} onSaved={()=>load()}/>{/if}
     <div class="stack" data-pane="setup" hidden={Boolean(pane)&&pane!=='setup'}>
       {#if progress}<section class="progress" id="channel-connect" data-state={progress.state}>
         <div class="progress-head">
-          <h2>{progress.state==='live'?'Your '+(channel==='phone'?'phone line':'email')+' is live':progress.title}{#if channel==='phone'}<span class="badge">Experimental</span>{/if}</h2>
+          <h2>{progress.state==='live'?'Your '+(channel==='phone'?'phone line':'email')+' is configured':progress.title}{#if channel==='phone'}<span class="badge">Experimental</span>{/if}</h2>
+          <button type="button" disabled={saving||loading||dirty} on:click={()=>load(activityRequested)}>Check again</button>
           <span class="state-pill" data-tone={progress.state==='live'?'done':'attention'}>{progress.steps.filter(row=>row.done).length} of {progress.steps.length} done</span>
         </div>
         <ol>{#each progress.steps as step, stepIndex}{@const next=step===progress.steps.find(row=>!row.done)}<li class:done={step.done} class:next><span class="mark" aria-hidden="true">{step.done?'✓':stepIndex + 1}</span><span class="step-label"><span>{next?step.task:step.label}<span class="sr">{step.done?' (done)':' (to do)'}</span></span><span class="state-pill" data-tone={step.done?'done':next?'attention':'ready'}>{step.done?'Done':next?'Next step':'Ready'}</span></span>
           {#if next&&step.pane==='billing'}<a class="step-cta" href={billingHref}>See plans</a>{:else if next&&step.pane==='settings'}<button class="go" type="button" on:click={()=>dispatch('open','settings')}>Open settings</button>{/if}</li>{/each}</ol>
       </section>{/if}
       {#if !channel||channel==='email'}
-        <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix}/>
+        <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix} on:settings={()=>dispatch('open','settings')}/>
         {#if canManage&&!channel}
           <details class="card"><summary>Email campaigns</summary>{#await import('./EmailCampaigns.svelte')}<p role="status">Loading email campaigns…</p>{:then campaignPanel}<svelte:component this={campaignPanel.default} {tenant} {csrf} {canManage} {apiPrefix}/>{:catch}<p role="alert">Email campaigns could not be loaded. Reload the page to try again.</p>{/await}</details>
         {/if}
@@ -202,20 +226,37 @@
       {#if !channel||channel==='phone'}
         {#if readiness.phone?.recipients?.length}
           <section class="number"><h3>Your number</h3>{#each readiness.phone.recipients as line}<a href={'tel:'+line}>{line}</a>{/each}{#if progress?.state==='live'}<p class="hint">Call it from another phone to hear your assistant.</p>{/if}</section>
-        {:else if ownerSetup}
+        {:else if ownerSetup && readiness.phone.in_plan!==false && readiness.phone.checks?.business_active!==false}
           <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="phone" canManageBilling={ownerSetup}/>
         {/if}
-        <details class="guide"><summary id="phone-setup-title">Connect it yourself with Twilio or Meta</summary>
+        {#if channel==='phone'&&progress?.pane==='settings'&&canManage&&!settings.phone.enabled&&delivery.phone==='enabled'&&!dirty}
+          <section class="settings quick-phone">
+            <h3>Start taking calls</h3>
+            <p class="hint">{settings.phone.mode==='review'?'Your assistant will take messages for your team.':'Your assistant will answer routine questions automatically.'}
+              {settings.phone.voice==='natural'?' Natural voice can cost more.':''} Provider charges apply.</p>
+            <label class="check"><input type="checkbox" bind:checked={quickConsent} disabled={saving}/>
+              <span>My <a href={'/privacy?tenant='+encodeURIComponent(tenant)+'#phone-calls'} target="_blank" rel="noopener noreferrer">privacy notice</a> covers calls and saved messages.</span>
+            </label>
+            <button type="button" class="go" disabled={!quickConsent||saving||loading} on:click={startPhone}>{saving?'Saving…':'Switch on calls'}</button>
+          </section>
+        {/if}
+        <details class="guide"><summary id="phone-setup-title">Set up your provider</summary>
           <div class="provider-tabs" role="group" aria-label="Phone provider">
             <button type="button" aria-pressed={phoneProvider==='twilio'} on:click={()=>phoneProvider='twilio'}>Twilio</button>
             <button type="button" aria-pressed={phoneProvider==='meta'} on:click={()=>phoneProvider='meta'}>WhatsApp Calling</button>
           </div>
-          {#if phoneProvider==='twilio'}<ol>
+          {#if !phoneWebhook}
+            <p>Ask Vertex Seven to configure the public HTTPS address before setting up your provider.</p>
+          {:else if phoneProvider==='twilio'}<ol>
             <li>Open <a href="https://console.twilio.com/" target="_blank" rel="noopener noreferrer">Twilio ↗</a> and choose a number that supports Voice.</li>
             <li>Under <strong>A call comes in</strong>, choose Webhook, HTTP POST and paste this address:
               <div class="copy"><input readonly dir="ltr" aria-label="Twilio call webhook" value={phoneWebhook}/><button type="button" on:click={()=>copyWebhook(phoneWebhook,'Webhook address')}>Copy</button></div></li>
-            <li>Send the number to Vertex Seven so it can be linked to your business.</li>
+            <li>For call outcomes, set the status callback to HTTP POST and use this address.
+              <div class="copy"><input readonly dir="ltr" aria-label="Twilio call status callback" value={phoneStatusWebhook}/><button type="button" on:click={()=>copyWebhook(phoneStatusWebhook,'Status callback')}>Copy</button></div></li>
+            {#if !readiness.phone.recipients.length}<li>Request setup above so we can verify and link the number to your business.</li>{/if}
+            <li>After enabling calls, dial the assigned number from a different phone.</li>
           </ol>{:else}<ol>
+            <li>WhatsApp calling is separate from the Twilio line that answers regular phone calls. Check availability with the team first.</li>
             <li>In <a href="https://business.facebook.com/" target="_blank" rel="noopener noreferrer">Meta Business Suite ↗</a>, turn on Calling for your verified WhatsApp number.</li>
             <li>Under <strong>WhatsApp → Configuration</strong>, subscribe to <code>messages</code> and <code>calls</code> with this address:
               <div class="copy"><input readonly dir="ltr" aria-label="Meta webhook" value={metaPhoneWebhook}/><button type="button" on:click={()=>copyWebhook(metaPhoneWebhook,'Webhook address')}>Copy</button></div></li>
@@ -272,7 +313,7 @@
       <div class="save"><button type="submit" class="go" disabled={!canManage||saving}>{saving?'Saving…':'Save settings'}</button>{#if savedSettings&&savedSettings!==JSON.stringify(settings)}<span class="hint">Unsaved changes</span>{/if}</div>
     </form>
   {/if}
-  <section class="activity" data-pane="activity" hidden={Boolean(pane)&&pane!=='activity'} aria-labelledby="hub-activity"><div class="row"><h3 id="hub-activity">{reviewCount?reviewCount+' waiting for you':'Nothing waiting for you'}</h3><button type="button" on:click={load} disabled={loading||saving||Boolean(busyId)}>Refresh</button></div>
+  <section class="activity" data-pane="activity" hidden={Boolean(pane)&&pane!=='activity'} aria-labelledby="hub-activity"><div class="row"><h3 id="hub-activity">{reviewCount?reviewCount+' waiting for you':'Nothing waiting for you'}</h3><button type="button" on:click={()=>load()} disabled={loading||saving||Boolean(busyId)}>Refresh</button></div>
     <div class="activity-filters"><label>Search<input type="search" bind:value={activitySearch} placeholder="Sender, subject or enquiry"/></label><label>Status<select bind:value={activityState}><option value="">All statuses</option>{#each Object.entries(stateNames) as [value,label]}<option {value}>{label}</option>{/each}</select></label></div>
     {#if !visibleOperations.length&&!loading&&!error}<p>{channelOperations.length?'No matches.':'Enquiries appear here once the channel is live.'}</p>{/if}
     {#each visibleOperations as row (row.id)}
@@ -355,6 +396,7 @@
   .settings details .fields{margin-block:8px 12px}
   .guide{padding-block:8px}.guide ol{display:grid;gap:12px;margin-block:16px;padding-inline-start:20px;font-size:var(--v7-text-sm)}.guide .hint{padding-block-end:12px}
   .provider-tabs{display:flex;gap:8px;margin-block-start:8px}.provider-tabs button[aria-pressed=true]{background:var(--v7-mint-soft);border-color:var(--v7-accent);color:var(--v7-on-mint)}
+  .quick-phone{display:grid;justify-items:start;gap:12px}
   .copy{display:flex;gap:8px;margin-block-start:8px;max-width:620px}
   .heading,.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}
   .op-title{display:inline-flex;flex-wrap:wrap;align-items:center;gap:10px}

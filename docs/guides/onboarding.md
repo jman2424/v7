@@ -28,6 +28,17 @@ before sharing the embed code.
 
 Allow about 5 to 10 minutes to get to a draft with clean inputs. Budget 2 to 4 hours for the whole website launch and 1 to 3 weeks for WhatsApp if provider approval is still needed. These are planning estimates. Existing website connections can use the separate upload and refresh tools.
 
+### Connect channels
+
+Open **Channels** to see the next step for each channel. Save the website, international phone number and contact email in **Business profile** first if you want to reuse them.
+
+- **Website chat** lets you add the suggested website to the allowed list. Check the exact domain, save the list, copy the widget code to your site and test it there. Approving the domain does not install the code.
+- **WhatsApp** lets you choose Meta or Twilio. Use the setup request or follow the provider instructions. Check the connection again after the provider and V7 have linked the number.
+- **Phone** lets you request a number or copy both Twilio callback addresses. When the line is ready, review the answering mode, confirm privacy coverage, switch on calls and dial the number from a different phone.
+- **Email** lets you select an existing sending address or enter a support mailbox. Save the address, complete verification and follow the forwarding instructions when available. Review reply settings before enabling email handling.
+
+If both phone and WhatsApp are available and still need a number, an owner can select **Request both together**. One request appears on both pages. V7 checks the number and confirms costs before any changes.
+
 The normal setup path is the SvelteKit owner console in `frontend/`. A business
 owner can sign in to manage their own tenant's website widget, business profile,
 branches and opening hours, catalogue, current offers, FAQs, delivery coverage,

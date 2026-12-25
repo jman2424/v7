@@ -135,3 +135,20 @@ def test_worker_exposes_only_allowlisted_failure_codes(client, configured, monke
     assert job['state'] == 'needs_review'
     assert job['error_code'] == code
     assert job['reply'] == ''
+
+
+def test_phone_setup_uses_the_configured_signing_origin(client, configured, monkeypatch):
+    from dataclasses import replace
+    owner(client)
+    url = '/admin/api/business-channels?tenant=EXAMPLE'
+    monkeypatch.setattr(configured, 'settings', replace(configured.settings, BASE_URL='https://voice.example.test/'))
+    response = client.get(url)
+    assert response.json['phone_setup'] == {
+        'incoming': 'https://voice.example.test/channels/phone/incoming',
+        'status': 'https://voice.example.test/channels/phone/status',
+    }
+    assert response.headers['Cache-Control'] == 'no-store'
+    assert 'synthetic-phone-token' not in response.text
+    for invalid in ('http://localhost', 'https://user:pass@voice.example.test/', 'https://example.test/?key=private'):
+        monkeypatch.setattr(configured, 'settings', replace(configured.settings, BASE_URL=invalid))
+        assert client.get(url).json['phone_setup'] == {}

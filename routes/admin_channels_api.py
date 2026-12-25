@@ -41,7 +41,11 @@ def register_channel_routes(
         tenant = tenant_fn()
         # One read shows every channel's state, so the overview stays well inside the rate limit.
         delivery = {name: channel_controls.read(storage_fn(), tenant, name)['mode'] for name in channel_controls.CHANNELS}
-        response = jsonify(**readiness(get_container(), tenant), delivery=delivery)
+        # Use the exact base against which the inbound signatures are verified.
+        from service.whatsapp_configuration import public_origin
+        origin = public_origin(get_container().settings)
+        setup = {name: f'{origin}/channels/phone/{name}' for name in ('incoming', 'status')} if origin else {}
+        response = jsonify(**readiness(get_container(), tenant), delivery=delivery, phone_setup=setup)
         response.headers['Cache-Control'] = 'no-store'
         return response
 

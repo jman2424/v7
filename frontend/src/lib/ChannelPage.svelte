@@ -20,6 +20,7 @@
   $: panes=(channel==='whatsapp'?['setup','settings','share','test']:channel==='email'?['setup','settings','campaigns','test','activity']:['setup','settings','test','activity','quality']).filter(item=>(item!=='test'||canTest)&&(item!=='campaigns'||canManage)&&(item!=='settings'||channel!=='whatsapp'||canReadSettings)) as Pane[];
   let pane:Pane='setup';
   let testOpened=false,campaignsOpened=false;
+  let whatsappSenders:string[]=[];
   let page:HTMLElement;
   $: if(panel)open(panel==='review'?'activity':panel);
   function open(name:string){
@@ -53,8 +54,8 @@
   <nav class="panes" aria-label="Channel views">{#each panes as item}<button type="button" class:active={pane===item} aria-pressed={pane===item} on:click={()=>open(item)}>{labels[item]}</button>{/each}</nav>
 
   {#if channel==='whatsapp'}
-    <div data-pane="setup" hidden={pane!=='setup'}>{#await import('./WhatsAppConnection.svelte')}<p role="status">Loading…</p>{:then connection}<svelte:component this={connection.default} {ownerSetup} {tenant} {csrf} {apiPrefix}/>{:catch}<p role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
-    <div data-pane="share" hidden={pane!=='share'}>{#await import('./WhatsAppQr.svelte') then share}<svelte:component this={share.default} {tenant} {csrf} {apiPrefix}/>{:catch}<p role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
+    <div data-pane="setup" hidden={pane!=='setup'}>{#await import('./WhatsAppConnection.svelte')}<p role="status">Loading…</p>{:then connection}<svelte:component this={connection.default} {ownerSetup} {tenant} {csrf} {apiPrefix} {canTest} {open} bind:whatsappSenders/>{:catch}<p role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
+    <div data-pane="share" hidden={pane!=='share'}>{#await import('./WhatsAppQr.svelte') then share}<svelte:component this={share.default} {tenant} {csrf} {apiPrefix} {whatsappSenders}/>{:catch}<p role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>
     {#if canReadSettings}<div data-pane="settings" hidden={pane!=='settings'}>{#await import('./MessageLimit.svelte') then limit}<svelte:component this={limit.default} {tenant} {csrf} channel="whatsapp" canEdit={canManage} {apiPrefix}/>{:catch}<p role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}</div>{/if}
   {:else}
     {#await import('./BusinessHub.svelte')}<p role="status">Loading…</p>{:then hub}<svelte:component this={hub.default} {channel} {pane} initialReview={panel==='review'} {ownerSetup} {billingHref} showRules={false} {tenant} {csrf} {isPlatform} {canManage} {apiPrefix} on:open={(event)=>open(event.detail)}/>{:catch}<p role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}
