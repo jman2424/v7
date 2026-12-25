@@ -5,6 +5,17 @@
  import {base} from './consoleBase';
  import {sectionHref,workspaceHref} from './workspaceArchitecture';
  import BillingOverview from './BillingOverview.svelte';
+ import {
+   buildFlaggedApplications,
+   buildFlaggedKnowledge,
+   buildFlaggedOperations,
+   buildFlaggedTakeovers,
+   combineFlaggedItems,
+   reviewSources,
+   reviewSummary,
+   type FlaggedReviewItem,
+   type ReviewCategory
+ } from './homeReview';
  export let tenant:string;
  export let name:string;
  export let activation:{active:boolean;status:string}|null;
@@ -12,6 +23,8 @@
  export let canDraft=false;
  export let activityReady=false,activityLoading=false;
  export let permissions:string[]=[];
+ export let isPlatform=false;
+ export let isOwner=false;
  export let apiPrefix='';
  export let refreshActivity:()=>void;
  export let insights:{channelActivity:HomeChannelActivity[];kpis:{inbound:number;sessions:number;leads:number};sales_funnel:{active:number;won:number;handoffs:number};leads:{lead_id:string;name?:string|null;phone?:string|null;status:string;updated_utc:string}[]};
@@ -37,6 +50,92 @@
  let checklistLoaded = false;
  const setupController = new AbortController();
 
+ let reviewItems: FlaggedReviewItem[] = [];
+ let reviewLoading = false;
+ let reviewLoaded = false;
+ let reviewPartialError = false;
+ let reviewFilter: 'all' | ReviewCategory = 'all';
+ let reviewExpanded = false;
+ let reviewGeneration = 0;
+ let reviewController: AbortController | null = null;
+
+ $: canSeeOperations = isOwner || isPlatform;
+ $: canSeeApplications = isPlatform;
+ $: canSeeKnowledge = may('offerings.read');
+ $: canSeeTakeovers = may('conversations.read');
+ $: canSeeReviewQueue = canSeeOperations || canSeeApplications || canSeeKnowledge || canSeeTakeovers;
+
+ async function readJson(url: string, signal: AbortSignal) {
+   const response = await fetch(url, {
+     credentials: 'same-origin',
+     cache: 'no-store',
+     signal
+   });
+   if (!response.ok) return { ok: false as const, status: response.status, data: null };
+   const data = await response.json().catch(() => null);
+   return { ok: true as const, status: response.status, data };
+ }
+
+ async function loadReviewQueue() {
+   if (!canSeeReviewQueue) {
+     reviewItems = [];
+     reviewLoaded = true;
+     reviewLoading = false;
+     return;
+   }
+   const current = ++reviewGeneration;
+   reviewController?.abort();
+   const controller = new AbortController();
+   reviewController = controller;
+   reviewLoading = true;
+   reviewPartialError = false;
+   try {
+     const results = await Promise.all(reviewSources(tenant, {
+       operations: canSeeOperations, applications: canSeeApplications,
+       knowledge: canSeeKnowledge, takeovers: canSeeTakeovers
+     }).map(async source => ({
+       kind: source.kind,
+       ...await readJson(apiPrefix + source.path, controller.signal).catch(() => ({ ok: false as const, status: 0, data: null }))
+     })));
+     if (controller.signal.aborted || current !== reviewGeneration) return;
+     const groups: FlaggedReviewItem[][] = [];
+     let hadError = false;
+     for (const { kind, ok, status, data } of results) {
+       if (ok && kind === 'operations' && Array.isArray(data?.operations)) groups.push(buildFlaggedOperations(data.operations, base, tenant));
+       else if (ok && kind === 'applications' && Array.isArray(data?.applications)) groups.push(buildFlaggedApplications(data.applications, base, tenant));
+       else if (ok && kind === 'knowledge' && Array.isArray(data?.issues)) groups.push(buildFlaggedKnowledge(data.issues, base, tenant));
+       else if (ok && kind === 'takeovers' && data && typeof data === 'object') groups.push(buildFlaggedTakeovers(data, base, tenant));
+       // A queue this person may not open is not a failed check.
+       else if (status !== 403) hadError = true;
+     }
+     reviewItems = combineFlaggedItems(groups);
+     reviewPartialError = hadError;
+     if (reviewFilter !== 'all' && !reviewItems.some(item => item.category === reviewFilter)) {
+       reviewFilter = 'all';
+     }
+   } finally {
+     if (!controller.signal.aborted && current === reviewGeneration) {
+       reviewLoading = false;
+       reviewLoaded = true;
+     }
+   }
+ }
+
+ $: reviewCategoryCounts = {
+   enquiry: reviewItems.filter(item => item.category === 'enquiry').length,
+   application: reviewItems.filter(item => item.category === 'application').length,
+   knowledge: reviewItems.filter(item => item.category === 'knowledge').length,
+   chat: reviewItems.filter(item => item.category === 'chat').length
+ };
+ $: activeReviewCategories = ([
+   { id: 'enquiry' as const, label: 'Enquiries', count: reviewCategoryCounts.enquiry },
+   { id: 'application' as const, label: 'Applications', count: reviewCategoryCounts.application },
+   { id: 'knowledge' as const, label: 'Knowledge', count: reviewCategoryCounts.knowledge },
+   { id: 'chat' as const, label: 'Live chats', count: reviewCategoryCounts.chat }
+ ]).filter(cat => cat.count > 0);
+ $: filteredReviewItems = reviewFilter === 'all' ? reviewItems : reviewItems.filter(item => item.category === reviewFilter);
+ $: visibleReviewItems = reviewExpanded ? filteredReviewItems : filteredReviewItems.slice(0, 6);
+
  async function readSetup(path: string) {
    const response = await fetch(`${apiPrefix}/admin/api/${path}?tenant=${encodeURIComponent(tenant)}`, {
      credentials: 'same-origin',
@@ -48,6 +147,7 @@
  }
 
  onMount(async () => {
+   void loadReviewQueue();
    if (!may('business_settings.read') && !may('offerings.read')) {
      checklistLoaded = true;
      return;
@@ -83,6 +183,7 @@
  });
 
  onDestroy(() => setupController.abort());
+ onDestroy(() => reviewController?.abort());
 
  $: testedDone = activityReady ? (insights.kpis.inbound > 0 || insights.kpis.sessions > 0) : false;
  $: showSetupChecklist = may('business_settings.read');
@@ -170,6 +271,103 @@
   {/if}
  </div>
 </section>
+
+{#if canSeeReviewQueue}
+ <section class="review-panel" aria-labelledby="home-review-title" aria-busy={reviewLoading}>
+  <header class="review-head">
+   <div class="review-head-copy">
+    <div class="review-title-row">
+     <h3 id="home-review-title">{$t('Flagged for review')}</h3>
+     {#if reviewLoaded}
+      <span class="review-count-pill" class:has-items={reviewItems.length > 0 || reviewPartialError} aria-live="polite">
+       {reviewSummary(reviewItems.length, reviewPartialError)}
+      </span>
+     {/if}
+    </div>
+    <p>{$t(reviewItems.length > 0
+      ? 'Customer enquiries, applications, live chats and knowledge checks waiting for your decision.'
+      : 'Enquiries, knowledge checks and handoffs that need a person appear here automatically.')}</p>
+   </div>
+   <button class="review-refresh" type="button" disabled={reviewLoading} on:click={loadReviewQueue}>
+    {$t(reviewLoading ? 'Checking…' : 'Refresh')}
+   </button>
+  </header>
+
+  {#if reviewPartialError && reviewItems.length > 0}
+   <p class="review-partial" role="status">{$t('Some review queues could not be reached right now. Refresh to check again.')}</p>
+  {/if}
+
+  {#if activeReviewCategories.length > 1}
+   <div class="review-filters" role="group" aria-label={$t('Filter flagged items')}>
+    <button type="button" class:active={reviewFilter === 'all'} aria-pressed={reviewFilter === 'all'} on:click={() => { reviewFilter = 'all'; reviewExpanded = false; }}>
+     {$t('All')} <span>{reviewItems.length}</span>
+    </button>
+    {#each activeReviewCategories as cat}
+     <button type="button" class:active={reviewFilter === cat.id} aria-pressed={reviewFilter === cat.id} on:click={() => { reviewFilter = cat.id; reviewExpanded = false; }}>
+      {$t(cat.label)} <span>{cat.count}</span>
+     </button>
+    {/each}
+   </div>
+  {/if}
+
+  {#if reviewLoading && !reviewLoaded}
+   <div class="review-skeleton" aria-hidden="true">
+    <div class="skel-row"><span class="skel-icon"></span><div class="skel-lines"><span class="skel-line wide"></span><span class="skel-line"></span></div><span class="skel-btn"></span></div>
+    <div class="skel-row"><span class="skel-icon"></span><div class="skel-lines"><span class="skel-line wide"></span><span class="skel-line"></span></div><span class="skel-btn"></span></div>
+   </div>
+  {:else if filteredReviewItems.length > 0}
+   <ul class="review-list">
+    {#each visibleReviewItems as item (item.id)}
+     <li class="review-row">
+      <span class="review-icon" data-tone={item.tone} aria-hidden="true">
+       {#if item.category === 'application'}
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+       {:else if item.category === 'knowledge'}
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+       {:else if item.category === 'chat'}
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-5.1A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+       {:else}
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+       {/if}
+      </span>
+      <div class="review-body">
+       <div class="review-row-head">
+        <strong>{item.title}</strong>
+        <span class="review-badge" data-tone={item.tone}>{item.badge}</span>
+       </div>
+       <p class="review-detail">{item.detail}</p>
+       {#if item.meta}<span class="review-meta">{item.meta}</span>{/if}
+      </div>
+      <a class="review-action" href={item.href} data-sveltekit-reload={item.reload || undefined}>{$t(item.action)} <span aria-hidden="true">→</span></a>
+     </li>
+    {/each}
+   </ul>
+   {#if filteredReviewItems.length > 6}
+    <div class="review-foot">
+     <button type="button" class="review-toggle" on:click={() => { reviewExpanded = !reviewExpanded; }}>
+      {reviewExpanded ? $t('Show fewer') : `Show all ${filteredReviewItems.length} flagged items`}
+     </button>
+    </div>
+   {/if}
+  {:else}
+   <div class="review-empty">
+    <p>{$t(reviewPartialError ? 'Some review queues could not be reached right now. Refresh to check again.' : 'Nothing is flagged for review right now.')}</p>
+    <div class="review-empty-links">
+     {#if canSeeOperations}
+      <a href={workspaceHref(base,'channels','email',tenant,'review')}>{$t('Email queue')}</a>
+      <a href={workspaceHref(base,'channels','phone',tenant,'review')}>{$t('Phone queue')}</a>
+     {/if}
+     {#if canSeeApplications}
+      <a href={workspaceHref(base,'platform','applications',tenant)}>{$t('Applications')}</a>
+     {/if}
+     {#if canSeeTakeovers}
+      <a href={sectionHref(base,'conversations',tenant)}>{$t('Conversations')}</a>
+     {/if}
+    </div>
+   </div>
+  {/if}
+ </section>
+{/if}
 
 {#if showSetupChecklist}
  {#if allStepsDone}
@@ -316,6 +514,61 @@
  .cta-outline:hover{background:var(--v7-brand-deep);border-color:var(--v7-mint)}
  .cta-signal:focus-visible,.cta-outline:focus-visible{outline:3px solid var(--v7-signal);outline-offset:3px}
 
+ .review-panel{margin-block-end:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);overflow:hidden}
+ .review-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding-block:20px 16px;padding-inline:24px;border-block-end:1px solid var(--v7-line)}
+ .review-head-copy{display:grid;gap:4px;min-width:0}
+ .review-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+ .review-head h3{margin:0;font-size:var(--v7-text-lg);font-weight:600;letter-spacing:-.02em;color:var(--v7-ink)}
+ .review-head p{margin:0;font-size:var(--v7-text-sm);color:var(--v7-muted);line-height:1.55;max-width:64ch}
+ .review-count-pill{display:inline-flex;align-items:center;padding-block:3px;padding-inline:10px;border-radius:var(--v7-radius-pill);font-size:var(--v7-text-xs);font-weight:650;font-variant-numeric:tabular-nums;background:var(--v7-mint-soft);border:1px solid var(--v7-mint-line);color:var(--v7-on-mint)}
+ .review-count-pill.has-items{background:var(--v7-warning-soft);border-color:var(--v7-warning-line);color:var(--v7-warning-ink)}
+ .review-refresh{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-block:8px;padding-inline:14px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font-size:var(--v7-text-xs);font-weight:600;cursor:pointer;transition:background-color .15s var(--v7-ease-out),border-color .15s var(--v7-ease-out)}
+ .review-refresh:hover:not(:disabled){background:var(--v7-soft);border-color:var(--v7-accent)}
+
+ .review-filters{display:flex;flex-wrap:wrap;gap:8px;padding-block:12px;padding-inline:24px;border-block-end:1px solid var(--v7-line);background:var(--v7-canvas)}
+ .review-filters button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding-block:6px;padding-inline:12px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-pill);background:var(--v7-surface);color:var(--v7-ink-soft);font-size:var(--v7-text-xs);font-weight:600;cursor:pointer;transition:background-color .14s var(--v7-ease-out),border-color .14s var(--v7-ease-out),color .14s var(--v7-ease-out)}
+ .review-filters button span{font-variant-numeric:tabular-nums;opacity:.85}
+ .review-filters button:hover{border-color:var(--v7-accent);color:var(--v7-ink)}
+ .review-filters button.active{background:var(--v7-mint-soft);border-color:var(--v7-mint-line);color:var(--v7-on-mint)}
+
+ .review-partial{margin:0;padding-block:12px;padding-inline:24px;border-block-end:1px solid var(--v7-line);background:var(--v7-warning-soft);color:var(--v7-warning-ink);font-size:var(--v7-text-sm)}
+ .review-list{list-style:none;margin:0;padding:0}
+ .review-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px 16px;padding-block:16px;padding-inline:24px;transition:background-color .14s var(--v7-ease-out)}
+ .review-row + .review-row{border-block-start:1px solid var(--v7-line)}
+ .review-row:hover{background:color-mix(in srgb,var(--v7-soft) 55%,var(--v7-surface))}
+ .review-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:var(--v7-radius-control);border:1px solid var(--v7-warning-line);background:var(--v7-warning-soft);color:var(--v7-warning-ink);flex:none}
+ .review-icon[data-tone='danger']{border-color:color-mix(in srgb,var(--v7-danger) 35%,var(--v7-line));background:color-mix(in srgb,var(--v7-danger) 12%,var(--v7-surface));color:var(--v7-danger)}
+ .review-body{min-width:0;display:grid;gap:4px}
+ .review-row-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .review-row-head strong{font-size:var(--v7-text-sm);font-weight:650;color:var(--v7-ink);overflow-wrap:anywhere}
+ .review-badge{display:inline-flex;align-items:center;padding-block:2px;padding-inline:9px;border-radius:var(--v7-radius-pill);font-size:var(--v7-text-xs);font-weight:600;line-height:1.45;border:1px solid var(--v7-warning-line);background:var(--v7-warning-soft);color:var(--v7-warning-ink)}
+ .review-badge[data-tone='danger']{border-color:color-mix(in srgb,var(--v7-danger) 35%,var(--v7-line));background:color-mix(in srgb,var(--v7-danger) 12%,var(--v7-surface));color:var(--v7-danger)}
+ .review-detail{margin:0;font-size:var(--v7-text-xs);line-height:1.55;color:var(--v7-ink-soft);max-width:68ch;overflow-wrap:anywhere}
+ .review-meta{font-size:var(--v7-text-xs);color:var(--v7-muted);overflow-wrap:anywhere}
+ .review-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:132px;padding-block:8px;padding-inline:14px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font-size:var(--v7-text-sm);font-weight:600;text-decoration:none;white-space:nowrap;transition:background-color .15s var(--v7-ease-out),border-color .15s var(--v7-ease-out),color .15s var(--v7-ease-out)}
+ .review-action:hover{background:var(--v7-tint);border-color:var(--v7-accent);color:var(--v7-link)}
+
+ .review-foot{padding-block:12px;padding-inline:24px;border-block-start:1px solid var(--v7-line);display:flex;justify-content:flex-start}
+ .review-toggle{min-height:44px;padding-block:8px;padding-inline:14px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-link);font-size:var(--v7-text-xs);font-weight:650;cursor:pointer}
+ .review-toggle:hover{background:var(--v7-soft);border-color:var(--v7-accent)}
+
+ .review-empty{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;padding-block:16px;padding-inline:24px}
+ .review-empty p{margin:0;font-size:var(--v7-text-sm);color:var(--v7-muted)}
+ .review-empty-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ .review-empty-links a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--v7-text-xs);font-weight:600;color:var(--v7-link);text-decoration:none}
+ .review-empty-links a:hover{text-decoration:underline}
+
+ .review-skeleton{padding-block:8px}
+ .skel-row{display:grid;grid-template-columns:36px minmax(0,1fr) 124px;align-items:center;gap:16px;padding-block:14px;padding-inline:24px}
+ .skel-row + .skel-row{border-block-start:1px solid var(--v7-line)}
+ .skel-icon,.skel-line,.skel-btn{display:block;border-radius:var(--v7-radius-control);background:var(--v7-soft);animation:v7-skel 1.4s ease-in-out infinite}
+ .skel-icon{width:36px;height:36px}
+ .skel-lines{display:grid;gap:8px}
+ .skel-line{height:12px;width:55%}
+ .skel-line.wide{height:14px;width:78%}
+ .skel-btn{height:38px;width:124px}
+ @keyframes v7-skel{0%,100%{opacity:.55}50%{opacity:1}}
+
  .setup-checklist{margin-block-end:24px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);background:var(--v7-surface);overflow:hidden}
  .checklist-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding-block:20px 16px;padding-inline:24px;border-block-end:1px solid var(--v7-line)}
  .checklist-head h3{margin:0;font-size:var(--v7-text-lg);font-weight:600;letter-spacing:-.02em;color:var(--v7-ink)}
@@ -402,8 +655,8 @@
  .empty{text-align:center;padding-block:24px;padding-inline:12px}
  .empty h4{margin:0;font-size:var(--v7-text-sm);color:var(--v7-ink)}
  a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--v7-focus);outline-offset:2px}
- @media(prefers-reduced-motion:reduce){.cta-signal,.cta-outline,.channel-row,.step-action,.checklist-row{transition:none}.cta-signal:hover{transform:none}}
+ @media(prefers-reduced-motion:reduce){.cta-signal,.cta-outline,.channel-row,.step-action,.checklist-row,.review-row,.review-action,.review-refresh,.review-filters button{transition:none}.cta-signal:hover{transform:none}.skel-icon,.skel-line,.skel-btn{animation:none}}
  @media(max-width:1100px){.home-layout{grid-template-columns:1fr}.home-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
- @media(max-width:720px){.checklist-row{grid-template-columns:auto minmax(0,1fr);padding-inline:18px}.step-action{grid-column:1/-1;width:100%}.checklist-head,.setup-complete>summary{padding-inline:18px}}
+ @media(max-width:720px){.checklist-row,.review-row{grid-template-columns:auto minmax(0,1fr);padding-inline:18px}.step-action,.review-action{grid-column:1/-1;width:100%}.checklist-head,.setup-complete>summary,.review-head,.review-filters,.review-empty,.review-foot,.skel-row{padding-inline:18px}.skel-row{grid-template-columns:36px minmax(0,1fr)}.skel-btn{display:none}}
  @media(max-width:600px){.welcome-field{padding-block:22px;padding-inline:20px}.home-layout,.home-main,.home-side{gap:16px}.home-side{grid-template-columns:1fr}.overview-metrics{gap:8px}.overview-metrics>div{padding-block:14px;padding-inline:12px}.overview-metrics strong{font-size:var(--v7-text-2xl)}.home-panel,.channels-strip{padding:18px}}
 </style>
