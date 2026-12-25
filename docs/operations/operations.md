@@ -219,8 +219,9 @@ setup is verified.
 
 New email and phone work wakes its queue immediately. When nothing is happening,
 each queue and the application-mail loop check the database every 15 seconds for
-retries and interrupted jobs. `/ready` queries the database on every probe but
-re-reads the catalogue at most every five minutes. Idle checks count towards the
+retries and interrupted jobs. `/ready` queries the database unless other work got
+an answer from it in the last 15 seconds, and re-reads the catalogue at most every
+five minutes. A database failure is therefore reported within about 15 seconds. Idle checks count towards the
 database provider's transfer allowance, so keep new loops slow and wake them instead.
 
 WhatsApp replies are generated in the webhook request on the current

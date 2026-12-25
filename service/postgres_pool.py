@@ -9,6 +9,12 @@ import time
 
 _pools = {}
 _lock = RLock()
+_last_answer = 0.0
+
+
+def answered_within(seconds):
+    """True when a pooled transaction committed recently and none has failed since."""
+    return bool(_last_answer) and time.monotonic() - _last_answer < seconds
 
 
 def close_pools():
@@ -24,6 +30,7 @@ atexit.register(close_pools)
 
 @contextmanager
 def connection(dsn, ca_file, *, initialize):
+    global _last_answer
     import psycopg
     enabled = os.getenv('V7_POSTGRES_POOL_ENABLED', 'true' if os.getenv('RENDER') == 'true' else 'false') == 'true'
     # Gunicorn preloads the application in its master. Never create pool
@@ -69,8 +76,10 @@ def connection(dsn, ca_file, *, initialize):
                      elapsed_ms=round((time.monotonic()-scope_started)*1000, 2))
                 ready = True
                 yield db
+            _last_answer = time.monotonic()
             return
         except psycopg.Error:
+            _last_answer = 0.0
             # Only the read-only initializer has run. Never replay anything
             # after yield, including a lost COMMIT acknowledgement or a caller
             # error: that could duplicate a payment, audit or history write.
@@ -80,6 +89,7 @@ def connection(dsn, ca_file, *, initialize):
                 continue
             raise
         except Exception as exc:
+            _last_answer = 0.0
             # Never log DSNs, credentials or arbitrary database error text.
             from service.chat_diagnostics import emit
             emit('db_connection', outcome='failed', error_type=type(exc).__name__)
