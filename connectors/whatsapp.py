@@ -8,11 +8,13 @@ Supports:
 Provides:
 - parse_inbound(payload) -> list[dict]
 - send_reply(event, reply, settings) -> None  (Cloud API only)
+- send_twilio(sender, recipient, reply, account, settings) -> message SID
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 from threading import BoundedSemaphore, Thread
 from typing import Any, Dict, List
@@ -20,11 +22,13 @@ from typing import Any, Dict, List
 import requests
 
 from app.config import Settings
-from service.whatsapp_configuration import valid_meta_api_url
+from service.whatsapp_configuration import setup_urls, twilio_token, valid_meta_api_url
 
 logger = logging.getLogger("WhatsAppConnector")
 _typing_slots = BoundedSemaphore(4)
 _SAFE_PHONE_ID = re.compile(r"[A-Za-z0-9_-]{1,128}\Z", re.ASCII)
+_TWILIO_ACCOUNT = re.compile(r"AC[0-9a-fA-F]{32}\Z", re.ASCII)
+_TWILIO_ADDRESS = re.compile(r"whatsapp:\+[0-9]{5,20}\Z", re.ASCII)
 
 
 class DeliveryError(RuntimeError):
@@ -293,4 +297,40 @@ def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> str 
         return reference if isinstance(reference, str) else None
     except (ValueError, TypeError, KeyError, IndexError, AttributeError):
         # An accepted POST must never be resent just because its receipt was missing.
+        return None
+
+
+def send_twilio(sender: str, recipient: str, reply: str, *, account: str, settings: Settings) -> str | None:
+    """Send a message outside a webhook response, from the business's own Twilio number.
+
+    AI replies answer the webhook with TwiML. A staff reply is written later, so it
+    needs Twilio's Messages API. ``account`` comes from the signed inbound webhook.
+    """
+    configured = os.getenv("TWILIO_ACCOUNT_SID", "")
+    if (not _TWILIO_ACCOUNT.fullmatch(account) or (configured and configured != account)
+            or not _TWILIO_ADDRESS.fullmatch(sender) or not _TWILIO_ADDRESS.fullmatch(recipient)):
+        raise ValueError("Invalid Twilio message route")
+    key, secret = os.getenv("TWILIO_API_KEY", ""), os.getenv("TWILIO_API_SECRET", "")
+    auth = (key, secret) if key and secret else (account, twilio_token(settings))
+    if not auth[1]:
+        raise RuntimeError("WhatsApp send configuration missing")
+    data = {"From": sender, "To": recipient, "Body": reply}
+    callback = setup_urls(settings)["status_callback_url"]
+    if callback:
+        data["StatusCallback"] = callback
+    try:
+        resp = requests.post(f"https://api.twilio.com/2010-04-01/Accounts/{account}/Messages.json",
+                             auth=auth, data=data, timeout=8, allow_redirects=False)
+    except requests.ConnectTimeout:
+        raise DeliveryError('provider_timeout') from None
+    except requests.RequestException:
+        raise DeliveryError('provider_unknown', uncertain=True) from None
+    if not 200 <= resp.status_code < 300:
+        logger.warning("WA stage=provider_send source=twilio outcome=rejected status=%d", resp.status_code)
+        raise DeliveryError('provider_rejected', uncertain=resp.status_code >= 500 or resp.status_code == 408)
+    logger.info("WA stage=provider_send source=twilio outcome=accepted status=%d", resp.status_code)
+    try:
+        reference = resp.json()['sid']
+        return reference if isinstance(reference, str) else None
+    except (ValueError, TypeError, KeyError):
         return None

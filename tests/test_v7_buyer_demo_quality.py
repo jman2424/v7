@@ -30,11 +30,12 @@ def _ask(handler, message, session=None):
     return handler.handle(message, SimpleNamespace(tenant='VERTEX', channel='web'), session or {})
 
 
-def test_01_never_invents_live_human_takeover(client, monkeypatch):
+def test_01_states_staff_takeover_with_its_plans_and_limits(client, monkeypatch):
     with client.application.app_context():
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, 'Can my receptionist join the same chat and take over live?')
-        assert res['reply'].startswith('No — V7 does not offer live chat takeover')
+        assert res['reply'].startswith('Yes — on Business and Scale')
+        assert 'On Starter: not included' in res['reply'] and 'within 24 hours' in res['reply']
         assert 'contact details' in res['reply'] or 'callback request' in res['reply']
         assert res['actions'] == [{
             'type': 'navigate',
@@ -285,9 +286,9 @@ def test_23_combined_boiler_quote_callback_and_receptionist_takeover(client, mon
             handler,
             'Can it take a boiler quote request for a callback, and could a receptionist join the chat?',
         )
-        assert 'Yes — once you turn on quote or callback requests' in res['reply']
+        assert 'once you turn on quote or callback requests' in res['reply']
         assert 'Sales & Customers' in res['reply']
-        assert 'No — V7 does not offer live chat takeover' in res['reply']
+        assert 'on Business and Scale your team can take over the chat' in res['reply']
         assert res['actions'][0]['url'] == 'https://vertex-seven.com/#enquiry-example'
 
 
@@ -379,7 +380,7 @@ def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypat
         assert fixed_reply.startswith('Scale (£349/month')
         assert fixed_actions == [{'type': 'navigate', 'label': 'Apply for V7', 'url': 'https://vertex-seven.com/console/?apply=1'}]
 
-        # 3) LLM inventing live chat takeover is caught and corrected.
+        # 3) Promising takeover without its plan, or denying it, is corrected.
         no_takeover, no_takeover_actions = pok.enforce_platform_reply(
             'VERTEX',
             'Can staff join?',
@@ -388,7 +389,12 @@ def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypat
             [],
             destinations,
         )
-        assert no_takeover.startswith('No — V7 does not offer live chat takeover')
+        assert no_takeover.startswith('On Business and Scale, your staff can take over')
+        denied, _ = pok.enforce_platform_reply(
+            'VERTEX', 'Can staff join?', 'V7 does not offer live chat takeover.', [], [], destinations)
+        assert denied == no_takeover
+        stale = {'faq:1': 'V7 does not offer live chat takeover.', 'faq:2': 'Staff can take over a chat on Business.'}
+        assert list(pok.sanitize_platform_knowledge('VERTEX', stale)[0]) == ['faq:2']
         assert no_takeover_actions[0]['url'] == 'https://vertex-seven.com/contact'
 
         # 4) LLM ignoring £5 AI credit hard limit is caught and corrected.

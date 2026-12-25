@@ -277,9 +277,18 @@ def install_rate_limit(app, settings):
         general_rate = max(1, settings.RATE_LIMIT_PER_MIN)
         general_capacity = general_rate + max(0, settings.RATE_LIMIT_BURST)
         limits = [((ip, "request"), general_rate, general_capacity)]
+        if request.path == "/chat/updates" or (request.method == "GET" and request.path.startswith("/admin/api/takeover")):
+            # Open chats check for new messages every few seconds. Their own bucket
+            # keeps that from using up the allowance for sending messages.
+            limits = [((ip, "live_updates"), 150, 200)]
         key, rate, capacity = (ip, "login"), 5, 5
         if not login and request.path in {"/chat_api", "/chat/actions", "/chat/booking", "/chat/transcribe", "/chat/navigation-click"}:
             key, rate, capacity = (ip, "public_chat"), 30, 40
+        elif request.path.startswith("/admin/api/takeover") or request.path == "/chat/updates":
+            # Staff answering several customers write more often than settings change.
+            key, rate, capacity = (ip, "takeover"), 40, 60
+            if request.method == "GET" or request.path == "/chat/updates":
+                key = None
         elif not login and request.path.startswith(("/analytics", "/admin/api/")) and request.method == "GET":
             key, rate, capacity = (ip, "analytics"), 30, 40
         elif not login and request.method in {"POST", "PUT", "PATCH", "DELETE"} and request.path.startswith(("/admin", "/files", "/business-applications", "/billing/ai-budget")):
@@ -317,7 +326,7 @@ def install_csrf(app, settings):
         if request.method == 'POST' and request.path.startswith('/sync/hooks/'):
             return  # Verified with the data source's own signing secret.
         # Webhooks and chat have separate authentication.
-        if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint in {'vertex_api', 'meta_social'}:
+        if request.path in {"/chat_api", "/chat/actions", "/chat/transcribe", "/chat/navigation-click", "/chat/performance", "/chat/updates", "/whatsapp/webhook", "/whatsapp/status", "/catalog_webhook", "/billing/stripe/webhook", "/mcp", "/oauth/token"} or request.blueprint in {'vertex_api', 'meta_social'}:
             return
         if _is_stateless_public_get():
             return

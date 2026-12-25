@@ -7,7 +7,7 @@
   {% set _wstyle = branding.widget.style if branding and branding.widget and branding.widget.style else 'midnight' %}
   {% set _wdyn = branding.widget.dynamic_theme if branding and branding.widget and branding.widget.dynamic_theme else false %}
   <meta name="color-scheme" content="{{ 'light dark' if _wdyn else ('dark' if _wstyle in ('midnight', 'neon', 'glass') else 'light') }}" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/widget.css', v='20261210darkfix') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/widget.css', v='20261224team') }}" />
   {% if branding and branding.favicon %}
   <link rel="icon" href="{{ branding.favicon }}" />
   {% else %}{% include 'platform_favicons.html' %}{% endif %}
@@ -53,6 +53,7 @@
     </section>
 
     <footer class="widget__composer">
+      <p id="chat-handover" class="widget__handover" role="status" aria-live="polite" hidden></p>
       <section id="chat-clear-confirmation" class="widget__clear-confirmation" aria-label="Clear conversation" hidden>
         <p>Start a fresh chat? This clears this conversation from open tabs in this browser. It does not cancel submitted requests or delete the business’s saved records.</p>
         <button id="chat-clear-confirm" type="button" class="widget__secondary-button">Clear conversation</button>
@@ -63,7 +64,7 @@
         <button id="chat-send" type="submit" class="btn">Send</button>
         <button id="dictate" type="button" class="widget__microphone" aria-label="Start microphone dictation" aria-pressed="false" aria-describedby="voice-status voice-help" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></svg><span id="dictate-label">Microphone</span></button>
       </form>
-      <p id="chat-privacy" class="widget__privacy">You are chatting with an AI assistant. Chats are saved for this business to review. Replies may be AI-generated and can contain mistakes. <a href="{{ url_for('privacy_pages.privacy_page') }}" target="_blank" rel="noopener noreferrer">V7 privacy</a>{% if business_privacy_url %} · <a href="{{ business_privacy_url }}" target="_blank" rel="noopener noreferrer">Business privacy</a>{% endif %}</p>
+      <p id="chat-privacy" class="widget__privacy">You are chatting with an AI assistant.{% if team_updates %} If a person from the team replies, their messages are labelled.{% endif %} Chats are saved for this business to review. Replies may be AI-generated and can contain mistakes. <a href="{{ url_for('privacy_pages.privacy_page') }}" target="_blank" rel="noopener noreferrer">V7 privacy</a>{% if business_privacy_url %} · <a href="{{ business_privacy_url }}" target="_blank" rel="noopener noreferrer">Business privacy</a>{% endif %}</p>
       <p id="chat-status" role="status" aria-live="polite"></p>
       {% if booking_url or team_support_url %}<div class="msg__actions">{% if booking_url %}<a class="widget__navigation" href="{{ booking_url }}" target="_blank" rel="noopener noreferrer">Book here</a>{% endif %}{% if team_support_url %}<a class="widget__navigation" href="{{ team_support_url }}" target="_blank" rel="noopener noreferrer">Contact the team</a>{% endif %}</div>{% endif %}
       <div class="widget__voice-options"><label><input id="read-aloud" type="checkbox" /> Read new replies aloud</label><button id="stop-speaking" type="button" class="widget__listen" hidden>Stop audio</button><button id="chat-clear" type="button" class="widget__clear" aria-controls="chat-clear-confirmation" aria-expanded="false">Clear conversation</button></div>
@@ -82,6 +83,7 @@
       actionsEndpoint: {{ url_for('conversion.get_chat_actions')|tojson }},
       navigationClickEndpoint: {{ url_for('webchat.navigation_click')|tojson }},
       performanceEndpoint: {{ url_for('webchat.chat_performance')|tojson }},
+      teamUpdatesEndpoint: {{ (url_for('webchat.chat_updates') if team_updates|default(false) else '')|tojson }},
       streaming: true,
       parentOrigins: {{ g.chat_origins|default([])|tojson }},
       theme: {{ (branding.theme if branding and branding.theme else {})|tojson }},
@@ -99,7 +101,7 @@
       preview: {{ preview|default(false)|tojson }}
     };
   </script>
-<script src="{{ url_for('static', filename='js/widget-session.js', v='20261030clear') }}"></script>
-<script src="{{ url_for('static', filename='js/widget.js', v='20261218controls') }}"></script>
+<script src="{{ url_for('static', filename='js/widget-session.js', v='20261224team') }}"></script>
+<script src="{{ url_for('static', filename='js/widget.js', v='20261224team') }}"></script>
 </body>
 </html>

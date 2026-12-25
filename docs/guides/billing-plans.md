@@ -3,7 +3,8 @@
 `service/plan_catalog.py` is the authoritative GBP catalog, before VAT. Starter
 is £99/month, Business £199 and Scale £349, billed monthly. Each plan lists the channels it
 includes: Starter website chat, Business adds email and WhatsApp, Scale adds
-experimental phone calling. Optional setup assistance costs £100 once on every plan. Existing Stripe contracts retain their financial terms. A new plan
+experimental phone calling. Business and Scale also include
+[staff takeover](staff-takeover.md) of website and WhatsApp chats (`staff_takeover`). Optional setup assistance costs £100 once on every plan. Existing Stripe contracts retain their financial terms. A new plan
 is selected by an authenticated business owner or platform administrator.
 
 ## Billing and activation

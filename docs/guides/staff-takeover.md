@@ -1,0 +1,44 @@
+# Staff takeover
+
+On Business and Scale, a person can take a website or WhatsApp chat from the AI,
+reply in that same chat, and hand it back.
+
+## For owners
+
+1. Open **Conversations** and choose a chat from the last 24 hours.
+2. Select **Take over**. The AI goes silent at once, including for a reply it was
+   already writing. **Take over all chats** does this for every website and
+   WhatsApp chat, including new ones.
+3. Write your reply. The customer sees that a person replied, not who.
+4. Select **Hand back to AI**. If nobody replies for 30 minutes, the AI returns by itself.
+
+Your staff cannot do this until you allow it. In **Team access**, tick **Read chats
+and reply to customers** for each person.
+
+The first person to take a chat keeps it, and others see their name. An owner can
+take a chat from a colleague. When all chats are taken over, whoever replies first
+keeps that chat.
+
+WhatsApp only allows replies within 24 hours of the customer's last message. The
+chat shows how long you have left. Customers who opted out are never messaged.
+Messages a person handles use no AI credit.
+
+A website visitor sees your reply while their chat is open, or if they come back to
+it within a day in the same browser tab.
+
+## For operators
+
+- `service/staff_takeover.py` holds the rules. `staff_takeovers` records who has a
+  chat (channel `*` means every chat) and `staff_messages` keeps replies for two
+  days. The lasting copy is in `events` with intent `staff_reply`.
+- Apply `supabase/migrations/20261224160000_staff_takeover.sql` before offering it.
+  Without the tables, chat works as before and the console says takeover is not ready.
+- Claiming and replying need the plan, `conversations.read` and
+  `conversations.reply`. Handing back never needs the plan.
+- Every takeover, reply and release is audited without its message text.
+- Replies are labelled in the widget and, on WhatsApp, in the message itself.
+- WhatsApp replies leave from the number the customer wrote to, and only while that
+  number still belongs to the business. Twilio uses the Messages API with
+  `TWILIO_API_KEY` and `TWILIO_API_SECRET`, or `TWILIO_AUTH_TOKEN`.
+- A send that a provider does not confirm is shown as unconfirmed and never retried
+  automatically.

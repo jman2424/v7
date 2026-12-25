@@ -921,6 +921,17 @@ def _widget_block(state):
     return _cors(jsonify(error='widget_unavailable', **{k: state[k] for k in ('mode','email') if k in state})), 403
 
 
+def _team_updates(tenant):
+    """Only plans with staff takeover need the open chat to check for a person's replies."""
+    from service.staff_takeover import included
+    try:
+        return included(tenant)
+    except Exception as exc:
+        from service.chat_diagnostics import emit
+        emit('chat_optional_failure', phase='team_updates', error_type=type(exc).__name__)
+        return False
+
+
 @bp.get("/chat_ui")
 def chat_ui():
     tenant = request.args.get("tenant") or get_container().settings.BUSINESS_KEY
@@ -973,6 +984,7 @@ def chat_ui():
         defer_actions=request.args.get("preload") == "1" and request.args.get("embed") == "1",
         # Appearance preview for the owner console: an inert widget that sends nothing.
         preview=preview,
+        team_updates=not preview and _team_updates(tenant),
         transcription_enabled=bool(os.getenv("OPENAI_API_KEY", "").strip()),
         transcription_token=_transcription_signer().dumps({"tenant": tenant}),
     )
@@ -1174,6 +1186,23 @@ def chat_api():
         )
 
     handler = _get_handler(c)
+    from service import staff_takeover
+    ticket = staff_takeover.snapshot(tenant, channel, session_id)
+
+    def team_response(held):
+        """The customer's message is saved; no AI reply is sent."""
+        nonlocal completed
+        staff_takeover.remember(getattr(handler, 'memory', None), channel, session_id, 'user', text)
+        record(tenant, 'web', message_id, 'received', 'origin_checked', 'routed', 'handoff', account=tenant, started=started)
+        completed = True
+        return _cors(jsonify(
+            reply=staff_takeover.WEB_NOTICE if held.held else staff_takeover.WEB_RETURNED,
+            conversation_token=token, session_id=session_id, error=None, agent=_public_agent_payload({}), actions=[],
+            handover={'mode': 'team' if held.held else 'ai', 'turn': int(held.started)}))
+
+    if ticket.held:
+        return team_response(ticket)
+    metadata['takeover'] = ticket
 
     is_error = False
     error_code = ""
@@ -1201,6 +1230,12 @@ def chat_api():
             from service.chat_diagnostics import emit
             emit('chat_failed', phase='handler', error_type=type(exc).__name__)
             result = {"reply": "Sorry—server error.", "intent": "system_error", "entities": {}}
+
+    # Last check before anything is saved or shown: a person may have stepped in.
+    if staff_takeover.interrupted(tenant, channel, session_id, ticket):
+        if isinstance(result, dict) and result.get('reply'):
+            staff_takeover.forget_exchange(getattr(handler, 'memory', None), channel, session_id, text)
+        return team_response(staff_takeover.snapshot(tenant, channel, session_id))
 
     if not isinstance(result, dict):
         result = {"reply": "Sorry, please try again.", "intent": "system_error"}
@@ -1280,6 +1315,40 @@ def chat_api():
                             headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
         return _cors(response)
     return _cors(jsonify(payload)), 503 if is_error else 200
+
+
+@bp.route('/chat/updates', methods=['POST', 'OPTIONS'])
+def chat_updates():
+    """Staff replies for an open web chat, and whether a person or the AI is answering."""
+    data = request.get_json(silent=True) if request.method == 'POST' else request.args
+    if not isinstance(data, dict):
+        return jsonify(error='json_object_required'), 400
+    tenant = data.get('tenant')
+    if not isinstance(tenant, str):
+        return jsonify(error='invalid_tenant'), 400
+    c = _tenant_container(tenant)
+    tenant = c.settings.BUSINESS_KEY
+    _check_origin(c)
+    if request.method == 'OPTIONS':
+        return _cors(make_response('', 204))
+    state = _widget_control(c)
+    if state['mode'] != 'enabled':
+        return _widget_block(state)
+    token, after = data.get('conversation_token'), data.get('after', 0)
+    if not isinstance(token, str) or not 0 < len(token) <= 2048 or type(after) is not int or not 0 <= after < 2 ** 31:
+        return _cors(jsonify(error='invalid_conversation')), 403
+    try:
+        identity = _signer().loads(token, max_age=86400)
+    except (BadSignature, SignatureExpired):
+        return _cors(jsonify(error='conversation_expired')), 403
+    if not isinstance(identity, dict) or identity.get('tenant') != tenant or not isinstance(identity.get('id'), str):
+        return _cors(jsonify(error='invalid_conversation')), 403
+    from service import staff_takeover
+    hold, messages = staff_takeover.visitor_updates(tenant, identity['id'], after)
+    # The visitor learns that a person is replying, never which member of staff.
+    return _cors(jsonify(
+        mode='team' if hold.held else 'ai', turn=int(hold.started),
+        messages=[{'id': row['seq'], 'text': row['body']} for row in messages]))
 
 
 _timing_limit = RateLimiter(capacity=60, refill_per_sec=1)

@@ -108,7 +108,8 @@ disable it. The widget always shows the configured contact option and suggests
 it when the assistant cannot take a requested action. If no link is set and
 callbacks are enabled, the widget can suggest a callback request for the owner
 to review. Opening a link does not transfer the V7 transcript or connect a
-person inside the V7 chat.
+person inside the V7 chat. On Business and Scale, staff can instead
+[take over the chat itself](staff-takeover.md).
 
 For a business with WhatsApp already enabled, a handoff reply can include the
 same public support link. Email and phone use the existing Activity review
