@@ -244,15 +244,15 @@ def public_plan_context(tenant):
         'plans': [{'id': plan['id'], 'name': plan['name'],
                    'channels': plan['channel_summary'], 'purchasable': plan['purchasable'],
                    'monthly_pence': plan['monthly_pence'], 'setup_pence': plan['setup_pence'],
-                   **{key: plan[key] for key in ('locations', 'staff_accounts', 'analytics', 'onboarding')}}
+                   **{key: plan[key] for key in ('locations', 'staff_accounts', 'staff_takeover', 'analytics', 'onboarding')}}
                   for plan in plans],
         'channel_availability': _public_channel_summary(plans),
         'credit_pack_values': [_money(pack['credit_pence']) for pack in customer_pack_options()],
         'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off £10, £25 or £50 packs or set up a monthly scheduled AI credit payment (£10, £25 or £50/month) in AI Budget. Each purchase also charges a separate card processing fee that only covers card processing fees and is not added to the AI balance. There is no fixed message allowance. Usage depends on the selected model and tokens.',
         'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
-        'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp plus more locations and staff. Scale adds experimental phone calling and higher limits.',
+        'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp, staff takeover of web and WhatsApp chats, plus more locations and staff. Scale adds experimental phone calling and higher limits.',
         'application_vs_payment': 'Only plans marked purchasable are available. Applying submits your business details for approval with no payment taken; after approval you choose a plan and pay in Subscription.',
-        'handoff_capability': 'V7 does not offer live chat takeover where staff join the same chat window. It shares team contact details or captures a quote or callback request in your workspace for your team to follow up.',
+        'handoff_capability': 'On Business and Scale, the owner and staff they choose can take over a website or WhatsApp chat from the V7 console, reply in that same chat and hand it back to the AI. The AI stays silent meanwhile and returns after 30 minutes without a staff reply. WhatsApp only allows replies within 24 hours of the customer\'s last message. Starter does not include takeover. On every plan V7 can share team contact details or capture a quote or callback request.',
         'quote_capture': 'Once quote requests are enabled in your workspace, website chat checks saved services and coverage areas, collects the customer name, contact details and job details in the built-in quote form, and saves the request to Sales & Customers for team follow-up. Nothing is booked or charged automatically.',
         'keeping_number': 'Businesses keep and bring their own business phone number (or rent one from a provider) for WhatsApp via Meta or Twilio, and for experimental phone calling on Scale via call forwarding or Twilio/Meta; number rental and provider charges are separate.',
         'no_credit_behavior': 'When prepaid AI credit cannot cover the next paid reply, paid AI pauses automatically with no automatic overage charges; saved business knowledge stays available and the workspace administrator is alerted.',
@@ -881,19 +881,20 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if live_takeover and quote_capture_q:
         reply = (
-            'Yes — once you turn on quote or callback requests, V7 collects the enquiry for your team, and no — '
-            'V7 does not offer live chat takeover.\n\n'
+            'Yes to both: V7 collects the enquiry once you turn on quote or callback requests, and on Business and '
+            'Scale your team can take over the chat.\n\n'
             '• Quote & callback capture: collects name, contact details and job description (such as boiler details '
             'or postcode) and saves it in Sales & Customers for your team to follow up; nothing is booked or charged automatically.\n'
-            '• Human handoff: No — V7 does not offer live chat takeover where a receptionist or staff member joins '
-            'the same chat window; your team follows up from the saved request by phone or email.'
+            '• Staff takeover: ' + _TAKEOVER_DETAIL + ' Starter does not include it, so your team follows up from '
+            'the saved request by phone or email.'
         )
         return _finalize_buyer_reply(reply, 'platform_quote_example', question)
     if live_takeover:
         reply = (
-            'No — V7 does not offer live chat takeover where your staff or receptionist join the same chat window.\n\n'
-            '• What it does instead: shares your team’s contact details or captures a quote or callback request in '
-            'your workspace so your staff can follow up by email or phone.'
+            'Yes — on Business and Scale, your staff can take over a website or WhatsApp chat.\n\n'
+            '• How it works: ' + _TAKEOVER_DETAIL + '\n'
+            '• On Starter: not included. V7 shares your team’s contact details or captures a quote or callback request '
+            'in your workspace so your staff can follow up by email or phone.'
         )
         return _finalize_buyer_reply(reply, 'platform_contact', question)
 
@@ -1516,11 +1517,30 @@ _STALE_PLATFORM_CLAIMS = re.compile(
     re.I,
 )
 
-_INVENTED_TAKEOVER = re.compile(
+# One description of staff takeover, so every answer states the same plans and limits.
+_TAKEOVER_DETAIL = (
+    'you or staff you choose take over from the V7 console and reply in the same chat. The AI stays silent until you '
+    'hand it back, or for 30 minutes after your last reply. WhatsApp only allows replies within 24 hours of the '
+    'customer’s last message.'
+)
+_TAKEOVER_CLAIM = re.compile(
     r'(?:receptionist|staff|employee|team\s+member|agent)\s+can\s+(?:join|jump\s+in(?:to)?|step\s+in(?:to)?|take\s*over)\s+'
     r'(?:the\s+|a\s+)?(?:same\s+|live\s+)?(?:chat|conversation)',
     re.I,
 )
+# Saved text from before staff takeover existed.
+_RETIRED_TAKEOVER_DENIAL = re.compile(
+    r'(?:does\s+not|doesn[\'’]t|do\s+not|don[\'’]t|cannot|can[\'’]t)\s+(?:currently\s+)?(?:offer|support|provide|include|have)\s+'
+    r'(?:a\s+|any\s+)?(?:live\s+(?:chat\s+)?|staff\s+|human\s+)takeover',
+    re.I,
+)
+
+
+def _wrong_takeover(text: str) -> bool:
+    """True for a denial not about Starter, or a promise that does not say which plans include it."""
+    if _RETIRED_TAKEOVER_DENIAL.search(text) and not re.search(r'\bStarter\b', text):
+        return True
+    return bool(_TAKEOVER_CLAIM.search(text)) and not re.search(r'\b(?:Business|Scale)\b', text)
 
 
 def sanitize_platform_knowledge(
@@ -1541,7 +1561,7 @@ def sanitize_platform_knowledge(
 
     def _has_stale(value: Any) -> bool:
         if isinstance(value, str):
-            return bool(_STALE_PLATFORM_CLAIMS.search(value) or _INVENTED_TAKEOVER.search(value))
+            return bool(_STALE_PLATFORM_CLAIMS.search(value) or _wrong_takeover(value))
         if isinstance(value, dict):
             return any(_has_stale(v) for v in value.values())
         if isinstance(value, list):
@@ -1600,12 +1620,11 @@ def enforce_platform_reply(
     out_reply = reply
     out_actions = list(actions or [])
 
-    # 1) Catch invented live takeover or retired plan/channel contradictions.
-    negated_takeover = bool(re.search(r'\b(?:does\s+not|doesn[\'’]t|cannot|can[\'’]t|no\s+[—\-])\b', out_reply, re.I))
-    if _INVENTED_TAKEOVER.search(out_reply) and not negated_takeover:
+    # 1) Staff takeover depends on the plan: correct a denial, or a promise that names no plan.
+    if _wrong_takeover(out_reply):
         out_reply = (
-            'No — V7 does not offer live chat takeover where your staff or receptionist join the same chat window.\n\n'
-            'Instead, when a visitor asks for a person, V7 shares your team’s contact details or captures a quote or '
+            'On Business and Scale, your staff can take over a website or WhatsApp chat: ' + _TAKEOVER_DETAIL + '\n\n'
+            'Starter does not include this. There, V7 shares your team’s contact details or captures a quote or '
             'callback request in your workspace so your staff can follow up by email or phone.'
         )
         contact_act = _find_destination_action(destinations, 'platform_contact', '/contact')

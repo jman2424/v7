@@ -23,6 +23,13 @@ def message_reply(reply, name=None):
     return reply if not reply or reply.startswith(prefix) else prefix + reply
 
 
+def team_message(text, business=''):
+    """Label a WhatsApp reply written by a person, so it never looks like the assistant."""
+    name = ' '.join(business.split())[:60] if isinstance(business, str) else ''
+    label = (name + ' team' if valid_assistant_name(name) and name else 'The team') + ' · Reply from a person'
+    return label + '\n\n' + text
+
+
 def email_reply(reply):
     footer = '\n\n---\n' + EMAIL_NOTICE
     return reply if reply.endswith(footer) else reply + footer
@@ -194,7 +201,7 @@ def standard_phone_sentences(language):
         sentence
         for table in (_PHONE.get(code, {}), _HANDOVER.get(code, {}))
         for text in table.values() if '{' not in text
-        for sentence in re.split(r'(?<=[.!?]) +', text)
+        for sentence in (text, *re.split(r'(?<=[.!?]) +', text))
     )
 
 

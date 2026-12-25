@@ -17,6 +17,7 @@ from connectors.web_widget import allowed_origins_from_branding, canonical_origi
 from routes import get_container
 from routes.admin_channels_api import register_channel_routes
 from routes.admin_platform_api import register_platform_routes
+from routes.admin_takeover_api import register_takeover_routes
 from routes.public_errors import validation_error as _validation_failure
 from routes.session_auth import clear_authenticated_session, is_authenticated_account_active
 from routes.tenancy import is_platform_operator, require_admin_role, require_platform_operator, resolve_admin_tenant, user_roles
@@ -1700,9 +1701,9 @@ def api_conversations():
         filters.append('(' + predicate + ')')
     # Keep public message numbers scoped to this business across searches and pages.
     sql = (f"WITH tenant_messages AS (SELECT ROW_NUMBER() OVER (ORDER BY id) AS id, ts_utc, "
-           f"channel,event_type,text,session_id,lead_id FROM {schema}events WHERE tenant={mark} "
+           f"channel,event_type,intent,text,session_id,lead_id FROM {schema}events WHERE tenant={mark} "
            "AND event_type IN ('msg_in','msg_out','navigation_click')) "
-           "SELECT m.id,m.ts_utc,m.channel,m.event_type,m.text,m.session_id FROM tenant_messages m WHERE "
+           "SELECT m.id,m.ts_utc,m.channel,m.event_type,m.intent,m.text,m.session_id FROM tenant_messages m WHERE "
            + ' AND '.join(filters) + " ORDER BY m.id DESC LIMIT 51")
     _ensure_ready()
     if postgres:
@@ -1756,6 +1757,7 @@ def api_whatsapp_qr():
     return response
 
 
+register_takeover_routes(bp, tenant_fn=_tenant, audit_fn=_audit)
 register_platform_routes(
     bp,
     tenant_fn=_tenant,

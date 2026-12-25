@@ -47,9 +47,13 @@ Verified against the code in December 2026. Remove an entry when it is resolved.
   URLs without query strings, website reading limited to page text with no
   technical proof of site ownership, products only) are listed
   in [reference/business-sync.md](reference/business-sync.md).
-- **Live chat takeover is not offered.** A request for a person is logged, the
-  owner can be emailed, and the widget can show a team contact or callback path.
-  Staff cannot join the same web or WhatsApp conversation from the console.
+- **Staff takeover covers website chat and WhatsApp only.** Business and Scale owners,
+  and staff they allow, reply from Conversations
+  ([guide](guides/staff-takeover.md)). It does not cover email or the phone. Staff
+  can send text only and cannot open a customer's voice message or attachment. V7
+  can email the owner when a customer asks for a person, but does not alert staff. After a chat returns to the AI, a
+  customer who is still waiting is answered when they next write. Sending through
+  live Meta and Twilio accounts has been tested only with fake providers.
 - **Chat and WhatsApp retention is not automatic.** Privacy-notice `retention_days`
   remains disclosure-only, matching the published wording that updating the notice
   does not schedule or delete records. Email and phone hub retention is separate.

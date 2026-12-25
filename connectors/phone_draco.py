@@ -29,7 +29,7 @@ _MAX_DYNAMIC_PARTS = 2
 _PART_CHARS = 90
 _PHRASE_TTL_SECONDS = 7 * 86400
 _MAX_PHRASES = 40
-_COOLDOWN_SECONDS = 60
+_COOLDOWN_SECONDS = 10
 _LIMITED_COOLDOWN_SECONDS = 300
 # Threads start on first use, so nothing is shared across worker forks.
 _POOL = ThreadPoolExecutor(max_workers=9, thread_name_prefix="draco")
@@ -39,9 +39,13 @@ _PREPARE_SLOTS = threading.BoundedSemaphore(2)
 _paused_until = 0.0
 _failures = 0
 _LOG = logging.getLogger(__name__)
-_CONNECT_SECONDS = 0.45
-_READ_SECONDS = 1.8
-_TOTAL_SECONDS = 2.5
+_CONNECT_SECONDS = 1.0
+_READ_SECONDS = 7.0
+# Full MP3 generation can outlast a single webhook wait. Keep the producer
+# running across signed polls while bounding every individual request.
+_TOTAL_SECONDS = 9.0
+_READY_TTL = _TTL_SECONDS / 2
+_MAX_REPLY_CHARS = 1800
 
 
 def _db() -> sqlite3.Connection:
@@ -136,13 +140,22 @@ def _daily_limit() -> int:
 
 def _split(text: str, standard: Collection[str]) -> list[str]:
     """Split at sentence ends: standard sentences stay whole, the rest form a few similar parts."""
+    if text in standard:
+        return [text]
     sentences = [part for part in re.split(r"(?<=[.!?]) +", text.strip()) if part]
     # Balance ordinary long replies at sentence boundaries without padding,
     # truncating, or raising the number of billable characters.
     if sentences and not any(sentence in standard for sentence in sentences):
         full = " ".join(sentences)
-        if len(full) <= _PART_CHARS or len(sentences) == 1:
+        if len(full) <= _PART_CHARS:
             return [full]
+        if len(sentences) == 1:
+            # Long single-sentence answers otherwise hit the slowest path.
+            cuts = [m.end() for m in re.finditer(r"[,;:] | ", full)]
+            if len(full) < 175 or not cuts:
+                return [full]
+            split = min(cuts, key=lambda i: abs(len(full) - 2*i) - (35 if full[i-2] in ",;:" else 0))
+            return [full[:split].rstrip(), full[split:]]
         split = min(range(1, len(sentences)),
                     key=lambda i: abs(len(" ".join(sentences[:i])) - len(" ".join(sentences[i:]))))
         return [" ".join(sentences[:split]), " ".join(sentences[split:])]
@@ -179,12 +192,14 @@ class _Rejected(Exception):
 
 def _synthesise(text: str, account: str, token: str, deadline: float) -> bytes:
     url = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/deepgram/aura-2-en"
-    if time.monotonic() >= deadline:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
         raise _Rejected("total_timeout")
     try:
         with requests.post(url, headers={"Authorization": f"Bearer {token}", "Accept": "audio/mpeg"},
                            json={"text": text, "speaker": "draco", "encoding": "mp3"},
-                           timeout=(_CONNECT_SECONDS, _READ_SECONDS), allow_redirects=False, stream=True) as response:
+                           timeout=(min(_CONNECT_SECONDS, remaining), min(_READ_SECONDS, remaining)),
+                           allow_redirects=False, stream=True) as response:
             status = response.status_code
             if status != 200:
                 raise _Rejected("provider_http_error", status)
@@ -211,60 +226,98 @@ def enabled(tenant: str, language: str) -> bool:
                 and language.lower() in {"en", "en-gb"})
 
 
-def _job_audio(operation, text, language, tenant, standard, *, prepare=False):
-    """Share a verified job across web and worker processes on the same clip store.
+class AudioPending(Exception):
+    """The verified reply is being prepared and the webhook must yield."""
 
-    The short lease holds only a digest and opaque clip IDs. A failed or abandoned
-    producer falls back to Twilio, never a second charge for the same poll.
+
+def _submit(fn, *args):
+    if not _PREPARE_SLOTS.acquire(blocking=False):
+        return False
+    try:
+        future = _PREPARE_POOL.submit(fn, *args)
+        future.add_done_callback(lambda _: _PREPARE_SLOTS.release())
+        return True
+    except RuntimeError:
+        _PREPARE_SLOTS.release()
+        return False
+
+
+def _produce(key, text, language, tenant, standard, deadline=None):
+    clips = None
+    try:
+        clips = speak(text, language, tenant, standard, deadline=deadline)
+    except Exception:
+        _LOG.warning("draco_fallback reason=preparation_failed")
+    try:
+        with closing(_db()) as db, db:
+            db.execute("UPDATE prepared SET result=? WHERE id=?", (json.dumps(clips), key))
+    except (sqlite3.Error, OSError):
+        _LOG.warning("draco_fallback reason=preparation_store_failed")
+    return clips
+
+
+def _job_audio(operation, text, language, tenant, standard, *, prepare=False, deadline=None):
+    """Share one verified synthesis across polls and processes on this clip store.
+
+    A NULL result is still running. JSON null is a completed fallback. No text
+    or caller identifiers are stored, and a lost producer has a bounded lease.
     """
     key = hashlib.sha256(json.dumps([tenant, operation, language, text]).encode()).hexdigest()
-    deadline = time.monotonic() + _TOTAL_SECONDS
+    until = time.monotonic() + _TOTAL_SECONDS + 0.5
+    if deadline is not None:
+        until = min(until, deadline)
     try:
-        # Serialize cold WAL setup when the worker and callback both arrive first.
         with _CLAIM_LOCK, closing(_db()) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS prepared (id TEXT PRIMARY KEY, expires REAL, result TEXT)")
             now = time.time()
             db.execute("DELETE FROM prepared WHERE expires<=?", (now,))
             owner = db.execute("INSERT OR IGNORE INTO prepared VALUES (?,?,NULL)",
-                               (key, now + _TTL_SECONDS / 2)).rowcount
+                               (key, now + _READY_TTL)).rowcount
         if owner:
-            clips = speak(text, language, tenant, standard)
-            with closing(_db()) as db, db:
-                db.execute("UPDATE prepared SET result=? WHERE id=?", (json.dumps(clips), key))
-            return clips
-        if not prepare:
-            with closing(_db()) as db:
-                while time.monotonic() < deadline:
-                    row = db.execute("SELECT result FROM prepared WHERE id=? AND expires>?",
-                                     (key, time.time())).fetchone()
-                    if not row:
-                        break
-                    if row[0] is not None:
-                        return json.loads(row[0])
-                    time.sleep(0.03)
-    except Exception:
+            # The worker is already on a background thread. The webhook may
+            # claim first for an instant answer or win a race with that worker.
+            if prepare or deadline is None or not _submit(_produce, key, text, language, tenant, standard):
+                return _produce(key, text, language, tenant, standard, deadline)
+        if prepare:
+            return None
+        with closing(_db()) as db:
+            while True:
+                row = db.execute("SELECT result,expires FROM prepared WHERE id=?", (key,)).fetchone()
+                if not row or row[1] <= time.time():
+                    return None
+                if row[0] is not None:
+                    return json.loads(row[0])
+                if time.time() - (row[1] - _READY_TTL) > _TOTAL_SECONDS + 0.5:
+                    _LOG.info("draco_fallback reason=preparation_expired")
+                    return None
+                if time.monotonic() >= until:
+                    if deadline is not None:
+                        raise AudioPending
+                    return None
+                time.sleep(0.05)
+    except (sqlite3.Error, OSError, ValueError):
         _LOG.warning("draco_fallback reason=preparation_failed")
     return None
 
 
+def _prepare(operation, text, language, tenant, standard):
+    _job_audio(operation, text, language, tenant, standard, prepare=True)
+
+
 def prepare(operation, text, language, tenant, standard):
     """Begin TTS on verified completion without blocking the phone queue."""
-    if not enabled(tenant, language) or not _PREPARE_SLOTS.acquire(blocking=False):
-        return
-    try:
-        future = _PREPARE_POOL.submit(_job_audio, operation, text, language, tenant, standard, prepare=True)
-        future.add_done_callback(lambda _: _PREPARE_SLOTS.release())
-    except RuntimeError:
-        _PREPARE_SLOTS.release()
+    if enabled(tenant, language):
+        _submit(_prepare, operation, text, language, tenant, standard)
 
 
-def playback(operation, text, language, tenant, standard):
+def playback(operation, text, language, tenant, standard, *, deadline=None, disclosure=None):
     if operation and enabled(tenant, language):
-        return _job_audio(operation, text, language, tenant, standard)
-    return speak(text, language, tenant, standard)
+        return _job_audio(operation, text, language, tenant, standard, deadline=deadline)
+    return speak(text, language, tenant, standard, deadline=deadline, disclosure=disclosure)
 
 
-def speak(text: str, language: str, tenant: str, standard: Collection[str] = ()) -> list[str] | None:
+def speak(text: str, language: str, tenant: str, standard: Collection[str] = (), *,
+          deadline: float | None = None, disclosure: str | None = None) -> list[str] | None:
     """Return opaque clip IDs in playing order, or None to use the caller's current Twilio voice.
 
     Only sentences listed in ``standard`` are kept for reuse, never replies or caller details.
@@ -281,14 +334,16 @@ def speak(text: str, language: str, tenant: str, standard: Collection[str] = ())
     if not _ACCOUNT.fullmatch(account) or not token:
         _LOG.warning("draco_fallback reason=invalid_configuration")
         return None
-    if not 1 <= len(text) <= 650:
+    if not 1 <= len(text) <= _MAX_REPLY_CHARS:
         _LOG.info("draco_fallback reason=text_length")
         return None
     if not _SLOTS.acquire(blocking=False):
         _LOG.info("draco_fallback reason=concurrency_limit")
         return None
     started = time.monotonic()
-    parts = _split(text, standard)
+    # An opening uses one clip outside Gather and one inside it. Both are
+    # ready before playback so a failed half cannot skip the AI notice.
+    parts = [disclosure, text] if disclosure else _split(text, standard)
     reused = 0
 
     def outcome(reason: str, status: int = 0) -> None:
@@ -301,6 +356,17 @@ def speak(text: str, language: str, tenant: str, standard: Collection[str] = ())
         reused = sum(part in audio for part in parts)
         missing = list(dict.fromkeys(part for part in parts if part not in audio))
         if missing:
+            # A cold sign-off attached to a split answer must not make a
+            # third concurrent request. Rebalance without caching dynamic copy.
+            if len(missing) > _MAX_DYNAMIC_PARTS:
+                parts = _split(text, ())
+                audio = {}
+                reused = 0
+                missing = list(dict.fromkeys(parts))
+            deadline = min(deadline, started + _TOTAL_SECONDS) if deadline is not None else started + _TOTAL_SECONDS
+            if deadline <= started:
+                outcome("webhook_budget")
+                return None
             if started < _paused_until:
                 # A struggling provider must not add its timeout to every turn.
                 outcome("cooling_down")
@@ -308,7 +374,6 @@ def speak(text: str, language: str, tenant: str, standard: Collection[str] = ())
             if not _reserve(sum(map(len, missing))):
                 outcome("daily_limit")
                 return None
-            deadline = started + _TOTAL_SECONDS
             pending = {part: _POOL.submit(_synthesise, part, account, token, deadline) for part in missing}
             wait(pending.values(), timeout=max(0.0, deadline - time.monotonic()))
             failure: _Rejected | None = None

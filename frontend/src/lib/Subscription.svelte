@@ -22,7 +22,7 @@
   export let showBudget=true;
   type Contract={kind:string;status:string;next_due:number|null;paused:number;cancel_at_end:number;implementation_paid:number};
   type Invoice={id:string;kind:string;month:string;issued:number;due:number|null;total:number;paid:number;remaining:number;status:string;url:string|null;lines:{description:string;amount:number}[]};
-  type Plan={id:string;purchasable:boolean;name:string;audience:string;monthly_pence:number;annual_pence:number;setup_pence:number;website_conversations:number;whatsapp_messages:number;message_usage_model?:string;locations:number;staff:number;analytics:string;api_access:string;onboarding:string;channels:string[];channel_summary:string};
+  type Plan={id:string;purchasable:boolean;name:string;audience:string;monthly_pence:number;annual_pence:number;setup_pence:number;website_conversations:number;whatsapp_messages:number;message_usage_model?:string;locations:number;staff:number;analytics:string;api_access:string;onboarding:string;channels:string[];channel_summary:string;staff_takeover?:boolean};
   type UsageAlert={resource:string;message:string};
   type ChannelAllowance={used:number;limit:number;paused:boolean;enforced?:boolean;measured_by?:string};
   type Allowance={month:string;mode:string;website_conversations:ChannelAllowance;whatsapp_messages:ChannelAllowance;alerts:UsageAlert[]};
@@ -202,7 +202,7 @@
                 <li class:excluded={!plan.channels.includes(channel.id)}><span>{$t(channel.label)}</span><strong>{$t(plan.channels.includes(channel.id)?(plan.purchasable?'Included':'Planned'):'Not included')}</strong></li>
               {/each}
             </ul>
-            <ul class="plan-features"><li>{$t('{count} locations / service areas',{count:count(plan.locations)})}</li><li>{$t('{count} staff accounts, plus the owner',{count:count(plan.staff)})}</li><li>{$t('Analytics and API access')}</li><li>{$t('Business knowledge, widget branding and conversation history')}</li></ul>
+            <ul class="plan-features"><li>{$t('{count} locations / service areas',{count:count(plan.locations)})}</li><li>{$t('{count} staff accounts, plus the owner',{count:count(plan.staff)})}</li>{#if plan.staff_takeover}<li>{$t('Take over website and WhatsApp chats and reply yourself')}</li>{/if}<li>{$t('Analytics and API access')}</li><li>{$t('Business knowledge, widget branding and conversation history')}</li></ul>
             <p class="plan-credit">{$t('AI processing credit is purchased separately. Setup assistance is optional.')}</p>
             {#if !plan.purchasable}<span class="plan-badge">{$t('Coming soon')}</span>{:else if activePlan}<button disabled={!canManageBilling||busy||isCurrent(plan)||!data.management?.can_change_plan} on:click={()=>changesNow(plan)?action('change-plan',{plan_id:plan.id,interval}):(pendingChange={plan,interval})}>{isCurrent(plan)?$t('Current subscription'):plan.id===activePlan.id?$t(interval==='year'?'Switch to yearly billing':'Switch to monthly billing at renewal'):changesNow(plan)?$t('Review {plan}',{plan:plan.name}):$t('Move to {plan} at renewal',{plan:plan.name})}</button>
             {:else}<button disabled={!canManageBilling||data.business_purchase_allowed===false||busy||checkoutPending||selectedPlan?.id===plan.id||planLocked} on:click={()=>action('select-plan',{plan_id:plan.id})}>{selectedPlan?.id===plan.id?$t('Selected'):$t('Choose {plan}',{plan:plan.name})}</button>{/if}

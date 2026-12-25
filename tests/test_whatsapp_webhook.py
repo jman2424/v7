@@ -153,6 +153,8 @@ def test_cloud_webhook_uses_mapped_tenant_runtime(client, app):
 
     assert response.status_code == 200
     assert response.get_json() == {"ok": True, "events": 1}
+    # The handler also learns who held the chat when the message arrived: nobody here.
+    assert calls[0]["metadata"].pop("takeover").held is False
     assert calls == [
         {
             "tenant": "ALT",
