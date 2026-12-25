@@ -30,6 +30,8 @@ for (const statement of [...ast.statements].reverse()) {
   }
 }
 source = source.replaceAll('export let', 'let').replaceAll('import.meta.env.DEV', 'false');
+// Company choice is part of this flow, so its real helper runs here too.
+source = fs.readFileSync('frontend/src/lib/lastCompany.ts', 'utf8').replaceAll('export function', 'function') + source;
 source += `
 globalThis.harness = {
   restoreSession, login, confirmMfa, providerLogin, loadProviders, logout, loadInsights, loadTenantWorkspace, loadWorkspaceSection, loadAccounts, loadTenants,

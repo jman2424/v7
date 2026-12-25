@@ -1,6 +1,7 @@
 <script lang="ts">
   import type {HomeChannelActivity} from './statisticsTypes';
   import { businessLabel } from './businessLabel';
+  import { companyKey, isPlatformAdmin, openingCompany, rememberCompany } from './lastCompany';
   import { onMount, onDestroy } from 'svelte';
   import { base } from './consoleBase';
   import { goto } from '$app/navigation';
@@ -41,6 +42,7 @@
   $: primaryWorkspaces=!user?[]:platformMode
     ? platformWorkspace.views.filter(item=>!item.hidden&&mayOpenScreen(item.section)).map(item=>({id:item.id,label:item.label,description:'',icon:item.section,views:[item]}))
     : workspaces.map(item=>({...item,views:item.views.filter(view=>mayOpenScreen(view.section))})).filter(item=>item.views.some(view=>!view.hidden));
+  $: if (isPlatformAdmin(user) && tenants.length) rememberCompany(tenant, tenants.map(item => item.key));
   $: businessName=tenants.find(item=>item.key===tenant)?.name||profile.name||$t('Your business');
   $: businessLabel.set(businessName);
   const sections: Record<string, string> = {subscription:'Subscription',platform:'Platform overview',pipeline:'Sales pipeline',statistics:'Statistics',test:'Website widget',implementation:'Implementation','whatsapp-qr':'WhatsApp',usage:'API usage & cost',conversations:'Conversations',agent:'Agent playbook',website:'Website widget',integrations:'Integrations',catalog:'Catalogue',offers:'Offers',faqs:'Questions & answers','data-sources':'Data Sources & Sync',delivery:'Delivery',profile:'Business profile',branches:'Branches & hours',team:'Team access',companies:'Companies',errors:'Errors & health',account:'Account & security',privacy:'Privacy & data',budget:'AI Budget','provider-funding':'AI Provider Funding'};
@@ -1109,9 +1111,12 @@
     activityStatus = 'Customer records erased.';
   }
 
+  function linkedCompany() {
+    return companyKey(new URLSearchParams(window.location.search).get('tenant'));
+  }
+
   async function restoreSession() {
-    const requestedTenant = new URLSearchParams(window.location.search).get('tenant');
-    const validRequestedTenant = requestedTenant && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(requestedTenant) ? requestedTenant : null;
+    const validRequestedTenant = linkedCompany();
     if (validRequestedTenant) tenant = validRequestedTenant;
     let sessionResult = await requestJson('/auth/session', { credentials: 'same-origin' });
     if (sessionResult.response.status === 401) sessionResult = await requestJson('/auth/session', { credentials: 'same-origin' });
@@ -1123,8 +1128,7 @@
     user = data.user;
     mfa = data.mfa || null;
     csrf = data.csrf_token || '';
-    const configuredTenant = typeof data.login_tenant === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(data.login_tenant) ? data.login_tenant : null;
-    tenant = validRequestedTenant || user?.tenant || configuredTenant || tenant;
+    tenant = openingCompany(user, validRequestedTenant, companyKey(data.login_tenant) || tenant);
     if (user) {
       await loadSignedInWorkspace();
     }
@@ -1180,7 +1184,7 @@
       }
       user = data.user;
       csrf = data.csrf_token || '';
-      tenant = user?.tenant || tenant;
+      tenant = openingCompany(user, isPlatformAdmin(user) ? linkedCompany() : '', tenant);
       await loadSignedInWorkspace();
       await openDefaultWorkspace();
     } catch {
@@ -1200,7 +1204,8 @@
         loginError = signInFailure(response, data, 'authenticator');
         return;
       }
-      mfa = null; totp = ''; user = data.user; csrf = data.csrf_token; tenant = user?.tenant || tenant;
+      mfa = null; totp = ''; user = data.user; csrf = data.csrf_token;
+      tenant = openingCompany(user, isPlatformAdmin(user) ? linkedCompany() : '', tenant);
       await loadSignedInWorkspace(); await openDefaultWorkspace();
     } catch {loginError = 'Could not complete sign-in. Please try again.';}
     finally {signingIn = false;}
