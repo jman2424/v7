@@ -7,6 +7,8 @@
   <title>Vertex Seven | V7 Agents — AI Business Chatbot Platform</title>
   <meta name="description" content="Configure V7 Agents with your catalogue, FAQs and branding. Transparent GBP plans for UK website chat, Business WhatsApp and customer follow-up.">
   <meta name="robots" content="index, follow">
+  {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+  {% if yandex_verification %}<meta name="yandex-verification" content="{{ yandex_verification }}">{% endif %}
   <link rel="canonical" href="{{ canonical_url }}">
   <link rel="alternate" type="text/plain" href="/llms.txt" title="LLMs.txt">
   <link rel="preload" href="{{ url_for('static', filename='fonts/bricolage-grotesque-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>

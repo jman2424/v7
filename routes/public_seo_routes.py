@@ -266,7 +266,7 @@ def security_txt():
 @bp.get("/<string:filename>.txt")
 def indexnow_key_file(filename):
     key = active_indexnow_key(_site_origin())
-    if not key or not hmac.compare_digest(filename, key):
+    if not key or not hmac.compare_digest(filename.encode(), key.encode()):
         abort(404)
     return Response(key, mimetype="text/plain")
 

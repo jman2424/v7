@@ -322,6 +322,8 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
         from service import referrals
         return render_template("home.html", site_origin=site_origin,
                                canonical_url=site_origin + "/", subscription_plans=public_plans(),
+                               bing_site_verification=os.getenv("BING_SITE_VERIFICATION", "").strip(),
+                               yandex_verification=os.getenv("YANDEX_VERIFICATION", "").strip(),
                                public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
                                subscription_vat_percent=vat_percent(),
                                referral_offer=referrals.program(settings.BUSINESS_KEY))
