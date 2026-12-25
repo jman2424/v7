@@ -81,8 +81,9 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
                             'public_plan_context': bool(previous.get('public_plan_context')),
                             'phone_scope': prior}
     value = spoken(question)
-    if load_faq and re.fullmatch(r"what (?:are your (?:opening|business) hours|time do you (?:open|close))|"
-                                 r"when do you (?:open|close)", value):
+    if load_faq and re.fullmatch(r"what (?:are your (?:opening|business) hours|time do you (?:open|close)|"
+                                 r"is your (?:address|location|opening time|closing time))|"
+                                 r"when do you (?:open|close)|how long does (?:delivery|shipping) take", value):
         from service.faq_integrity import exact_routine_answer
         answer = exact_routine_answer(value, load_faq)
         if answer and re.fullmatch(r"[A-Za-z0-9 .,:'’–-]{1,200}", answer) and not re.search(
@@ -103,6 +104,13 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
                     scope['discovery'] = facts
                 return reply, {**payload, 'phone_reply_verified': True,
                                'public_plan_context': bool(scope.get('options')), 'phone_scope': scope}
+    # Whole questions about a named public plan need neither conversation
+    # history nor model inference. Re-read the current catalogue every turn.
+    if not prior.get('discovery') and subscriptions.internal_business(tenant):
+        direct = _direct_plan_answer(value, prior)
+        if direct:
+            return direct, {**payload, 'phone_reply_verified': True, 'public_plan_context': True,
+                            'phone_scope': plan_scope(direct, prior)}
     dependent = re.search(r'\b(?:it|that|this)\b', question, re.I) and re.search(
         r'\b(?:cost|much|price)\b', question, re.I)
     worker = previous and 'public_plan_context' not in previous
@@ -110,6 +118,8 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
         reply = public_phone_answer(tenant, question, plan_context=bool(previous.get('public_plan_context')))
         if reply:
             scope = plan_scope(reply, {}) if reply.startswith('Per month,') or ' includes ' in reply else {}
+            if reply.startswith('On ') and 'choose Take over' in reply:
+                scope = plan_scope(reply, prior)
             if reply.startswith('AI credit is separate.'):
                 # A side question about included credit doesn't change which plan was selected.
                 scope = prior
@@ -220,6 +230,35 @@ def _plan_prices(plans):
     if not prices:
         return 'There are no plans open for new subscriptions right now.'
     return ', '.join(prices) + ' per month before applicable tax. AI credit is separate.'
+
+
+def _direct_plan_answer(value, prior):
+    from service.plan_catalog import public_plans
+
+    plans = public_plans()
+    for plan in plans:
+        name = plan['name']
+        subject = rf"(?:the )?{re.escape(name.casefold())}(?: plan| subscription)?"
+        price = re.fullmatch(
+            rf"(?:how much (?:is {subject}|does {subject} cost)|what(?:'s| is) the price of {subject})"
+            r"(?: (?:per month|a month|monthly))?", value)
+        detail = re.fullmatch(
+            rf"(?:what does {subject} (?:include|cover)|what(?:'s| is) included (?:in|with) {subject}|"
+            rf"what do (?:i|we) get with {subject})", value)
+        if not price and not detail:
+            continue
+        if not plan['purchasable']:
+            return f"{name} is not open for new subscriptions."
+        if price:
+            return _plan_prices([plan])
+        channels = plan['channel_summary'].replace('(experimental)', 'in testing')
+        locations = plan['locations']
+        return (f"{name} includes {channels}. You get {plan['staff_accounts']} staff accounts, "
+                f"{locations} location{'s' if locations != 1 else ''} and {plan['analytics'].lower()} analytics.")
+    if prior.get('selected'):
+        # Resolve a follow-up only against the plan on this verified call.
+        return _plan_feature(value, prior, [{**p, 'channels': p['channel_summary']} for p in plans])
+    return None
 
 
 def platform_turn(tenant, question, prior, history, terms):

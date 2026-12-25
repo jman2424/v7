@@ -7,7 +7,7 @@ import time
 from connectors import store_sync
 from service import business_imports, business_sync as sync, sync_store as store
 from service.sync_http import SyncHttpError, public_host
-from service.website_knowledge import WebsiteImportError, import_website
+from service.website_knowledge import WebsiteImportError, current_website_knowledge, import_website
 
 AUTHORISATION_STATEMENT = (
     'I confirm that this business owns or is authorised to share this information, that Vertex Seven may '
@@ -71,6 +71,7 @@ def public(source, *, now=None):
         'source_type': source['config'].get('source_type', ''), 'source_ref': source['config'].get('source_ref', ''),
         'tool': source['config'].get('tool', ''), 'syncs': source['kind'] in _SCHEDULED,
         'authorised_at': source['authorisation'].get('confirmed_at'),
+        'draft_pending': bool(source['config'].get('draft_pending')),
         'terms_version': source['authorisation'].get('terms_version'), 'version': source['version'],
     }
 
@@ -116,7 +117,8 @@ def website_source(tenant, host):
     if not host:
         return None
     return next((row for row in store.list_sources(tenant) if row['kind'] == 'website'
-                 and row['status'] != 'disconnected' and row['config'].get('host') == host), None)
+                 and row['status'] != 'disconnected' and not row['config'].get('draft_pending')
+                 and row['config'].get('host') == host), None)
 
 
 def connect_website(storage, tenant, user, data):
@@ -124,7 +126,8 @@ def connect_website(storage, tenant, user, data):
     website, host = website_address(storage, tenant)
     if not host:
         raise SourceError('website_missing')
-    if website_source(tenant, host):
+    if website_source(tenant, host) or any(row['config'].get('draft_pending') and row['status'] != 'disconnected'
+                                           for row in store.list_sources(tenant)):
         raise SourceError('website_already_connected')
     permission = authorisation(user, data, domains=[host], statement=WEBSITE_STATEMENT, covers=['public website pages'])
     for row in store.list_sources(tenant):
@@ -174,6 +177,8 @@ def _refresh_website(container, tenant, source, now):
 
 def change_settings(tenant, source_id, data):
     source = _require(tenant, source_id)
+    if source['config'].get('draft_pending'):
+        raise SourceError('draft_pending')
     if not isinstance(data, dict) or type(data.get('version')) is not int:
         raise SourceError('invalid_sync_settings')
     if source['kind'] == 'website':  # Read at most once a day; there is nothing to apply or to own.
@@ -216,6 +221,11 @@ def disconnect(tenant, source_id, *, actor='', storage=None):
     store.cancel_jobs(tenant, source_id)
     result = store.update_source(tenant, source_id, secret='', status='disconnected', auto_sync=False,
                                  auto_apply=False, next_poll=0, last_error='', actor=actor)
+    if source['config'].get('draft_pending'):
+        pending = store.pending_changeset(tenant, source_id)
+        if pending:
+            sync.reject_changeset(tenant, pending, actor=actor)
+        return result
     if source['kind'] == 'website' and storage is not None:
         with storage.write_lock(tenant):
             knowledge = sync._read(storage, tenant, 'website_knowledge.json')
@@ -236,6 +246,68 @@ def _require(tenant, source_id):
 
 # ---- imports from uploaded material ----
 
+def _first_draft(container, tenant, user, data, parsed):
+    """Stage the first website and price list together, without enabling ongoing reads."""
+    if data.get('website_authorised') is not True:
+        raise SourceError('website_permission_required')
+    storage = container.storage
+    website, host = website_address(storage, tenant)
+    if not host or host != data.get('website_host'):
+        raise SourceError('website_changed')
+    if not parsed['products'] or parsed['faqs'] or parsed['locations']:
+        raise SourceError('draft_price_list_required')
+    # Every proposed row must fit on the first review page, including skipped rows.
+    if len(parsed['products']) > 180:
+        raise SourceError('draft_price_list_limit')
+    permission = authorisation(user, data, domains=[host], statement=WEBSITE_STATEMENT + '\n' + AUTHORISATION_STATEMENT,
+                               covers=['public website pages', 'products', 'prices', 'availability', 'categories'])
+    with storage.write_lock(tenant):
+        if sync._read(storage, tenant, 'website_knowledge.json') or any(
+                row['kind'] == 'website' and row['status'] != 'disconnected' for row in store.list_sources(tenant)):
+            raise SourceError('website_already_connected')
+        catalog = sync._read(storage, tenant, 'catalog.json')
+        if not isinstance(catalog, dict) or 'categories' not in catalog:
+            raise SourceError('legacy_catalogue')
+        try:
+            source = store.create_source(tenant, 'website', host[:80], {
+                'url': website, 'host': host, 'draft_pending': True,
+            }, {}, permission, auto_sync=False, interval_minutes=1440)
+        except ValueError as exc:
+            raise SourceError(str(exc)) from None
+    staged = False
+    try:
+        rows = sync.plan_products(catalog, {}, parsed['products'], source_id=source['id'])
+        if not any(row['action'] != 'invalid' for row in rows):
+            raise SourceError('draft_price_list_required')
+        for row in rows:
+            if row['action'] != 'create':
+                row['include'] = False  # Existing prices need an explicit opt-in.
+        try:
+            knowledge, dropped = clean_website(import_website(website, max_pages=6, max_seconds=12))
+        except WebsiteImportError:
+            raise SourceError('website_unreadable') from None
+        knowledge = current_website_knowledge(knowledge, website)
+        if not knowledge.get('pages'):
+            raise SourceError('website_unreadable')
+        pages = knowledge.pop('pages')
+        for page in pages:
+            rows.append({'kind': 'page', 'n': len(rows), 'action': 'create', 'external_id': page['url'],
+                         'include': True, 'name': page['title'] or page['url'], 'issues': [],
+                         'record': page, 'metadata': knowledge})
+        with storage.write_lock(tenant):
+            if (website_address(storage, tenant)[0] != website
+                    or _require(tenant, source['id'])['status'] == 'disconnected'):
+                raise SourceError('website_changed')
+            change = sync.stage(container, tenant, source, rows, origin='import', actor=user['id'], first=True,
+                                extra={'first_draft': True, 'pages': len(pages), 'skipped_lines': dropped,
+                                       'catalog_revision': sync.revision(catalog)})
+            staged = True
+            return change
+    finally:
+        if not staged:
+            store.update_source(tenant, source['id'], status='disconnected', actor=user['id'])
+
+
 def create_import(container, tenant, user, data):
     """Turn uploaded material into a preview. Nothing is written until a person applies it."""
     if not isinstance(data, dict):
@@ -244,6 +316,8 @@ def create_import(container, tenant, user, data):
         parsed = business_imports.parse(data.get('format'), data.get('content'))
     except business_imports.ImportFormatError as exc:
         raise SourceError(str(exc)) from None
+    if data.get('first_draft') is True:
+        return _first_draft(container, tenant, user, data, parsed)
     if data.get('source_id'):
         source = _require(tenant, data['source_id'])
         if source['kind'] != 'upload' or source['status'] == 'disconnected':
@@ -331,7 +405,8 @@ def public_row(row):
     result['fields'] = row.get('fields') or {}
     record = row.get('record') or {}
     if row['action'] == 'create':
-        result['values'] = {key: record[key] for key in ('price', 'in_stock', 'a', 'address', 'postcode') if key in record}
+        result['values'] = {key: record[key] for key in ('price', 'in_stock', 'a', 'address', 'postcode', 'url', 'text')
+                            if key in record}
     return result
 
 
@@ -343,6 +418,8 @@ def worker_enabled():
 
 def request_sync(tenant, source_id, *, reason='manual'):
     source = _require(tenant, source_id)
+    if source['config'].get('draft_pending'):
+        raise SourceError('draft_pending')
     if source['kind'] not in _SCHEDULED or source['status'] == 'disconnected':
         raise SourceError('unsupported_source')
     try:

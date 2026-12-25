@@ -33,7 +33,10 @@ SALES_GUIDANCE = (
 
 def guidance(channel):
     if channel == 'phone':
-        return (SALES_GUIDANCE + "Use conversational phrasing and one idea per breath. "
+        return (SALES_GUIDANCE + "Speak directly to the caller. Lead with the answer, then one useful detail. "
+                "Aim for one or two short sentences, usually under 30 words. Keep essential conditions. "
+                "Use contractions, no headings or lists. Don't repeat the question or narrate a lookup. "
+                "For follow-ups, give just the new detail. Ask at most one question. "
                 "For English sales discovery with just one missing detail, use kind clarification, "
                 "intent discover, next_action ask_clarification and one relevant exact question "
                 "from this set when it fits. Use no links. " + ' '.join(PHONE_QUESTIONS))

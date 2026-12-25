@@ -3,12 +3,14 @@ export type Source = {
   id: string; kind: string; label: string; status: string; host: string; auto_sync: boolean; auto_apply: boolean;
   interval_minutes: number; last_success: number | null; last_attempt: number | null; problem: string; stale: boolean;
   ownership: Record<string, string>; source_type: string; source_ref: string; tool: string; syncs: boolean; version: number;
+  draft_pending?: boolean;
 };
 export type Row = {
   n: number; kind: string; action: string; name: string; category?: string; sku?: string; issues: string[]; include: boolean;
   fields: Record<string, { from: unknown; to: unknown }>; values?: Record<string, unknown>;
 };
-export type Summary = { source_label?: string; reasons?: string[]; counts?: Record<string, number>; applied?: number };
+export type Summary = { source_label?: string; reasons?: string[]; counts?: Record<string, number>; applied?: number;
+  first_draft?: boolean; pages?: number; skipped_lines?: number };
 export type Change = { id: string; state: string; version: number; summary: Summary; rows: Row[]; total_rows: number; can_undo: boolean };
 export type HistoryItem = { id: string; state: string; origin: string; summary: Summary; updated: number; version: number; can_undo: boolean };
 export type Listing = {
@@ -24,6 +26,7 @@ export type Permission = {
 const KINDS: Record<string, string> = { woocommerce: 'WooCommerce', shopify: 'Shopify', custom_feed: 'your product feed', upload: 'Uploaded file', website: 'your website' };
 
 export function sourceTitle(source: Source): string {
+  if (source.draft_pending) return 'First draft awaiting approval';
   if (source.kind === 'upload') return 'Uploaded file';
   if (source.kind === 'website') return source.status === 'attention' ? 'Reading your website — needs attention' : 'Reading your website with your permission';
   const name = KINDS[source.kind] || 'your store';
@@ -96,6 +99,7 @@ const ISSUES: Record<string, string> = {
 export const issueText = (issue: string): string => ISSUES[issue] || '';
 
 export function changeTitle(row: Row): string {
+  if (row.kind === 'page') return 'Website page';
   const noun = row.kind === 'faq' ? 'answer' : row.kind === 'location' ? 'location' : 'product';
   if (row.action === 'create') return `New ${noun}`;
   if (row.action === 'remove') return `Remove ${noun}`;
@@ -128,6 +132,13 @@ const ERRORS: Record<string, string> = {
   website_missing: 'Save your public https:// website address in Business profile first.',
   website_already_connected: 'You have already given permission for this website.',
   website_permission_required: 'Give permission to read your website first.',
+  website_changed: 'The website in your profile has changed. Refresh and check the address before continuing.',
+  website_unreadable: 'V7 could not read the public website. Check the address and website permissions, or upload the price list on its own.',
+  draft_price_list_limit: 'Start with up to 180 prices. You can import a larger file separately under Add a source.',
+  draft_price_list_required: 'Use a price list with names and prices. Upload FAQs or locations separately.',
+  draft_pending: 'Apply or discard your first draft before reading the website again.',
+  draft_changed: 'Your profile, website or catalogue has changed. Discard this draft and start again with the current details.',
+  draft_empty: 'Select at least one price or page, or discard this draft.',
 };
 const PERMISSION_KINDS: Record<string, string> = { website: 'Read the public pages of', woocommerce: 'Read products from WooCommerce at', shopify: 'Read products from Shopify at', custom_feed: 'Read the product feed at', upload: 'Import a file' };
 /** One line of the permission record, in plain words. */

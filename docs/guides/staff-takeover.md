@@ -5,7 +5,10 @@ reply in that same chat, and hand it back.
 
 ## For owners
 
-1. Open **Conversations** and choose a chat from the last 24 hours.
+1. Open **Conversations**. To find a WhatsApp chat, choose **WhatsApp** in
+   **Channel**, search for the customer or a phrase and open the conversation.
+   The list stays filtered while the open chat shows recent replies. Use
+   **Jump to latest message** to catch up if you were reading earlier messages.
 2. Select **Take over**. The AI goes silent at once, including for a reply it was
    already writing. **Take over all chats** does this for every website and
    WhatsApp chat, including new ones.
@@ -19,8 +22,10 @@ The first person to take a chat keeps it, and others see their name. An owner ca
 take a chat from a colleague. When all chats are taken over, whoever replies first
 keeps that chat.
 
-WhatsApp only allows replies within 24 hours of the customer's last message. The
-chat shows how long you have left. Customers who opted out are never messaged.
+WhatsApp only allows replies within 24 hours of the customer's last message.
+Check the time remaining before taking over. If the window closes, leave the
+chat open. When the customer messages again, the reply window reopens and the
+chat updates automatically. Customers who opted out are never messaged.
 Messages a person handles use no AI credit.
 
 A website visitor sees your reply while their chat is open, or if they come back to

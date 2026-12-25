@@ -19,6 +19,15 @@ before sharing the embed code.
 
 ## Configure the sales agent
 
+### Prepare a first draft
+
+1. In **Business profile**, save a public HTTPS website that you have permission to use.
+2. Open **Data Sources & Sync** and select **Choose a price list**. Upload a CSV or JSON file of up to 180 items. A CSV with the headings `name,price,category` and a row such as `Initial consultation,45,Services` works. Category is optional.
+3. Confirm permission for each source and select **Build first draft**. V7 reads up to six public pages once. It takes product prices from the file. Nothing goes live when the draft is built.
+4. Review page text and prices, untick anything to leave out, then select **Apply selected changes** or **Discard all**. Existing product changes start unticked. Test a known price and a question that the site cannot answer before installing the widget.
+
+Allow about 5 to 10 minutes to get to a draft with clean inputs. Budget 2 to 4 hours for the whole website launch and 1 to 3 weeks for WhatsApp if provider approval is still needed. These are planning estimates. Existing website connections can use the separate upload and refresh tools.
+
 The normal setup path is the SvelteKit owner console in `frontend/`. A business
 owner can sign in to manage their own tenant's website widget, business profile,
 branches and opening hours, catalogue, current offers, FAQs, delivery coverage,

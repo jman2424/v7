@@ -271,3 +271,29 @@ def test_spoken_need_for_a_receptionist_leads_to_an_appropriate_plan(platform):
     assert answer.count('?') == 1
     assert 'Scale' in ask('Four')
     assert '349' in ask('What does that cost?')
+
+
+def test_public_phone_details_and_handover_are_one_turn_answers(platform, monkeypatch):
+    ask = platform()
+    assert 'WhatsApp' in ask('What does the Business plan include?', instant=True)
+    assert '5 staff' in ask('How many staff accounts can we have?', instant=True)
+    monkeypatch.setitem(plan_catalog.PLANS['business'], 'monthly_pence', 20250)
+    assert '202.50' in ask('How much is Business per month?', instant=True)
+    answer = ask('Can my staff take over a WhatsApp chat on Business?', instant=True)
+    assert 'Take over' in answer and 'authorised staff' in answer and 'Scale' not in answer
+    assert 'five to ten minutes' in ask('How long does website setup take?', instant=True)
+    assert 'one to three weeks' in ask('How long does it take to set up WhatsApp?', instant=True)
+    ask('Can I take over a WhatsApp chat and refund my invoice?', review=True, instant=False)
+
+
+def test_takeover_uses_only_eligible_public_plans(monkeypatch):
+    from service.public_faq_content import public_phone_answer
+
+    monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: tenant == 'EXAMPLE')
+    question = 'Can a person take over a live WhatsApp conversation?'
+    assert public_phone_answer('OTHER', question) == ''
+    assert public_phone_answer('OTHER', 'How long does setup take?') == ''
+    assert 'Business and Scale' in public_phone_answer('EXAMPLE', question)
+    monkeypatch.setitem(plan_catalog.PLANS['business'], 'staff_takeover', False)
+    assert 'Business' not in public_phone_answer('EXAMPLE', question)
+    assert public_phone_answer('EXAMPLE', 'I want to speak to a person') == ''
