@@ -20,9 +20,12 @@ DEFAULTS: dict[str, Any] = {'version': 1, 'phone': [], 'email': [], 'whatsapp_tw
 MAX_PER_KIND = 10
 _E164 = re.compile(r'\+[1-9][0-9]{7,14}\Z')
 _META_ID = re.compile(r'[0-9]{5,30}\Z')
-_CACHE_SECONDS = 10.0
+# Changes made here clear the cache at once. This only bounds how long another
+# process can keep an old assignment. A failed read is retried sooner.
+_CACHE_SECONDS = 30.0
+_FAILURE_CACHE_SECONDS = 10.0
 _lock = threading.Lock()
-_cache: dict[str, Any] = {'at': 0.0, 'value': None}
+_cache: dict[str, Any] = {'until': 0.0, 'value': None}
 
 
 def _email_row(row: Any) -> dict[str, str]:
@@ -110,22 +113,24 @@ def _all_documents() -> list[tuple[str, dict[str, Any]]]:
 def _stored() -> list[tuple[str, dict[str, Any]]]:
     now = time.monotonic()
     with _lock:
-        if _cache['value'] is not None and now - _cache['at'] < _CACHE_SECONDS:
+        if _cache['value'] is not None and now < _cache['until']:
             return _cache['value']
     try:
         value = _all_documents()
+        keep = _CACHE_SECONDS
     except Exception as exc:  # Storage outage: keep operator routes working.
         from service.chat_diagnostics import emit
         emit('chat_optional_failure', phase='channel_routes', error_type=type(exc).__name__)
         value = []
+        keep = _FAILURE_CACHE_SECONDS
     with _lock:
-        _cache.update(at=now, value=value)
+        _cache.update(until=now + keep, value=value)
     return value
 
 
 def invalidate() -> None:
     with _lock:
-        _cache.update(at=0.0, value=None)
+        _cache.update(until=0.0, value=None)
 
 
 def merge(base: dict[str, str], kind: str) -> dict[str, str]:

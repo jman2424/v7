@@ -100,3 +100,37 @@ def test_native_stale_idle_connection_revalidates_scope_before_reuse(pg_runtime,
             assert db.execute('SELECT count(*) FROM v7_private.business_documents WHERE tenant=%s', (tenant,)).fetchone()[0] == 0
     finally:
         postgres_pool.close_pools()
+
+
+def test_recent_answer_is_remembered_only_while_nothing_has_failed(pool_driver, monkeypatch):
+    monkeypatch.setattr(postgres_pool, '_last_answer', 0.0)
+    assert not postgres_pool.answered_within(15)
+
+    def lease():
+        with postgres_pool.connection('unit-only', 'system', initialize=lambda db: None):
+            pass
+
+    lease()
+    assert postgres_pool.answered_within(15) and not postgres_pool.answered_within(0)
+    pool_driver.commit_failure = True
+    with pytest.raises(psycopg.OperationalError):
+        lease()
+    assert not postgres_pool.answered_within(15)
+
+
+def test_readiness_queries_postgres_unless_it_just_answered(client, monkeypatch):
+    probes = []
+
+    @contextmanager
+    def database():
+        probes.append(1)
+        raise RuntimeError('synthetic database outage')
+        yield
+
+    client.application.extensions['v7_catalog_checked'] = __import__('time').monotonic()
+    monkeypatch.setattr(session_store, '_using_postgres', lambda: True)
+    monkeypatch.setattr(session_store, 'postgres_connection', database)
+    monkeypatch.setattr(postgres_pool, '_last_answer', __import__('time').monotonic())
+    assert client.get('/ready').status_code == 200 and not probes
+    monkeypatch.setattr(postgres_pool, '_last_answer', 0.0)
+    assert client.get('/ready').status_code == 503 and probes
