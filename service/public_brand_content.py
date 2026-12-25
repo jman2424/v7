@@ -36,9 +36,14 @@ SETUP_GUIDE: Solution = {
     "label": "Setup guide",
     "h1": "From business knowledge to a useful customer conversation",
     "intro": "A practical guide to preparing and testing V7 Agents for your business website. The examples below are fictional demonstrations, not customer testimonials or measured results.",
-    "quick_answer": "Setting up V7 Agents follows three steps: enter your products, FAQs, branch hours, and policies in the business workspace; test known, missing, and out-of-scope questions with prepaid AI credit; then embed the generated widget snippet on your approved HTTPS website.",
+    "quick_answer": "Save your HTTPS website in Business profile. In Data Sources & Sync, choose a CSV or JSON price list and build a first draft. Review the pages and prices before you apply them. Test the assistant privately, then install the widget on your approved website.",
     "audience": "For online retailers, service businesses and teams managing multiple branches.",
     "sections": [
+        {"heading": "How much time should I set aside?", "paragraphs": [
+            "First draft — allow 5 to 10 minutes once you have workspace access, a public website and a clean price list. Include name and price columns for up to 180 items. V7 reads up to six public pages for this draft. Untick anything you want to leave out and check existing prices before applying changes.",
+            "Website chat — allow 2 to 4 hours in total for review, testing and installation if you can edit the website. Larger catalogues or a developer handoff can take longer.",
+            "WhatsApp — allow 1 to 3 weeks if your business number or provider still needs approval. With an approved number, you can proceed directly to connection and testing. These are planning estimates and may vary.",
+        ]},
         {"heading": "Start with facts your team can maintain", "paragraphs": [
             "Prepare your current products or services, prices, FAQs, delivery rules, opening hours and contact details. Include conditions and exceptions: where delivery is available, when a quote needs review, and which questions your team must handle.",
             "Use the business workspace to maintain this information. Keep private credentials and unnecessary customer details out of the knowledge you supply. Choose a conversation goal your team can fulfil, such as helping a visitor compare products or requesting a callback.",

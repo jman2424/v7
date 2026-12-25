@@ -150,11 +150,15 @@ def _split(text: str, standard: Collection[str]) -> list[str]:
         if len(full) <= _PART_CHARS:
             return [full]
         if len(sentences) == 1:
-            # Long single-sentence answers otherwise hit the slowest path.
-            cuts = [m.end() for m in re.finditer(r"[,;:] | ", full)]
-            if len(full) < 175 or not cuts:
+            # A new MP3 resets intonation. Keep words, amounts and names
+            # together, breaking only where a speaker could take a breath.
+            if len(full) < 175:
                 return [full]
-            split = min(cuts, key=lambda i: abs(len(full) - 2*i) - (35 if full[i-2] in ",;:" else 0))
+            cuts = [m.end() for m in re.finditer(r"[,;:] | (?=(?:but|because|while|so that|which means) )", full)
+                    if len(full) * .22 <= m.end() <= len(full) * .78]
+            if not cuts:
+                return [full]
+            split = min(cuts, key=lambda i: abs(len(full) - 2*i))
             return [full[:split].rstrip(), full[split:]]
         split = min(range(1, len(sentences)),
                     key=lambda i: abs(len(" ".join(sentences[:i])) - len(" ".join(sentences[i:]))))
@@ -166,7 +170,7 @@ def _split(text: str, standard: Collection[str]) -> list[str]:
         if sentence in standard:
             parts.append(sentence)
             open_part = False
-        elif open_part and len(parts[-1]) < target:
+        elif open_part and len(parts[-1]) + len(sentence) < target:
             parts[-1] += " " + sentence
         else:
             parts.append(sentence)
@@ -228,6 +232,21 @@ def enabled(tenant: str, language: str) -> bool:
 
 class AudioPending(Exception):
     """The verified reply is being prepared and the webhook must yield."""
+
+    def __init__(self, key=None):
+        self.key = key
+
+    def finished(self):
+        """A slow wait cue should never delay an answer that is ready now."""
+        if not self.key:
+            return False
+        try:
+            with closing(_db()) as db:
+                return bool(db.execute(
+                    "SELECT 1 FROM prepared WHERE id=? AND expires>? AND result IS NOT NULL",
+                    (self.key, time.time())).fetchone())
+        except (sqlite3.Error, OSError):
+            return False
 
 
 def _submit(fn, *args):
@@ -292,7 +311,7 @@ def _job_audio(operation, text, language, tenant, standard, *, prepare=False, de
                     return None
                 if time.monotonic() >= until:
                     if deadline is not None:
-                        raise AudioPending
+                        raise AudioPending(key)
                     return None
                 time.sleep(0.05)
     except (sqlite3.Error, OSError, ValueError):

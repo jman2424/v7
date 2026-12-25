@@ -127,3 +127,100 @@ test('console helpers label people, merge live messages once and explain refusal
   assert.match(sendProblem('uncertain'), /Check with the customer/);
   assert.equal(sendProblem('sent'), '');
 });
+
+
+/** Exercise the console's actual actions using an offline clock and fake network. */
+function component(file, names, context) {
+  const ts = require('../node_modules/typescript');
+  const source = fs.readFileSync(path.join(__dirname, '../src/lib', file), 'utf8').split('<script lang="ts">')[1].split('</script>')[0];
+  const tree = ts.createSourceFile(file + '.ts', source, ts.ScriptTarget.Latest, true);
+  const statements = tree.statements.filter(node =>
+    ts.isFunctionDeclaration(node) && names.includes(node.name?.text)
+    || ts.isLabeledStatement(node) && names.includes(node.statement.expression?.left?.text));
+  assert.equal(statements.length, names.length);
+  const code = ts.transpileModule(statements.map(node => node.getText(tree)).join('\n'),
+    {compilerOptions: {target: ts.ScriptTarget.ES2022}}).outputText;
+  vm.runInNewContext(code, context);
+  return context;
+}
+
+function livePanel(call) {
+  return component('LiveReply.svelte', ['load'], {
+    lifetime: new AbortController(), reference: 'thread', document: {hidden: false},
+    channel: 'whatsapp', revision: 0, timer: null, call,
+    chat:undefined, closed:false, refreshProblem:'', received:0, clock:0, messages:[],
+    setTimeout(fn, delay) { return {fn, delay}; }, clearTimeout() {}
+  });
+}
+
+test('the selected WhatsApp thread resumes when a customer reopens the reply window', async () => {
+  let calls = 0;
+  const panel = livePanel(async () => {
+    if (++calls === 1) throw Object.assign(new Error('Expired'), {code: 'conversation_not_found'});
+    return {messages: [{text: 'Are you there?'}], hold: {mine: true}};
+  });
+  await panel.load();
+  assert.equal(panel.closed, true);
+  assert.equal(panel.timer.delay, 30000);
+  await panel.timer.fn();
+  assert.equal(panel.closed, false);
+  assert.equal(panel.messages[0].text, 'Are you there?');
+  assert.equal(panel.timer.delay, 4000);
+  panel.document.hidden = true;
+  await panel.timer.fn();
+  assert.equal(calls, 2);
+});
+
+test('a slow poll cannot erase a newer takeover or overwrite a different open chat', async () => {
+  const pending = [];
+  const panel = livePanel(() => new Promise(resolve => pending.push(resolve)));
+  const old = panel.load(), current = panel.load();
+  pending[1]({messages: [{text:'Live'}], hold: {mine:true}});
+  await current;
+  pending[0]({messages: [], hold: null});
+  await old;
+  assert.equal(panel.chat.hold.mine, true);
+  const leaving = panel.load();
+  panel.lifetime.abort();
+  pending[2]({messages: [], hold: null});
+  await leaving;
+  assert.equal(panel.messages[0].text, 'Live');
+});
+
+test('search leaves staff and customer replies visible and preserves the reading position', async () => {
+  const source = stripTypeScriptTypes(fs.readFileSync(path.join(__dirname, '../src/lib/takeover.ts'), 'utf8'));
+  const {withLive} = await import('data:text/javascript,' + encodeURIComponent(source));
+  const bubbles = {scrollHeight: 500, clientHeight: 100, scrollTop: 0};
+  const inbox = component('Conversations.svelte', ['shown','followLive','jumpToLatest','atLatest'], {
+    query:'quote', currentThread: {messages:[{ts_utc:'2026-01-01',text:'Old quote'}]}, withLive,
+    live:[{key:'one',ts_utc:'2026-01-02',text:'Our reply',from_staff:true},
+          {key:'two',ts_utc:'2026-01-03',text:'Thanks'}],
+    bubbles, disposed:false, liveKey:'chat', followed:'', shown:[], unseen:false, lastSeen:'', tick:async()=>{}
+  });
+  assert.deepEqual(Array.from(inbox.shown, item=>item.text), ['Old quote','Our reply','Thanks']);
+  await inbox.followLive('chat','two',true);
+  assert.equal(bubbles.scrollTop, 0);
+  assert.equal(inbox.unseen, true);
+  inbox.jumpToLatest();
+  assert.equal(inbox.unseen, false);
+  bubbles.scrollTop=400;
+  const incoming=inbox.followLive('chat','three',true);
+  bubbles.scrollHeight=650;
+  await incoming;
+  assert.equal(bubbles.scrollTop,650);
+});
+
+test('typing the next WhatsApp message while sending keeps the new draft', async () => {
+  let finish;
+  const panel = component('LiveReply.svelte', ['send'], {
+    text:'First', canType:true, busy:false, problem:'', notice:'', limit:1400, requestId:'known-id', requestText:'First',
+    lifetime:new AbortController(), reference:'thread', call:()=>new Promise(resolve=>{finish=resolve;}),
+    sendProblem:()=>'', load:async()=>{}, dispatch:()=>{}
+  });
+  const sending=panel.send();
+  panel.text='Second';
+  finish({state:'sent'});
+  await sending;
+  assert.equal(panel.text,'Second');
+  assert.equal(panel.busy,false);
+});

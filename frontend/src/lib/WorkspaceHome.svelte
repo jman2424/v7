@@ -9,6 +9,7 @@
  export let name:string;
  export let activation:{active:boolean;status:string}|null;
  export let configured:boolean|null=null;
+ export let canDraft=false;
  export let activityReady=false,activityLoading=false;
  export let permissions:string[]=[];
  export let apiPrefix='';
@@ -162,7 +163,9 @@
   {#if may('business_settings.read') || !active}
    <a class="cta-signal" href={primaryHref} data-sveltekit-reload={active || undefined}>{$t(primaryLabel)}</a>
   {/if}
-  {#if may('offerings.read')}
+  {#if active && canDraft && knowledgeDone === false}
+   <a class="cta-outline" href={sectionHref(base,'data-sources',tenant)}>{$t('Start with a website and price list')}</a>
+  {:else if may('offerings.read')}
    <a class="cta-outline" href={sectionHref(base,'catalog',tenant)}>{$t('Update products & prices')}</a>
   {/if}
  </div>

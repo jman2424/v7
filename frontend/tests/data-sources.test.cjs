@@ -54,3 +54,18 @@ test('a website is read only after the owner ticks its own permission statement,
   assert.match(text.permissionText({...row,ended:20,end_reason:'withdrawn',ended_by:'owner@shop.example'},when),/Withdrawn on day 20 by owner@shop\.example\.$/);
   assert.match(text.permissionText({...row,ended:20,end_reason:'renewed'},when),/Replaced by a newer permission on day 20\.$/);
 });
+
+test('first drafts require both permissions and show the price and page before approval',()=>{
+  assert.match(page,/first_draft: true, website_host: listing\?\.website, website_authorised: websiteAuthorised/);
+  assert.match(page,/disabled=\{busy \|\| !authorised \|\| !websiteAuthorised \|\| !fileText\}/);
+  assert.match(page,/review\.summary\.first_draft/);
+  assert.match(page,/row\.values\.price/);
+  assert.match(page,/Read proposed text/);
+  assert.match(page,/Apply selected changes/);
+  assert.doesNotMatch(page,/\{@html/);
+  assert.match(text.importError('draft_price_list_limit'),/180/);
+  assert.match(text.importError('draft_changed'),/draft|start again/i);
+  const home=fs.readFileSync(path.join(__dirname,'../src/lib/WorkspaceHome.svelte'),'utf8');
+  assert.match(home,/active && canDraft && knowledgeDone === false/);
+  assert.match(home,/sectionHref\(base,'data-sources',tenant\)/);
+});
