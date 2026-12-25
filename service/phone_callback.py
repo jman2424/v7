@@ -99,6 +99,8 @@ def step(container, call, turn, text, ref, config, uncertain):
         call.source, {'recipient':call.recipient, 'call':call.sid, 'turn':turn, 'text':description,
                       'mode_at_intake':'review','language':config['language'],'confirmed_callback':True},
         daily_limit=config['daily_limit'], turn_limit=config.get('turn_limit', 12))
+    from service import channel_worker
+    channel_worker.wake()
     if not job or job['payload'].get('text') != description or not job['payload'].get('confirmed_callback'):
         return None
     identifier = 'phone:callback:' + job['id']
