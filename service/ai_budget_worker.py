@@ -141,8 +141,22 @@ def _work_tenants(container):
             'SELECT tenant FROM ai_budget_work_tenants WHERE tenant>? ORDER BY tenant LIMIT 25',(_tenant_cursor,))]
         if not keys and _tenant_cursor:
             keys=[row['tenant'] for row in db.execute('SELECT tenant FROM ai_budget_work_tenants ORDER BY tenant LIMIT 25')]
-    _tenant_cursor=keys[-1] if keys else ''
+    # A short page is the last one, so the next pass starts again without an empty read.
+    _tenant_cursor=keys[-1] if len(keys)==25 else ''
     return keys
+
+
+def _due(tenant):
+    """One read decides which steps have work. Each step still makes its own checks."""
+    now=time.time()
+    with usage_wallet._connection(tenant) as db:
+        store.schema(db)
+        row=db.execute("SELECT (SELECT COUNT(*) FROM ai_budget_recharges WHERE tenant=? AND status IN('reserved','dispatching','processing','unknown') AND lease_until<=?) AS unfinished,"
+            "(SELECT COUNT(*) FROM ai_budget_settings WHERE tenant=? AND recharge_enabled=1) AS recharge,"
+            "(SELECT COUNT(*) FROM ai_budget_notifications WHERE tenant=? AND state IN('pending','sending') AND available<=?) AS notices,"
+            "(SELECT COUNT(*) FROM usage_wallet_payments p LEFT JOIN ai_budget_payment_costs c ON c.tenant=p.tenant AND c.payment_id=p.payment_id WHERE p.tenant=? AND c.payment_id IS NULL) AS costs",
+            (tenant,now,tenant,tenant,now,tenant)).fetchone()
+    return {name:bool(row[name]) for name in ('unfinished','recharge','notices','costs')}
 
 
 def run_once(container,tenants=None):
@@ -155,14 +169,21 @@ def run_once(container,tenants=None):
     processed=0
     for tenant in selected:
         try:
-            usage_wallet.report(tenant,include_costs=False)
+            due=_due(tenant)
+        except Exception as exc:
+            from flask import current_app
+            current_app.logger.warning('Budget work check failed error_type=%s',type(exc).__name__)
+            due=dict.fromkeys(('unfinished','recharge','notices','costs'),True)
+        try:
             # Finish dispatched payments even after opt-out. No eligibility check
             # is allowed to discard a verified payment already taken.
-            with store.connection(tenant) as db:
-                rows=[dict(r) for r in db.execute("SELECT reference FROM ai_budget_recharges WHERE tenant=? AND status IN('reserved','dispatching','processing','unknown') AND lease_until<=? ORDER BY created LIMIT 1",(tenant,time.time()))]
+            rows=[]
+            if due['unfinished']:
+                with store.connection(tenant) as db:
+                    rows=[dict(r) for r in db.execute("SELECT reference FROM ai_budget_recharges WHERE tenant=? AND status IN('reserved','dispatching','processing','unknown') AND lease_until<=? ORDER BY created LIMIT 1",(tenant,time.time()))]
             if rows:
                 processed+=bool(payments.process_recharge(tenant,rows[0]['reference']))
-            else:
+            elif due['recharge']:
                 reference=payments.reserve_recharge(tenant)
                 if reference:
                     processed+=bool(payments.process_recharge(tenant,reference))
@@ -170,9 +191,11 @@ def run_once(container,tenants=None):
             from flask import current_app
             current_app.logger.warning('Budget recharge worker failed error_type=%s',type(exc).__name__)
         try:
-            processed+=notify_one(container,tenant)
+            # A recharge in this same pass may have queued its own notice.
+            if due['notices'] or due['unfinished'] or due['recharge']:
+                processed+=notify_one(container,tenant)
             # Fee collection is independent of money and notification settlement.
-            if subscriptions.configured():
+            if due['costs'] and subscriptions.configured():
                 processed+=capture_payment_cost(tenant)
         except Exception as exc:
             from flask import current_app
