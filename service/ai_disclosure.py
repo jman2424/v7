@@ -43,7 +43,7 @@ _PHONE = {
         'message': 'Please say your message and how to reach you.',
         'retry': 'I did not hear you. Could you repeat that?',
         'still_there': 'Are you still there? Say something to keep talking, or I’ll end the call shortly.',
-        'checking': 'One moment while I check that.',
+        'checking': 'Let me check.',
         'try_again': 'You can try again in a few words, or press zero for the team.',
         'last_turn': 'I have time for one last question.',
         'unclear': 'I missed that. Could you say it again?',
@@ -168,10 +168,12 @@ def phone_prompt(reply, turn, config):
     """Build the same complete, validated prompt for preparation and delivery."""
     prompt = reply.rstrip()
     language = config['language']
-    if turn == 1 and not prompt.endswith(('?', '؟', '？')):
-        prompt += ' ' + phone_copy(language, 'anything_else')
+    asks_question = prompt.endswith(('?', '؟', '？'))
     if turn + 1 == config['turn_limit']:
-        prompt += ' ' + phone_copy(language, 'last_turn')
+        warning = phone_copy(language, 'last_turn')
+        return f'{warning} {prompt}' if asks_question else f'{prompt} {warning}'
+    if turn == 1 and not asks_question:
+        prompt += ' ' + phone_copy(language, 'anything_else')
     return prompt
 
 

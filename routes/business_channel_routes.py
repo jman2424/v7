@@ -171,12 +171,14 @@ def _play(target, clips):
         target.play(f'{base}/channels/phone/audio?clip={clip}')
 
 
-def _voice_clips(text, language, *, operation=None, disclosure=None, event='prompt', can_poll=False):
+def _voice_clips(text, language, *, operation=None, disclosure=None, event='prompt', can_poll=False, waiting_for=None):
     tenant = g.get('phone_tenant')
     if not phone_draco.enabled(tenant, language) or g.get('phone_speech_failed'):
         return None
     limit = _AUDIO_WAIT_SECONDS if operation else _PROMPT_SECONDS
     deadline = min(g.phone_audio_deadline, monotonic() + limit)
+    if can_poll and operation:
+        deadline = min(deadline, g.get('phone_ack_due', deadline))
     clips = None
     try:
         clips = phone_draco.playback(operation, text, language, tenant, standard_phone_sentences(language),
@@ -186,6 +188,10 @@ def _voice_clips(text, language, *, operation=None, disclosure=None, event='prom
             raise
     except Exception:
         trace_event('phone', 'failed', 'error', source='twilio', reason='speech_unavailable')
+    if waiting_for is not None and waiting_for.finished():
+        # Omit the waiting message. The signed redirect will recheck the
+        # current mode and caller before playing the newly available answer.
+        return []
     if not clips:
         g.phone_speech_failed = True
         record_call(tenant, operation or g.phone_sid + ':' + event, 'speech_fallback')
@@ -194,9 +200,10 @@ def _voice_clips(text, language, *, operation=None, disclosure=None, event='prom
     return clips
 
 
-def _say(target, text, language, *, operation=None, can_poll=False, event='notice'):
-    clips = _voice_clips(draco_text(text, language), language, operation=operation, can_poll=can_poll, event=event)
-    if clips:
+def _say(target, text, language, *, operation=None, can_poll=False, event='notice', waiting_for=None):
+    clips = _voice_clips(draco_text(text, language), language, operation=operation, can_poll=can_poll,
+                         event=event, waiting_for=waiting_for)
+    if clips is not None:
         _play(target, clips)
     else:
         _fallback_say(target, text, language)
@@ -546,6 +553,11 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
         can_poll = polls < _MAX_CALL_POLLS and remaining > 0
+        if can_poll and not acknowledged:
+            # Count time already spent waiting for the answer. Don't add a
+            # second full wait for speech before the caller hears anything.
+            age = max(0, operations.PHONE_REPLY_WINDOW - remaining)
+            g.phone_ack_due = monotonic() + max(0.20, _ACK_AFTER_SECONDS - age)
         try:
             if turn < config['turn_limit']:
                 prompt = phone_prompt(job['reply'], turn, config)
@@ -553,13 +565,14 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
                         previous=job['id'], playback=job['id'], can_poll=can_poll)
             else:
                 _say(response, job['reply'], language, operation=job['id'], can_poll=can_poll)
-        except phone_draco.AudioPending:
+        except phone_draco.AudioPending as pending_audio:
             # Do not mark this as played or re-run inference. The signed poll
             # rechecks current mode and supersession before serving the clip.
             trace_event('phone', 'processed', 'speech_pending', source='twilio',
                         trace_id=activity_trace_key(call.tenant, 'phone', job['id']))
             if not acknowledged:
-                _say(response, phone_copy(language, 'checking'), language, event='checking:' + str(turn))
+                _say(response, phone_copy(language, 'checking'), language, event='checking:' + str(turn),
+                     waiting_for=pending_audio)
             token = call.proof(job=job['id'], turn=turn, poll=polls+1, acknowledged=True)
             response.redirect('/channels/phone/poll?token='+token, method='POST')
             return _xml(response)

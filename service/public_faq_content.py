@@ -14,6 +14,8 @@ def public_faq() -> Solution:
         ("How many messages can my AI credit cover?", "There is no fixed message allowance. The cost depends on the selected model, input tokens, output tokens and applicable cached-token pricing. Longer context or responses can use more credit. Your authorised workspace shows available models, pricing, usage history and charges; a message count alone does not determine the bill."),
         ("What happens when prepaid credit runs out?", "Chargeable model requests pause when available credit cannot safely cover the next request. Saved business knowledge remains available. Business owners can buy another one-time top-up. There are no automatic usage overage invoices. Automatic recharge is optional and requires separate saved-card authorisation and platform availability."),
         ("Does WhatsApp include a phone number and Meta messaging fees?", "WhatsApp is included in the Business and Scale plans (Scale also adds experimental phone calling). A WhatsApp number is not supplied. You need a suitable business number and a configured Meta or Twilio provider connection. Number rental, Meta or provider messaging fees and prepaid AI processing are separate costs. Website embedding does not automatically activate WhatsApp."),
+        ("How long does setup take?", "For planning, allow 5 to 10 minutes for a first draft if you have a public website and a clean CSV or JSON price list ready. You review the pages and prices before applying them. Allow 2 to 4 hours for a typical website launch including testing, and 1 to 3 weeks for WhatsApp if you need provider approval. These estimates depend on your access, data and provider."),
+        ("Can a person take over a WhatsApp chat?", "Yes. On Business and Scale, open Conversations, choose the WhatsApp chat and select Take over. The AI pauses while you reply. Select Hand back to AI to resume. Owners can grant individual staff permission in Team access. WhatsApp replies require a connected number and a customer message in the last 24 hours."),
         ("Can I customise the website chat widget?", "Yes. The website widget section combines testing and customisation. Configure the welcome message, supported styles, colours, branding and conversation tone, then use the generated embed instructions on your approved website. Test the live widget on mobile as well as desktop before publishing."),
         ("Can V7 use knowledge from my existing website?", "Yes. Your workspace can import up to 20 public pages from the HTTPS website saved in your business profile. Relevant excerpts can supplement your catalogue, FAQs and policies. The import is not a live connection to your whole website: review the imported information and refresh it when pages change. Keep important prices, availability and business rules current in their management screens. Private account pages and shop inventory are not automatically connected."),
         ("Can the agent link to checkout or collect an enquiry?", "You can configure approved website destinations for product, checkout, booking and support pages. The agent can offer a relevant link for the visitor to open and review. Where enabled, website chat can also open a quote, callback or consultation request form. Opening a link or form does not submit an enquiry, take payment or confirm an appointment. The customer must complete the relevant website or form workflow; your team remains responsible for follow-up."),
@@ -43,6 +45,25 @@ def public_faq() -> Solution:
         ],
         "caution": "These answers describe the public platform. Your workspace and checkout show the configuration and prices available to your business. Examples are not customer reviews or promised results.",
     }
+
+
+def _takeover_answer(question):
+    """Describe the product only. A request to speak to someone is handled separately."""
+    import re
+
+    match = re.fullmatch(
+        r"(?:can|how (?:do|can)) (?:i|we|my (?:team|staff)|our (?:team|staff)|staff|an? (?:owner|person|human)) "
+        r"take over (?:(?:a|an|the) )?(?:live )?(?:whats ?app (?:chat|conversation)s?|(?:a )?chat on whats ?app)"
+        r"(?: on (?:the )?(starter|business|scale)(?: plan)?)?", question)
+    if not match:
+        return ''
+    plans = [p for p in public_plans() if p['purchasable'] and p.get('staff_takeover')
+             and 'whatsapp' in p['channels'] and (not match[1] or match[1] == p['id'])]
+    if not plans:
+        return "I can't confirm WhatsApp takeover on that plan. Please check with the team."
+    names = ' and '.join(p['name'] for p in plans)
+    return (f'On {names}, owners and authorised staff can open the chat in Conversations and choose Take over. '
+            'The AI pauses until you hand it back or the session times out.')
 
 
 def public_phone_answer(tenant, text, *, plan_context=False):
@@ -83,8 +104,21 @@ def public_phone_answer(tenant, text, *, plan_context=False):
         question)
     plan_details = plan_context and re.fullmatch(r"(?:what(?:'s| is|s) included in each|what do i get with each|what do they include)", question)
     purchase = plan_context and re.fullmatch(r"where (?:do|can) i (?:get|buy) (?:it|one)", question)
-    if not (intro or monthly or membership or credit or signup or capabilities or plan_details or purchase) or not subscriptions.internal_business(tenant):
+    setup = re.fullmatch(r"how long (?:does|will) (?:the )?(?:(whats ?app|website(?: chat)?) )?"
+                         r"(?:set ?up|onboarding) take|how long (?:does it take|will it take) to set up "
+                         r"(whats ?app|website(?: chat)?|v ?7|vertex seven)", question)
+    takeover = _takeover_answer(question)
+    if not (intro or monthly or membership or credit or signup or capabilities or plan_details or purchase
+            or setup or takeover) or not subscriptions.internal_business(tenant):
         return ''
+    if takeover:
+        return takeover
+    if setup:
+        channel = (setup[1] or setup[2] or '').replace(' ', '')
+        if channel == 'whatsapp':
+            return 'Allow one to three weeks if you need WhatsApp provider approval. You’ll need your own business number.'
+        return ('With your website and price list ready, allow five to ten minutes for a draft. '
+                'Review and testing can bring a website launch to two to four hours.')
     if capabilities or plan_details:
         requested = capabilities.group(1) if capabilities else None
         plans = [p for p in plan_catalog.public_plans() if p['purchasable']]

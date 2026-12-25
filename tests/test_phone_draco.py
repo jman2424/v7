@@ -364,3 +364,76 @@ def test_transient_failures_recover_and_rate_limits_still_back_off(draco, monkey
     monkeypatch.setattr(phone_draco, "_synthesise", original)
     now += 11
     assert phone_draco.speak("Testing.", "en-GB", "EXAMPLE") is None
+
+
+def test_speech_breaks_respect_clauses_and_currency():
+    sentence = ("With full access to website chat and email you can keep your monthly costs at "
+                "199 pounds and 50 pence for the Business plan when you need a trained team "
+                "to handle messages and follow up with customers.")
+    assert phone_draco._split(sentence, ()) == [sentence]
+    clause = sentence.replace(" when you", ", so that you")
+    parts = phone_draco._split(clause, ())
+    assert len(parts) == 2 and " ".join(parts) == clause
+    assert "199 pounds and 50 pence" in parts[0]
+
+
+def test_phone_prompt_has_only_one_invitation_on_last_question():
+    from service.ai_disclosure import phone_prompt
+    config = {"language": "en-GB", "turn_limit": 2}
+    assert phone_prompt("We're open today.", 1, config) == "We're open today. I have time for one last question."
+    assert phone_prompt("Which day?", 1, config) == "I have time for one last question. Which day?"
+
+
+def test_speech_and_answer_share_first_wait_before_one_cue(client, app, configured, draco, monkeypatch):
+    from routes import business_channel_routes as routes
+
+    action = ElementTree.fromstring(phone(client, app).data).find("Gather").get("action")
+    original = phone_draco.playback
+    budgets = []
+
+    def delayed(operation, *args, **kwargs):
+        if operation:
+            budgets.append(kwargs["deadline"] - routes.monotonic())
+            if len(budgets) < 3:
+                raise phone_draco.AudioPending
+        return original(operation, *args, **kwargs)
+
+    monkeypatch.setattr(phone_draco, "playback", delayed)
+    first = ElementTree.fromstring(phone(client, app, action, SpeechResult="Three plus four").data)
+    assert [node.tag for node in first] == ["Play", "Redirect"]
+    second = ElementTree.fromstring(phone(client, app, first.findtext("Redirect")).data)
+    assert [node.tag for node in second] == ["Redirect"]
+    third = ElementTree.fromstring(phone(client, app, second.findtext("Redirect")).data)
+    assert third.find("Gather/Play") is not None
+    assert 0 < budgets[0] <= routes._ACK_AFTER_SECONDS
+    assert routes._ACK_AFTER_SECONDS < budgets[1] <= routes._AUDIO_WAIT_SECONDS
+    assert sum(item["text"] == phone_copy("en-GB", "checking") for item in draco) == 1
+
+
+def test_signed_poll_skips_wait_cue_if_audio_finishes_during_cue(client, app, configured, draco, monkeypatch):
+    from routes import business_channel_routes as routes
+
+
+    action = ElementTree.fromstring(phone(client, app).data).find("Gather").get("action")
+    monkeypatch.setattr(routes, "_AUDIO_WAIT_SECONDS", .1)
+    held = phone_draco.threading.Event()
+    synth = phone_draco._synthesise
+
+    def staggered(text, *args):
+        if text == "7.":
+            assert held.wait(4)
+        if text == phone_copy("en-GB", "checking"):
+            held.set()
+            end = phone_draco.time.monotonic() + 3
+            with phone_draco.closing(phone_draco._db()) as db:
+                while not db.execute("SELECT 1 FROM prepared WHERE result IS NOT NULL").fetchone():
+                    assert phone_draco.time.monotonic() < end
+                    phone_draco.time.sleep(.02)
+        return synth(text, *args)
+
+    monkeypatch.setattr(phone_draco, "_synthesise", staggered)
+    first = ElementTree.fromstring(phone(client, app, action, SpeechResult="3 plus 4").data)
+    assert held.is_set() and [node.tag for node in first] == ["Redirect"]
+    second = ElementTree.fromstring(phone(client, app, first.findtext("Redirect")).data)
+    assert second.find("Gather/Play") is not None and second.find(".//Say") is None
+    assert sum(item["text"] == "7." for item in draco) == 1
