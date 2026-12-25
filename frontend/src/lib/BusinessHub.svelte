@@ -132,6 +132,18 @@
     } catch (err) {if (!disposed && current === generation) {error = true;status = err instanceof Error?err.message:'Could not load the business hub.';}}
     finally {if (!disposed && current === generation) loading = false;}
   }
+  // Opening Activity must not reload settings: the owner may have unsaved changes there.
+  async function loadActivity() {
+    const current = ++generation;loading = true;status = '';error = false;
+    try {
+      const result = await call('business-operations');
+      if (disposed || current !== generation) return;
+      operations=result.operations;
+      drafts = Object.fromEntries(operations.map(row=>[row.id,row.reply]));
+      savedDrafts=JSON.stringify(drafts);
+    } catch (err) {if (!disposed && current === generation) {error = true;status = err instanceof Error?err.message:'Activity is unavailable.';}}
+    finally {if (!disposed && current === generation) loading = false;}
+  }
   async function startPhone() {
     if (!canManage||saving||dirty||loading||!settingsRevision||!quickConsent||!settings||settings.phone.enabled||
         channel!=='phone'||progress?.pane!=='settings'||delivery.phone!=='enabled') return;
@@ -202,7 +214,7 @@
   // queue off the initial path and fetch it once when Activity opens.
   $: if(pane==='activity'&&!activityRequested&&!loading&&!disposed){
     activityRequested=true;
-    void load();
+    void (settings?loadActivity():load());
   }
   onDestroy(()=>{disposed = true;generation++;for(const controller of controllers) controller.abort();});
 </script>

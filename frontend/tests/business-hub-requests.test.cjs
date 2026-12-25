@@ -21,7 +21,7 @@ function harness(channel=''){
     let settings=null,grants={},readiness={},workerEnabled=false,emailNotice='',operations=[],drafts={},status='',error=false,loading=false,saving=false,busyId='',disposed=false,generation=0;
     let actionFor='',actionType='callback',actionName='',actionContact='',actionDetails='',actionSlot='',actionConsent=false;
     const controllers=new Set();${constants}${functions}
-    globalThis.subject={load,decide,performAction,prepareAction,startPhone,
+    globalThis.subject={load,loadActivity,edit(value){settings=value;dirty=true;},decide,performAction,prepareAction,startPhone,
       phoneConsent(){quickConsent=true;},
       dispose(){disposed=true;generation++;for(const controller of controllers)controller.abort();},
       draft(id,text){drafts[id]=text;},consent(value){actionConsent=value;},
@@ -138,4 +138,17 @@ test('phone shortcut requires consent and an enabled line, keeps the saved mode 
     assert.equal(subject.state().settings.phone.enabled,true);
     assert.match(subject.state().status,/Call your number/);
   }
+});
+
+test('opening activity keeps unsaved settings and only reads the review queue',async()=>{
+  const {subject,requests}=harness('email');
+  const first=subject.load(false);respond(requests[0],config('saved'));await first;
+  subject.edit({marker:'unsaved'});
+  const opening=subject.loadActivity();
+  assert.equal(requests.length,2);
+  assert.equal(requests[1].url,'/admin/api/business-operations?tenant=FIRST&review=email');
+  respond(requests[1],{operations:[{id:'job',reply:'Draft'}]});await opening;
+  assert.equal(subject.state().settings.marker,'unsaved');
+  assert.equal(subject.state().operations[0].id,'job');
+  assert.equal(subject.state().loading,false);
 });
