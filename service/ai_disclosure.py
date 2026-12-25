@@ -194,7 +194,7 @@ def standard_phone_sentences(language):
         sentence
         for table in (_PHONE.get(code, {}), _HANDOVER.get(code, {}))
         for text in table.values() if '{' not in text
-        for sentence in re.split(r'(?<=[.!?]) +', text)
+        for sentence in (text, *re.split(r'(?<=[.!?]) +', text))
     )
 
 

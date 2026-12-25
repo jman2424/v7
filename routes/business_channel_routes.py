@@ -29,6 +29,10 @@ _MAX_CALL_POLLS = 20
 _MAX_INLINE_WAIT_MS = 2500
 _POLL_WAIT_SECONDS = 5.0
 _ACK_AFTER_SECONDS = 1.5
+# Stay inside Twilio's 15-second response limit even after a held model poll.
+_WEBHOOK_AUDIO_SECONDS = 10.5
+_AUDIO_WAIT_SECONDS = 3.0
+_PROMPT_SECONDS = 4.0
 # Held callbacks occupy web threads. Leave at least half for other channels.
 _WAIT_SLOTS = BoundedSemaphore(max(1, int(os.getenv('WEB_THREADS', '8')) // 2))
 
@@ -160,7 +164,44 @@ def _voice_for(language, style='standard'):
     return 'Polly.Amy-Neural'
 
 
-def _say(target, text, language, *, disclosure=False):
+def _play(target, clips):
+    base = get_container().settings.BASE_URL.rstrip('/')
+    for clip in clips:
+        target.play(f'{base}/channels/phone/audio?clip={clip}')
+
+
+def _voice_clips(text, language, *, operation=None, disclosure=None, event='prompt', can_poll=False):
+    tenant = g.get('phone_tenant')
+    if not phone_draco.enabled(tenant, language) or g.get('phone_speech_failed'):
+        return None
+    limit = _AUDIO_WAIT_SECONDS if operation else _PROMPT_SECONDS
+    deadline = min(g.phone_audio_deadline, time.monotonic() + limit)
+    clips = None
+    try:
+        clips = phone_draco.playback(operation, text, language, tenant, standard_phone_sentences(language),
+                                     deadline=deadline, disclosure=disclosure)
+    except phone_draco.AudioPending:
+        if can_poll:
+            raise
+    except Exception:
+        trace_event('phone', 'failed', 'error', source='twilio', reason='speech_unavailable')
+    if not clips:
+        g.phone_speech_failed = True
+        record_call(tenant, operation or g.phone_sid + ':' + event, 'speech_fallback')
+    trace_event('phone', 'sent', 'draco_playback' if clips else 'fallback_playback', source='twilio',
+                trace_id=activity_trace_key(tenant, 'phone', operation or g.phone_sid))
+    return clips
+
+
+def _say(target, text, language, *, operation=None, can_poll=False, event='notice'):
+    clips = _voice_clips(draco_text(text, language), language, operation=operation, can_poll=can_poll, event=event)
+    if clips:
+        _play(target, clips)
+    else:
+        _fallback_say(target, text, language)
+
+
+def _fallback_say(target, text, language, *, disclosure=False):
     text = phone_pronunciation(text, language)
     style = g.get('phone_voice', 'standard')
     voice = _voice_for(language, style)
@@ -300,6 +341,8 @@ def email_webhook():
 
 
 def _phone_context():
+    g.phone_audio_deadline = time.monotonic() + _WEBHOOK_AUDIO_SECONDS
+    g.phone_speech_failed = False
     container = get_container()
     token, account = os.getenv('V7_PHONE_AUTH_TOKEN', ''), os.getenv('V7_PHONE_ACCOUNT_SID', '')
     bindings = channels.bindings('phone')
@@ -334,7 +377,7 @@ def _phone_context():
         record_call(tenant, call, 'ended_unavailable')
         # A verified call to an unpaid or paused business hears how to reach it; no AI runs.
         response = VoiceResponse()
-        _say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
+        _fallback_say(response, unavailable_notice(container.for_tenant(tenant).business_profile), 'en-GB')
         response.hangup()
         abort(_xml(response))
     config = channels.settings(container.storage, tenant)['phone']
@@ -352,7 +395,7 @@ def _xml(response):
 
 
 def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0,
-            callback=None, repairs=0, hold=False, previous=None, playback=None):
+            callback=None, repairs=0, hold=False, previous=None, playback=None, disclosure=None, can_poll=False):
     proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear,
                        repairs=repairs,
                        **({'previous': previous} if previous else {}),
@@ -368,26 +411,25 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
     # The telephone model covers English, French and Spanish, not German.
     model = ({'speech_model': 'default'} if language.startswith('de')
              else {'speech_model': 'phone_call', 'enhanced': True})
+    spoken = draco_text(prompt, language) if previous else phone_pronunciation(prompt, language)
+    clips = _voice_clips(spoken, language, operation=playback, disclosure=disclosure,
+                         event='prompt:' + str(turn), can_poll=can_poll)
+    if disclosure:
+        # The notice must finish before interruptible playback starts.
+        if clips and len(clips) == 2:
+            _play(response, clips[:1])
+            clips = clips[1:]
+        else:
+            clips = None
+            _fallback_say(response, disclosure, language, disclosure=True)
     gather = response.gather(input='speech dtmf', action='/channels/phone/turn?token='+proof,
                              method='POST', language=language, **model,
                              hints=hints, speech_timeout=str(pause), timeout=20 if hold else 12 if silence else 8,
                              num_digits=1, action_on_empty_result=True)
-    # Static prompts retain their exact cache keys. Expand prices in business answers only.
-    spoken = draco_text(prompt, language) if previous else phone_pronunciation(prompt, language)
-    try:
-        clips = phone_draco.playback(playback, spoken, language, call.tenant, standard_phone_sentences(language))
-    except Exception:
-        clips = None
-        trace_event('phone', 'failed', 'error', source='twilio', reason='speech_unavailable')
-    if phone_draco.enabled(call.tenant, language) and not clips:
-        record_call(call.tenant, playback or call.sid + ':prompt:' + str(turn), 'speech_fallback')
     if clips:
-        # The URL contains only an expiring, unguessable ID, never caller text.
-        base = get_container().settings.BASE_URL.rstrip('/')
-        for clip in clips:
-            gather.play(f'{base}/channels/phone/audio?clip={clip}')
+        _play(gather, clips)
     else:
-        _say(gather, prompt, language)
+        _fallback_say(gather, prompt, language)
     # Empty input also posts to the signed action. Only that handler decides when to close.
 
 
@@ -412,11 +454,10 @@ def phone_incoming():
                 trace_id=activity_trace_key(call.tenant, 'phone', call.sid))
     response = VoiceResponse()
     language = config['language']
-    # Identification plays before Gather so barge-in cannot skip the notice.
-    _say(response, phone_copy(language, config['mode']), language, disclosure=True)
     prompt = phone_copy(language, 'message' if config['mode'] == 'review' else 'question',
                         handover=bool(config['handover_number']))
-    _gather(response, call, 1, language, prompt, call_mode=config['mode'])
+    _gather(response, call, 1, language, prompt, call_mode=config['mode'],
+            disclosure=phone_copy(language, config['mode']))
     return _xml(response)
 
 
@@ -503,12 +544,24 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
 
     if (job['state'] == 'completed' and job['reply'] and not job['error_code']
             and mode == 'automatic' and automatic_intake and payload.get('phone_reply_verified') is True):
-        if turn < config['turn_limit']:
-            prompt = phone_prompt(job['reply'], turn, config)
-            _gather(response, call, turn+1, language, prompt, call_mode='automatic',
-                    previous=job['id'], playback=job['id'])
-        else:
-            _say(response, job['reply'], language)
+        can_poll = polls < _MAX_CALL_POLLS and remaining > 0
+        try:
+            if turn < config['turn_limit']:
+                prompt = phone_prompt(job['reply'], turn, config)
+                _gather(response, call, turn+1, language, prompt, call_mode='automatic',
+                        previous=job['id'], playback=job['id'], can_poll=can_poll)
+            else:
+                _say(response, job['reply'], language, operation=job['id'], can_poll=can_poll)
+        except phone_draco.AudioPending:
+            # Do not mark this as played or re-run inference. The signed poll
+            # rechecks current mode and supersession before serving the clip.
+            trace_event('phone', 'processed', 'speech_pending', source='twilio',
+                        trace_id=activity_trace_key(call.tenant, 'phone', job['id']))
+            if not acknowledged:
+                _say(response, phone_copy(language, 'checking'), language, event='checking:' + str(turn))
+            token = call.proof(job=job['id'], turn=turn, poll=polls+1, acknowledged=True)
+            response.redirect('/channels/phone/poll?token='+token, method='POST')
+            return _xml(response)
         record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'],
                call_milestone=(call.sid, 'answered'))
         trace_event('phone', 'sent', 'playback_requested', source='twilio',
@@ -520,8 +573,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
 
     if pending and automatic_intake and mode == 'automatic' and not timed_out:
         if not acknowledged and operations.PHONE_REPLY_WINDOW - remaining >= _ACK_AFTER_SECONDS:
-            # Cover a slow answer once, without waiting for external voice synthesis.
-            _say(response, phone_copy(language, 'checking'), language)
+            # Use the same voice for the wait cue, once per turn.
+            _say(response, phone_copy(language, 'checking'), language, event='checking:' + str(turn))
             acknowledged = True
         elif not waited:
             # The next callback holds until the reply is ready. Only pause when none could wait.
