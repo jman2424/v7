@@ -31,7 +31,7 @@
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
   type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;turn_limit?:number;voice?:'natural'|'standard';provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
   type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
-  let savedSettings='',savedDrafts='';
+  let savedSettings='',savedDrafts='',settingsRevision='';
   let confirmation:ConfirmDialog;
   $: dirty=Boolean(savedSettings&&savedSettings!==JSON.stringify(settings))||Boolean(savedDrafts&&savedDrafts!==JSON.stringify(drafts))||Boolean(actionFor);
   let settings: Record<Channel,Preferences>|null = null;
@@ -63,6 +63,7 @@
     channel_storage_unavailable:'Channel storage is not available yet. Email setup can be prepared; live processing is awaiting platform provisioning.',
     email_cleanup_not_supported:'Connected-inbox cleanup needs an explicitly configured Resend Inbox. Other mailbox copies use your provider’s own retention settings.',
     email_setup_verification_required:'The requested mailbox must be verified and routed before email handling can be enabled.',
+    channel_settings_changed:'Someone changed the phone or email settings. Reload them and review the changes before saving.',
     channel_not_granted:'The platform operator must permit this channel first.',invalid_channel_settings:'Check these settings. A hand-over number needs the country code, for example +447700900123, and cannot be your assistant’s own number.',channel_not_in_plan:'This channel is not part of your current plan. Email is included from the Business plan; calls are included in the Scale plan.',channel_connection_required:'Provider routing and the channel worker must be configured first.',
     channel_disabled:'This channel is disabled. Enable it before approving a reply.',action_unavailable:'This action is disabled in your agent settings. Refresh activity after configuring it.',
     slot_unavailable:'That V7 slot is unavailable. Refresh activity and choose another slot or submit a request without a slot.',
@@ -95,7 +96,11 @@
     try {
       const response = await fetch(url(path),{...options,credentials:'same-origin',signal:controller.signal,
         headers:{...(options.body?{'Content-Type':'application/json'}:{}),'X-CSRF-Token':csrf,...options.headers}});
-      const data = await response.json();
+      if(response.status===429)throw new Error('Too many checks in a short time. Wait a minute, then try again.');
+      const data = await response.json().catch((reason:unknown)=>{
+        if(path==='business-channels'&&response.status===409)throw new Error(errorMessages.channel_settings_changed);
+        throw reason;
+      });
       if (!response.ok) throw new Error(errorMessages[data.error] || 'The business hub could not complete this request. Refresh activity or ask the platform operator.');
       return data;
     } catch(err) {
@@ -112,6 +117,7 @@
       if(configurationResult.status==='rejected')throw configurationResult.reason;
       const configuration=configurationResult.value;
       settings = configuration.settings;grants = configuration.grants;readiness = configuration.channels;
+      settingsRevision=configuration.revision||'';
       delivery = configuration.delivery || {};
       phoneWebhook=configuration.phone_setup?.incoming||'';
       phoneStatusWebhook=configuration.phone_setup?.status||'';
@@ -127,7 +133,7 @@
     finally {if (!disposed && current === generation) loading = false;}
   }
   async function startPhone() {
-    if (!canManage||saving||dirty||loading||!quickConsent||!settings||settings.phone.enabled||
+    if (!canManage||saving||dirty||loading||!settingsRevision||!quickConsent||!settings||settings.phone.enabled||
         channel!=='phone'||progress?.pane!=='settings'||delivery.phone!=='enabled') return;
     const previous=settings.phone;
     settings={...settings,phone:{...previous,privacy_confirmed:true,enabled:true}};
@@ -138,11 +144,12 @@
     status='Phone settings saved. Call your number from another phone to check the connection.';
   }
   async function save() {
-    if (!settings || saving || !canManage) return;
+    if (!settings || saving || loading || !canManage) return;
     const submitted = JSON.stringify(settings);saving = true;status = '';error = false;
     try {
-      const result = await call('business-channels',{method:'PUT',body:JSON.stringify({settings:JSON.parse(submitted)})});
+      const result = await call('business-channels',{method:'PUT',body:JSON.stringify({settings:JSON.parse(submitted),revision:settingsRevision})});
       if (disposed) return;
+      settingsRevision=result.revision;
       savedSettings=submitted;
       if (submitted === JSON.stringify(settings)){settings = result.settings;savedSettings=JSON.stringify(settings);}
       readiness=result.channels;workerEnabled=result.worker_enabled;
@@ -204,6 +211,9 @@
 <section class="hub" aria-label={channel?channelNames[channel]:'Email, calls and follow-ups'} hidden={Boolean(pane)&&!['setup','settings','activity'].includes(pane)}>
   {#if !channel}<div class="heading"><h2>{presentation==='activity'?'Review and follow up':'Email, calls and follow-ups'}</h2></div>{/if}
   {#if status}<p role="status" class:error>{status}</p>{/if}
+  {#if error&&!loading&&(!settings||status===errorMessages.channel_settings_changed)}
+    <button type="button" on:click={()=>load(activityRequested)} disabled={saving}>{settings?'Reload settings':'Try again'}</button>
+  {/if}
   {#if loading}<p role="status">Loading…</p>{/if}
   {#if settings && presentation!=='activity'}
     {#if showRules}<AgentModules {tenant} {csrf} {canManage} {isPlatform} {apiPrefix} onReady={(value)=>moduleInitialized=value} onSaved={()=>load()}/>{/if}
@@ -229,7 +239,7 @@
         {:else if ownerSetup && readiness.phone.in_plan!==false && readiness.phone.checks?.business_active!==false}
           <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="phone" canManageBilling={ownerSetup}/>
         {/if}
-        {#if channel==='phone'&&progress?.pane==='settings'&&canManage&&!settings.phone.enabled&&delivery.phone==='enabled'&&!dirty}
+        {#if channel==='phone'&&progress?.pane==='settings'&&canManage&&!settings.phone.enabled&&delivery.phone==='enabled'&&settingsRevision&&!dirty}
           <section class="settings quick-phone">
             <h3>Start taking calls</h3>
             <p class="hint">{settings.phone.mode==='review'?'Your assistant will take messages for your team.':'Your assistant will answer routine questions automatically.'}

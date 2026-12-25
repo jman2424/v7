@@ -6,7 +6,7 @@
   export let csrf:string;
   export let ownerSetup=false;
   let offerPair=false,showPair=false,checked=false;
-  let phoneNeeded=false,whatsappNeeded=false;
+  let phoneNeeded=false,whatsappNeeded=false,phoneCanStart=false;
   $: offerPair=ownerSetup&&phoneNeeded&&whatsappNeeded;
   export let apiPrefix='';
   /** Channels this person may open. */
@@ -28,7 +28,7 @@
   const unknown=():ChannelStatus=>({state:'unknown',title:'Status unavailable',next:'Open the channel to check it',pane:null,steps:[]});
   async function load() {
     loading=true;
-    let phoneMissing=false,whatsappMissing=false;
+    let phoneMissing=false,whatsappMissing=false,readyToStart=false;
     const hub=available.some(key=>key==='phone'||key==='email')?read('business-channels').catch(()=>null):null;
     await Promise.all(available.map(async channel=>{
       let status=unknown();
@@ -45,19 +45,23 @@
           const data=await hub;
           if(data){
             status=hubStatus(channel,data.settings[channel],data.channels[channel],data.grants[channel],data.worker_enabled,data.delivery[channel]==='enabled');
-            if(channel==='phone')phoneMissing=status.pane==='setup'&&data.channels.phone.recipients?.length===0;
+            if(channel==='phone'){
+              phoneMissing=status.pane==='setup'&&data.channels.phone.recipients?.length===0;
+              readyToStart=status.pane==='settings'&&!data.settings.phone.enabled&&data.delivery.phone==='enabled'&&Boolean(data.revision);
+            }
           }
         }
       } catch {/* Shown as unavailable; the other channels still load. */}
       if(!controller.signal.aborted)rows={...rows,[channel]:status};
     }));
     if(!controller.signal.aborted){
-      phoneNeeded=phoneMissing;whatsappNeeded=whatsappMissing;
+      phoneNeeded=phoneMissing;whatsappNeeded=whatsappMissing;phoneCanStart=readyToStart;
       loading=false;checked=true;
       if(!phoneMissing||!whatsappMissing)showPair=false;
     }
   }
-  function action(channel:ChannelKey,status:ChannelStatus) {
+  function action(channel:ChannelKey,status:ChannelStatus,canStart:boolean) {
+    if(channel==='phone'&&canStart&&status.pane==='settings')return {label:'Review and start',href:link(channel,'setup')};
     if(status.pane==='billing')return {label:'See plans',href:billingHref};
     if(channel==='website'&&status.state!=='paused')return {label:status.state==='live'?'Copy install code':'Install widget',href:link(channel,'install')};
     if(status.state==='setup'){
@@ -93,7 +97,7 @@
           {/if}
         </div>
         <div class="actions">
-          {#if status}{@const next=action(channel,status)}<a class="button" class:go={status.state==='setup'} href={next.href} data-sveltekit-reload={channel==='website'||undefined}>{next.label}<span class="sr">&nbsp;{names[channel]}</span></a>{/if}
+          {#if status}{@const next=action(channel,status,phoneCanStart)}<a class="button" class:go={status.state==='setup'} href={next.href} data-sveltekit-reload={channel==='website'||undefined}>{next.label}<span class="sr">&nbsp;{names[channel]}</span></a>{/if}
         </div>
       </li>
     {/each}

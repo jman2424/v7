@@ -16,7 +16,7 @@ function harness(channel=''){
     requests.push({url,options,resolve,reject});return promise;
   }});
   vm.runInContext(`let phoneWebhook='',phoneStatusWebhook='',metaPhoneWebhook='',quickConsent=false;
-    let dirty=false,savedSettings='',savedDrafts='',delivery={},progress={pane:'settings'};
+    let dirty=false,savedSettings='',savedDrafts='',settingsRevision='',delivery={},progress={pane:'settings'};
     let tenant='FIRST',csrf='csrf-test',apiPrefix='',isPlatform=false,canManage=true;
     let settings=null,grants={},readiness={},workerEnabled=false,emailNotice='',operations=[],drafts={},status='',error=false,loading=false,saving=false,busyId='',disposed=false,generation=0;
     let actionFor='',actionType='callback',actionName='',actionContact='',actionDetails='',actionSlot='',actionConsent=false;
@@ -29,7 +29,7 @@ function harness(channel=''){
   return {subject:context.subject,requests};
 }
 function respond(request,data,ok=true){request.resolve({ok,json:async()=>data});}
-function config(marker){return {settings:{marker},grants:{},channels:{},worker_enabled:false};}
+function config(marker){return {revision:'initial',settings:{marker},grants:{},channels:{},worker_enabled:false};}
 test('one channel loads its scoped review queue without scoping settings',async()=>{
   const {subject,requests}=harness('phone');const run=subject.load();
   assert.equal(requests[0].url,'/admin/api/business-channels?tenant=FIRST');
@@ -116,14 +116,24 @@ test('phone shortcut requires consent and an enabled line, keeps the saved mode 
     }
     assert.equal(requests[1].options.method,'PUT');
     const saved={...settings,phone:{...settings.phone,enabled:true,privacy_confirmed:true}};
-    assert.deepEqual(JSON.parse(requests[1].options.body),{settings:saved});
-    respond(requests[1],{error:'channel_connection_required'},false);
+    assert.deepEqual(JSON.parse(requests[1].options.body),{settings:saved,revision:'initial'});
+    respond(requests[1],{error:'channel_settings_changed'},false);
     await first;
     assert.equal(subject.state().settings.phone.enabled,false);
     assert.equal(subject.state().settings.phone.privacy_confirmed,false);
     assert.equal(subject.state().error,true);
+    assert.match(subject.state().status,/Reload them/);
+    const refresh=subject.load(false);
+    const latest={...settings,email:{enabled:false}};
+    respond(requests[2],{...config('phone'),settings:latest,revision:'latest',delivery:{phone:mode}});
+    await refresh;
+    await subject.startPhone();
+    assert.equal(requests.length,3);
+    subject.phoneConsent();
     const retry=subject.startPhone();
-    respond(requests[2],{...config('phone'),settings:saved});
+    saved.email.enabled=false;
+    assert.deepEqual(JSON.parse(requests[3].options.body),{settings:saved,revision:'latest'});
+    respond(requests[3],{...config('phone'),settings:saved});
     await retry;
     assert.equal(subject.state().settings.phone.enabled,true);
     assert.match(subject.state().status,/Call your number/);

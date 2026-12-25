@@ -245,7 +245,17 @@ def resend_key():
 
 
 def readiness(container, tenant):
-    current, allowed = settings(container.storage, tenant), grants(container.storage, tenant)
+    from service.business_management import revision
+    # Derive the version and the preferences from the same document. Older
+    # saved settings may omit defaults added by validate().
+    try:
+        raw = container.storage.read_json(tenant, FILENAME)
+    except FileNotFoundError:
+        raw = None
+        current = validate({})
+    else:
+        current = validate(raw)
+    allowed = grants(container.storage, tenant)
     from service import agent_modules, tenant_access
     from service.ai_disclosure import EMAIL_NOTICE
     policy = agent_modules.decisions(container.storage, tenant, CHANNELS)
@@ -274,5 +284,5 @@ def readiness(container, tenant):
             'business_active': tenant_active,
             'privacy': current[channel]['privacy_confirmed'],
         }
-    return {'settings': current, 'grants': allowed, 'channels': state,
+    return {'settings': current, 'revision': revision(raw), 'grants': allowed, 'channels': state,
             'worker_enabled': worker_enabled, 'email_notice': EMAIL_NOTICE}
