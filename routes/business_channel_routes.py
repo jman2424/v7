@@ -245,8 +245,15 @@ def _ignored_email(reason):
 
 @bp.post('/email/webhook')
 def email_webhook():
-    secret = os.getenv('V7_EMAIL_WEBHOOK_SECRET', '')
-    if not secret or not channels.resend_key():
+    from service import owner_connections
+    linked_tenant, proof = None, None
+    if 'link' in request.args:
+        try:
+            linked_tenant, proof = owner_connections.incoming_email(request.args['link'])
+        except ValueError:
+            abort(403)
+    secret = proof['secret'] if proof else os.getenv('V7_EMAIL_WEBHOOK_SECRET', '')
+    if not secret or not (proof or channels.resend_key()):
         abort(503)
     raw = request.get_data()
     if not business_email.verify(raw, request.headers, secret):
@@ -259,6 +266,8 @@ def email_webhook():
     if not isinstance(event, dict):
         abort(400)
     data = event.get('data')
+    if proof and event.get('type') != 'email.received':
+        return _ignored_email('unsupported_event_type')
     if event.get('type') in ('email.delivered', 'email.bounced', 'email.failed',
                              'email.complained', 'email.suppressed', 'email.sent') and isinstance(data, dict):
         try:
@@ -267,7 +276,7 @@ def email_webhook():
             return _ignored_email('invalid_sender')
         routes = channels.bindings('email')
         owners = {routes[a] for a, value in channels.email_senders().items() if value == sender and a in routes}
-        if len(owners) == 1:
+        if len(owners) == 1 and not owner_connections.indexed(next(iter(owners)), 'email'):
             receipt(owners.pop(), 'email', data.get('email_id'), event['type'].split('.')[1])
             trace_event('email', 'delivered', 'receipt_recorded', source='resend', status=event['type'].split('.')[1])
         return jsonify(ok=True)
@@ -305,6 +314,12 @@ def email_webhook():
     if len(matched) != 1:
         return _ignored_email('ambiguous_recipient' if matched else 'unknown_recipient')
     recipient, tenant = matched[0]
+    if proof:
+        if linked_tenant != tenant or proof['recipient'] != recipient:
+            return _ignored_email('mailbox_route_mismatch')
+        extras['provider_connection'] = proof['generation']
+    elif owner_connections.indexed(tenant, 'email'):
+        return _ignored_email('mailbox_route_mismatch')
     if (inbox_recipient and inbox_recipient != recipient
             or not inbox_recipient and recipient in channels.inbox_bindings().values()):
         # Subscribe to the Inbox event for configured inboxes, never both
@@ -354,6 +369,16 @@ def _phone_context():
     container = get_container()
     token, account = os.getenv('V7_PHONE_AUTH_TOKEN', ''), os.getenv('V7_PHONE_ACCOUNT_SID', '')
     bindings = channels.bindings('phone')
+    if request.mimetype == 'application/x-www-form-urlencoded':
+        from service import owner_connections
+        target = request.form.get('To', '')
+        owner = bindings.get(target)
+        try:
+            linked = owner_connections.credentials(owner, 'phone', target) if owner else None
+        except ValueError:
+            abort(403)
+        if linked:
+            token, account = linked['token'], linked['account']
     if not token or not account or not bindings:
         abort(503)
     if request.mimetype != 'application/x-www-form-urlencoded':

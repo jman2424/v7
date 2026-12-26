@@ -24,7 +24,9 @@ def status(container, tenant):
         raw = None
     settings = validate(raw) if raw is not None else DEFAULTS.copy()
     ready = channels.readiness(container, tenant)
+    from service.owner_connections import indexed
     email = ready['channels']['email']
+    direct = bool(indexed(tenant, 'email'))
     configured = bool(settings['address'] and settings['address'] in email['sending_addresses'])
     if configured and settings['provider'] == 'resend_inbox':
         inbox_routes = set(channels.inbox_bindings().values())
@@ -44,7 +46,7 @@ def status(container, tenant):
             'state': 'routing_configured' if configured else 'requested' if settings['address'] else 'not_started',
             'can_enable': configured and ready['channels']['email']['configured']
                           and ready['channels']['email']['granted'] and ready['worker_enabled'] and counts is not None,
-            'connection_method': 'operator_verified_forwarding',
+            'connection_method': 'owner_resend' if direct else 'operator_verified_forwarding',
             'forward_to': [recipient for recipient in ready['channels']['email']['recipients']
                            if recipient != settings['address'] and channels.email_senders().get(recipient) == settings['address']],
             'native_oauth_available': False,

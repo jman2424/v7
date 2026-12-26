@@ -180,6 +180,9 @@ def setup_status(container, tenant: str, *, include_costs: bool = False) -> dict
                      "WHATSAPP_TOKEN": settings.WHATSAPP_TOKEN,
                      "WHATSAPP_VERIFY_TOKEN": settings.WHATSAPP_VERIFY_TOKEN}
                     if provider == "meta" else {"TWILIO_AUTH_TOKEN": twilio_token(settings)})
+        from service.owner_connections import indexed
+        if provider == 'twilio' and indexed(tenant, 'whatsapp'):
+            required = {}
         missing = [name for name, value in required.items() if not has_secret(value)]
         if not recipients and routing == "default_recipient":
             missing.append("WHATSAPP_PHONE_ID" if provider == "meta" else "TWILIO_WHATSAPP_NUMBER")

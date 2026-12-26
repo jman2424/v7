@@ -1,6 +1,6 @@
 """Business-owned channel preferences beneath explicit platform grants.
 
-Addresses/numbers and credentials are bound by the platform, never by inbound
+Addresses and numbers are bound by verified accounts or the platform, never by inbound
 messages or a tenant-editable environment-variable name.
 """
 from __future__ import annotations
@@ -113,7 +113,11 @@ def grants(storage, tenant):
         except ValueError:
             return {channel: False for channel in CHANNELS}
         return {channel: config['modules'][channel]['granted'] for channel in CHANNELS}
-    return validate_grants(_read(storage, tenant, GRANTS_FILE, {channel: False for channel in CHANNELS}))
+    try:
+        return validate_grants(storage.read_json(tenant, GRANTS_FILE))
+    except FileNotFoundError:
+        from service.owner_connections import indexed
+        return {name: bool(indexed(tenant, name)) for name in CHANNELS}
 
 
 def bindings(channel):
@@ -155,8 +159,7 @@ def active(storage, tenant, channel, *, current=None):
         return False
     # A migrated decision already checked the authoritative module grant and
     # owner switch. Read the old grant file only for unmigrated businesses.
-    if not decision['managed'] and not validate_grants(_read(
-            storage, tenant, GRANTS_FILE, {name: False for name in CHANNELS}))[channel]:
+    if not decision['managed'] and not grants(storage, tenant)[channel]:
         return False
     from service.service_controls import blocked
     config = settings(storage, tenant)[channel] if current is None else current
@@ -266,6 +269,10 @@ def readiness(container, tenant):
         recipients = [recipient for recipient, key in bindings(channel).items() if key == tenant]
         ready = bool(recipients and (resend_key() and os.getenv('V7_EMAIL_WEBHOOK_SECRET') if channel == 'email'
                                    else os.getenv('V7_PHONE_AUTH_TOKEN') and os.getenv('V7_PHONE_ACCOUNT_SID')))
+        from service.owner_connections import indexed
+        own = indexed(tenant, channel)
+        if own:
+            ready = recipients == [own['recipient']]
         state[channel] = {'granted': allowed[channel], 'configured': ready, 'recipients': recipients,
                           'enabled': current[channel]['enabled'], 'mode': current[channel]['mode'],
                           'in_plan': policy[channel]['reason'] != 'plan_not_allowed',

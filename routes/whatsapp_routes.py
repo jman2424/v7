@@ -8,7 +8,7 @@ import logging
 import re
 from dataclasses import dataclass, replace
 
-from flask import Blueprint, Response, abort, jsonify, request
+from flask import Blueprint, Response, abort, g, jsonify, request
 from twilio.request_validator import RequestValidator
 from twilio.twiml.messaging_response import MessagingResponse
 from werkzeug.exceptions import BadRequest
@@ -82,8 +82,29 @@ def _verify():
     if request.mimetype == "application/x-www-form-urlencoded":
         if not provider_enabled(settings, "twilio"):
             abort(503, description="whatsapp_provider_disabled")
+        from service import owner_connections
+        from service.whatsapp_configuration import normalize_recipient
+        if any(len(request.form.getlist(key)) != 1 for key in request.form):
+            abort(400, description="duplicate_webhook_field")
         token = twilio_token(settings)
-        if not token or not recipient_routes(settings, "twilio")[0]:
+        mapping = recipient_routes(settings, "twilio")[0]
+        fields = ('From', 'To') if request.endpoint == 'whatsapp.whatsapp_status' else ('To',)
+        for field in fields:
+            number = normalize_recipient(request.form.get(field), 'twilio')
+            owner = mapping.get(number)
+            if not owner:
+                continue
+            try:
+                linked = owner_connections.credentials(owner, 'whatsapp', '+' + number)
+            except ValueError:
+                abort(403)
+            if linked:
+                if request.form.get('AccountSid') != linked['account']:
+                    abort(403)
+                token = linked['token']
+                g.v7_whatsapp_auth = (linked['account'], token)
+            break
+        if not token or not mapping:
             abort(503, description="whatsapp_not_configured")
         url = settings.BASE_URL.rstrip("/") + request.full_path.rstrip("?")
         if not RequestValidator(token).validate(url, request.form, request.headers.get("X-Twilio-Signature", "")):
@@ -154,7 +175,9 @@ def _reply(c, event, source, ticket=None) -> _Draft | str | None:
     if voice:
         from service.speech_transcription import SpeechTranscriptionError, transcribe_audio
         try:
-            audio_bytes, mime_type = download_audio(event, settings=c.settings)
+            auth = getattr(g, 'v7_whatsapp_auth', None) if source == 'twilio' else None
+            audio_bytes, mime_type = download_audio(event, settings=c.settings,
+                                                    **({'twilio_auth': auth} if auth else {}))
             text = transcribe_audio(audio_bytes, mime_type, tenant=tenant, channel="whatsapp")
         except (AudioMediaError, SpeechTranscriptionError) as error:
             if str(error) not in _UNUSABLE_AUDIO:

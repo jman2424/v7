@@ -121,7 +121,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/channel_controls.py` | Local delivery switches. Never change credentials, billing or provider registration. |
 | `service/channel_delivery.py` | Durable tenant-specific delivery preferences and signed receipt reconciliation. |
 | `service/channel_intelligence.py` | Delivery guidance over the shared business brain; never permission grants. |
-| `service/channel_routes.py` | Platform-assigned phone numbers, email addresses and WhatsApp senders per business. |
+| `service/channel_routes.py` | Platform-assigned and owner-verified phone, email and WhatsApp routes per business. |
 | `service/channel_sales.py` | Consultative WhatsApp and phone turns over the current tenant's public evidence. |
 | `service/channel_worker.py` | Durable customer-message jobs, driven in-process or by an explicit worker. |
 | `service/chat_diagnostics.py` | Content-free chat timing and one shared provider budget per customer turn. |
@@ -153,6 +153,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/offer_metrics.py` | Offer terms and tenant-scoped engagement, never inferred redemptions. |
 | `service/oidc_login.py` | Explicit provider links and browser-bound OpenID Connect login flows. |
 | `service/openai_completion.py` | Adapt the existing grounded Chat requests to the Responses API when required. |
+| `service/owner_connections.py` | Verified owner connections. Only public routing references enter the cross-tenant index. |
 | `service/owner_notifications.py` | Best-effort owner emails for sales events. Failures never raise to callers. |
 | `service/payment_recovery.py` | Seven-day grace after a failed subscription renewal, anchored to the first failure. |
 | `service/performance_metrics.py` | Bounded per-worker timing aggregates, with no messages or identities. |
@@ -243,6 +244,7 @@ Adapters for external providers.
 |---|---|
 | `connectors/billing.py` | Billing connector (Stripe / Paddle). |
 | `connectors/business_email.py` | Bounded Resend transport; no redirects, attachments or caller-chosen hosts. |
+| `connectors/owner_channels.py` | Verify customer-owned Twilio routes and Resend domains against fixed provider APIs. |
 | `connectors/phone_draco.py` | Optional Cloudflare Aura-2 speech with short-lived Twilio media clips. |
 | `connectors/store_sync.py` | Read-only product adapters for WooCommerce, Shopify and custom JSON feeds. |
 | `connectors/web_widget.py` | Web widget connector + iframe bridge. |

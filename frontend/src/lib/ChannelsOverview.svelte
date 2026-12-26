@@ -104,8 +104,8 @@
   </ul>
   {#if offerPair}
     <div class="pair">
-      <div><h2>Use one number for calls and WhatsApp</h2>
-        <p>Enter the details once. We’ll check whether the number works for both channels and confirm any charges with you.</p>
+      <div><h2>Need help connecting both numbers?</h2>
+        <p>Connect either channel above to reuse your Twilio account for the other. If you need help with one number for both, send a single request.</p>
       </div>
       <button type="button" class="button" aria-expanded={showPair} on:click={()=>showPair=!showPair}>{showPair?'Close':'Request both together'}</button>
     </div>

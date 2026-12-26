@@ -1,16 +1,20 @@
 <script lang="ts">
+  import OwnerConnection from './OwnerConnection.svelte';
   import DraftGuard from './DraftGuard.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
   let draftConfirmation:ConfirmDialog;
   let savedDraft='';
   import {onMount,onDestroy,createEventDispatcher} from 'svelte';
-  const dispatch=createEventDispatcher<{settings:void}>();
+  export let direct=false;
+  export let parentBusy=false;
+  const dispatch=createEventDispatcher<{settings:void;connected:void}>();
   export let tenant:string;
   export let csrf:string;
   export let canManage=false;
   export let apiPrefix='';
   let address='',provider='hosted_email',revision='',state='not_started',loading=true,busy=false,disposed=false;
   let storageAvailable=false,cleanupCounts:Record<string,number>|null=null;
+  let linkedByOwner=false;
   let connectionReady=false,handlingEnabled=false,inPlan=true;
   let senders:string[]=[],profileAddress='',connectedProvider='';
   let profileLookup:AbortController|undefined;
@@ -78,6 +82,7 @@
     senders=Array.isArray(data.sending_addresses)?data.sending_addresses:[];
     address=connectedAddress||(canManage&&senders.length===1?senders[0]:'');
     handlingEnabled=data.handling_enabled===true;inPlan=data.in_plan!==false;
+    linkedByOwner=data.connection_method==='owner_resend';
     connectionReady=data.can_enable===true;
     storageAvailable=data.storage_available;cleanupCounts=data.cleanup_counts;
     forwardTo=state==='routing_configured'?data.forward_to||[]:[];
@@ -113,8 +118,12 @@
 </script>
 <DraftGuard {dirty}/><ConfirmDialog bind:this={draftConfirmation}/>
 
+{#if direct&&canManage}
+  <OwnerConnection {tenant} {csrf} {apiPrefix} channel="email" suggested={address||profileAddress}
+    disabled={parentBusy||dirty||busy||loading} on:change={()=>{void load();dispatch('connected');}}/>
+{/if}
 <section aria-labelledby="client-email-title" class="setup" bind:this={setup}>
-  <h3 id="client-email-title">Connect your support address</h3>
+  <h3 id="client-email-title">{savedMailbox&&state==='routing_configured'?'Mailbox settings':direct?'Other email providers and assisted setup':'Connect your support address'}</h3>
   {#if loading}<p role="status">Loading email setup…</p>{:else}
     {#if !savedDraft}
       <button type="button" on:click={load}>Try again</button>
@@ -122,7 +131,7 @@
     {#if savedMailbox}
       <p><strong>{states[state]||'Check setup'}</strong> · {connectedAddress}</p>
       {#if state==='requested'}
-        <p>Vertex Seven must verify ownership and set up routing. Return here after verification to check the connection.</p>
+        <p>This assisted setup is waiting for verification. You can also connect a verified Resend domain directly.</p>
       {:else if state==='routing_configured'}
         {#if forwardTo.length}
           <p>Set up forwarding from this support mailbox. Preserve the original sender and keep a copy while testing.</p>
@@ -134,18 +143,19 @@
             </details>
           {/if}
         {:else}
-          <p>V7 has a direct route for this address. Check incoming mail before switching replies on.</p>
+          <p>V7 has a direct route for this address. Switch on handling and test it with an email from another mailbox.</p>
         {/if}
         {#if !inPlan}<p>Email needs a Business or Scale plan.</p>
         {:else if connectionReady}
-          <p role="status">{handlingEnabled?'Email handling was enabled at the last check. See Activity for incoming messages.':'Once routing is tested, review privacy and reply settings before switching email on.'}</p>
+          <p role="status">{handlingEnabled?'Email handling was enabled at the last check. See Activity for incoming messages.':'Review your privacy notice and choose how to handle replies.'}</p>
           <button type="button" on:click={()=>dispatch('settings')}>Open email settings</button>
-        {:else if storageAvailable}<p role="status">Vertex Seven is finishing the connection. Check again after approval.</p>{/if}
+        {:else if storageAvailable}<p role="status">Check workspace permissions and processing availability.</p>{/if}
       {/if}
     {:else}
       <p>Choose the address customers use. Saving requests verification from Vertex Seven and leaves your current mailbox in place.</p>
     {/if}
     {#if !storageAvailable}<p class="notice">Email is not available on this platform yet. You can save your details now.</p>{/if}
+    {#if !linkedByOwner}
     <form on:submit|preventDefault={save}>
       {#if canManage&&!connectedAddress}
         {#if senders.length===1}
@@ -167,6 +177,7 @@
       <button type="submit" disabled={!canManage||busy||savedMailbox}>{busy?'Saving…':'Save address'}</button>
       <button type="button" on:click={load} disabled={busy||loading}>Check again</button>
     </form>
+    {/if}
     {#if cleanupCounts&&Object.keys(cleanupCounts).length}<h4>Recent connected-inbox cleanup</h4><ul>
       <li>Conversations moved to Trash: {cleanupCounts.retention_trashed||0}</li><li>Kept for review or newer activity: {cleanupCounts.retention_skipped||0}</li>
       <li>Reopened after newer activity: {cleanupCounts.retention_restored||0}</li><li>Outcomes requiring a provider check: {cleanupCounts.retention_failed||0}</li>

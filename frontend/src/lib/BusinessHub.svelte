@@ -5,6 +5,7 @@
   import {hubStatus,type Pane} from './channelStatus';
   import SupportRequests from './SupportRequests.svelte';
   export let ownerSetup=false;
+  import OwnerConnection from './OwnerConnection.svelte';
   import BusinessEmailSetup from './BusinessEmailSetup.svelte';
   import AgentModules from './AgentModules.svelte';
   import DraftGuard from './DraftGuard.svelte';
@@ -239,8 +240,11 @@
         <ol>{#each progress.steps as step, stepIndex}{@const next=step===progress.steps.find(row=>!row.done)}<li class:done={step.done} class:next><span class="mark" aria-hidden="true">{step.done?'✓':stepIndex + 1}</span><span class="step-label"><span>{next?step.task:step.label}<span class="sr">{step.done?' (done)':' (to do)'}</span></span><span class="state-pill" data-tone={step.done?'done':next?'attention':'ready'}>{step.done?'Done':next?'Next step':'Ready'}</span></span>
           {#if next&&step.pane==='billing'}<a class="step-cta" href={billingHref}>See plans</a>{:else if next&&step.pane==='settings'}<button class="go" type="button" on:click={()=>dispatch('open','settings')}>Open settings</button>{/if}</li>{/each}</ol>
       </section>{/if}
+      {#if channel==='phone'&&canManage&&ownerSetup&&pane==='setup'}
+        <OwnerConnection {tenant} {csrf} {apiPrefix} channel="phone" disabled={dirty||saving||loading} on:change={()=>load(activityRequested)}/>
+      {/if}
       {#if !channel||channel==='email'}
-        <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix} on:settings={()=>dispatch('open','settings')}/>
+        <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix} direct={channel==='email'&&ownerSetup&&pane==='setup'} parentBusy={dirty||saving||loading} on:connected={()=>load(activityRequested)} on:settings={()=>dispatch('open','settings')}/>
         {#if canManage&&!channel}
           <details class="card"><summary>Email campaigns</summary>{#await import('./EmailCampaigns.svelte')}<p role="status">Loading email campaigns…</p>{:then campaignPanel}<svelte:component this={campaignPanel.default} {tenant} {csrf} {canManage} {apiPrefix}/>{:catch}<p role="alert">Email campaigns could not be loaded. Reload the page to try again.</p>{/await}</details>
         {/if}
@@ -249,7 +253,9 @@
         {#if readiness.phone?.recipients?.length}
           <section class="number"><h3>Your number</h3>{#each readiness.phone.recipients as line}<a href={'tel:'+line}>{line}</a>{/each}{#if progress?.state==='live'}<p class="hint">Call it from another phone to hear your assistant.</p>{/if}</section>
         {:else if ownerSetup && readiness.phone.in_plan!==false && readiness.phone.checks?.business_active!==false}
-          <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="phone" canManageBilling={ownerSetup}/>
+          <details class="guide"><summary>Prefer help or need a new number?</summary>
+            <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="phone" canManageBilling={ownerSetup}/>
+          </details>
         {/if}
         {#if channel==='phone'&&progress?.pane==='settings'&&canManage&&!settings.phone.enabled&&delivery.phone==='enabled'&&settingsRevision&&!dirty}
           <section class="settings quick-phone">
@@ -275,7 +281,7 @@
               <div class="copy"><input readonly dir="ltr" aria-label="Twilio call webhook" value={phoneWebhook}/><button type="button" on:click={()=>copyWebhook(phoneWebhook,'Webhook address')}>Copy</button></div></li>
             <li>For call outcomes, set the status callback to HTTP POST and use this address.
               <div class="copy"><input readonly dir="ltr" aria-label="Twilio call status callback" value={phoneStatusWebhook}/><button type="button" on:click={()=>copyWebhook(phoneStatusWebhook,'Status callback')}>Copy</button></div></li>
-            {#if !readiness.phone.recipients.length}<li>Request setup above so we can verify and link the number to your business.</li>{/if}
+            {#if !readiness.phone.recipients.length}<li>Use Verify and connect Twilio above to link the number to your business.</li>{/if}
             <li>After enabling calls, dial the assigned number from a different phone.</li>
           </ol>{:else}<ol>
             <li>WhatsApp calling is separate from the Twilio line that answers regular phone calls. Check availability with the team first.</li>

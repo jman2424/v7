@@ -158,6 +158,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/business-operations/<operation_id>/decision` | POST | `routes/admin_channels_api.py` · `api_business_operations_decision` |
 | `/admin/api/catalog` | GET | `routes/admin_api_routes.py` · `api_catalog_get` |
 | `/admin/api/catalog` | PUT | `routes/admin_api_routes.py` · `api_catalog_put` |
+| `/admin/api/channel-connections` | GET, POST | `routes/admin_channels_api.py` · `api_channel_connections` |
 | `/admin/api/channel-control/<channel>` | GET, PUT | `routes/admin_api_routes.py` · `api_channel_control` |
 | `/admin/api/channel-routes` | GET | `routes/admin_channels_api.py` · `api_channel_routes_get` |
 | `/admin/api/channel-routes` | PUT | `routes/admin_channels_api.py` · `api_channel_routes_put` |

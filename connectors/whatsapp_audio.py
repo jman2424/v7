@@ -127,7 +127,7 @@ def _meta(event: dict, settings: Settings) -> tuple[bytes, str]:
     return data, mime
 
 
-def _twilio(event: dict, settings: Settings) -> tuple[bytes, str]:
+def _twilio(event: dict, settings: Settings, twilio_auth=None) -> tuple[bytes, str]:
     audio = event.get("audio") or {}
     mime = _mime(audio.get("mime_type"))
     url = audio.get("url")
@@ -141,6 +141,10 @@ def _twilio(event: dict, settings: Settings) -> tuple[bytes, str]:
             not _TWILIO_ACCOUNT.fullmatch(account_sid) or
             not _TWILIO_MESSAGE.fullmatch(message_sid)):
         raise AudioMediaError("media_identity_mismatch")
+    if twilio_auth:
+        if twilio_auth[0] != account_sid or not twilio_auth[1]:
+            raise AudioMediaError("media_identity_mismatch")
+        return _get(f"https://api.twilio.com{parsed.path}", auth=twilio_auth), mime
     configured_account = os.getenv("TWILIO_ACCOUNT_SID", "")
     if configured_account and configured_account != account_sid:
         raise AudioMediaError("media_identity_mismatch")
@@ -156,10 +160,10 @@ def _twilio(event: dict, settings: Settings) -> tuple[bytes, str]:
     return _get(f"https://api.twilio.com{parsed.path}", auth=auth), mime
 
 
-def download_audio(event: dict, *, settings: Settings) -> tuple[bytes, str]:
+def download_audio(event: dict, *, settings: Settings, twilio_auth=None) -> tuple[bytes, str]:
     """Return transient audio bytes and MIME type from a verified webhook event."""
     if event.get("source") == "cloud":
         return _meta(event, settings)
     if event.get("source") == "twilio":
-        return _twilio(event, settings)
+        return _twilio(event, settings, twilio_auth)
     raise AudioMediaError("unsupported_provider")

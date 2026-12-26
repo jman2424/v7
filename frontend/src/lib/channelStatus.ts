@@ -17,7 +17,7 @@ export function hubStatus(channel:'phone'|'email',settings:Preferences,ready:Rea
   const steps:Step[]=[
     {done:ready.in_plan!==false,label:channel==='phone'?'Scale plan':'Business or Scale plan',task:channel==='phone'?'Move to the Scale plan':'Move to the Business plan',pane:'billing'},
     {done:ready.configured,waiting:!ready.configured&&Boolean(ready.recipients?.length),label:channel==='phone'?'Phone number connected':'Support address connected',task:ready.recipients?.length?'A route is assigned. Check the remaining provider steps.':channel==='phone'?'Connect your phone number':'Connect your support address',pane:'setup'},
-    {done:granted&&worker&&ready.checks?.permission!==false,label:'Approved by Vertex Seven',task:'We are approving this channel for you',waiting:true},
+    {done:granted&&worker&&ready.checks?.permission!==false,label:'Channel access ready',task:'Check workspace access and processing availability',waiting:true},
     {done:settings.privacy_confirmed,label:'Privacy notice confirmed',task:'Confirm your privacy notice',pane:'settings'},
     {done:settings.enabled,label:'Switched on',task:'Switch it on',pane:'settings'},
   ];
@@ -31,7 +31,7 @@ export function whatsappStatus(value:{ready:boolean;tenant_active:boolean;subscr
   const status=summarise([
     {done:value.tenant_active&&value.subscription_enabled,label:'Plan includes WhatsApp',task:'Choose a plan with WhatsApp',pane:'billing'},
     {done:providers.some(row=>row.recipients.length>0),label:'Number connected',task:'Connect your WhatsApp number',pane:'setup'},
-    {done:Boolean(value.ready&&providers.some(row=>row.configured&&row.recipients.length>0)&&value.setup?.public_https),label:'Connection finished by Vertex Seven',task:'We are finishing the connection for you',waiting:true},
+    {done:Boolean(value.ready&&providers.some(row=>row.configured&&row.recipients.length>0)&&value.setup?.public_https),label:'Provider setup complete',task:'Check the remaining provider settings',waiting:true},
   ],'Answering customers automatically');
   return status.state==='live'&&!connected?paused(status):status;
 }

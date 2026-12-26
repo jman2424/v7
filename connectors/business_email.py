@@ -108,10 +108,11 @@ def _once(method, path, *, data=None, idempotency_key=None, api_key=None):
         connection.close()
 
 
-def receive(email_id):
+def receive(email_id, *, api_key=None):
     if not isinstance(email_id, str) or not UUID.fullmatch(email_id):
         raise EmailTransportError('invalid_email_id')
-    result = _request('GET', '/emails/receiving/'+email_id+'?html_format=cid')
+    result = _request('GET', '/emails/receiving/'+email_id+'?html_format=cid',
+                      **({'api_key': api_key} if api_key else {}))
     if result.get('id') != email_id:
         raise EmailTransportError('email_envelope_mismatch')
     return result
@@ -341,7 +342,7 @@ def _email_parts(reply):
     return {'text': text, 'html': '<div>' + ''.join(chunks).replace('\n', '<br>') + '</div>'}
 
 
-def send_reply(operation, reply):
+def send_reply(operation, reply, *, api_key=None):
     payload = operation['payload']
     sender = address(payload.get('sending_address', payload['recipient']))
     recipient = address(operation['source_address'])
@@ -371,7 +372,8 @@ def send_reply(operation, reply):
                           idempotency_key='v7-reply-'+operation['id'])
     else:
         result = _request('POST', '/emails', data={'from': sender, 'to': [recipient], 'subject': subject,
-            **_email_parts(reply), 'headers': headers}, idempotency_key='v7-reply-'+operation['id'])
+            **_email_parts(reply), 'headers': headers}, idempotency_key='v7-reply-'+operation['id'],
+            **({'api_key': api_key} if api_key else {}))
     identifier = result.get('id')
     if not isinstance(identifier, str) or not 1 <= len(identifier) <= 200:
         raise EmailTransportError('email_provider_response_invalid', uncertain=True)
