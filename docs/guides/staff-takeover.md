@@ -5,8 +5,8 @@ reply in that same chat, and hand it back.
 
 ## For owners
 
-1. Open **Conversations**. To find a WhatsApp chat, choose **WhatsApp** in
-   **Channel**, search for the customer or a phrase and open the conversation.
+1. Open **Sales & Customers**, then **Messages**. To find a WhatsApp chat, choose
+   **WhatsApp** above the list, search for the customer or a phrase and open the conversation.
    The list stays filtered while the open chat shows recent replies. Use
    **Jump to latest message** to catch up if you were reading earlier messages.
 2. Select **Take over**. The AI goes silent at once, including for a reply it was
@@ -47,3 +47,26 @@ it within a day in the same browser tab.
   `TWILIO_API_KEY` and `TWILIO_API_SECRET`, or `TWILIO_AUTH_TOKEN`.
 - A send that a provider does not confirm is shown as unconfirmed and never retried
   automatically.
+
+## Phone calls
+
+Home shows whether a phone call may be in progress and links to it in **Messages**.
+**Take over phone call** cannot move a live call yet, so it says so and changes nothing.
+A caller can still ask for a person when call transfer is set up.
+
+For whoever builds it: `GET /admin/api/phone-calls/active` returns recent calls and
+`takeover: {available: false, reason: "not_supported"}`. It needs `conversations.read`
+and `conversations.reply`. It reads call stages from `channel_activity` through
+`service/inbox.py` and never writes. Set `available` to true only when a server route
+can move the call and confirm the result; the button must report that confirmation,
+not the click.
+
+## The Messages inbox
+
+- `GET /admin/api/inbox` lists website, WhatsApp, phone and email conversations, latest
+  first. `GET /admin/api/inbox/<ref>` opens one. Both only read, and add no storage
+  or retention.
+- Website and WhatsApp messages come from `events`. Phone and email come from
+  `business_operations`, so only an owner or platform operator sees them.
+- A call with stages but no saved words is listed as having no transcript. Stages are
+  never shown as speech, and a requested playback is never shown as heard.

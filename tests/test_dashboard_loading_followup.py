@@ -34,7 +34,7 @@ for (const statement of [...ast.statements].reverse()) {
 source = source.replaceAll('export let', 'let');
 source += `globalThis.harness = {
   start: (company) => ${component === 'Conversations' ? `refresh(company,'${screen}',1440)` : screen === 'activity' ? 'loadActivity(company,10080)' : screen === 'health' ? 'checkHealth(company)' : "refresh(company,30,'all')"},
-  state: () => (${component === 'Conversations' ? '{busy,error,messages,leads,questions,nextBefore}' : screen === 'activity' ? '{busy:loading,error:activityError,data:totals}' : screen === 'health' ? '{busy:checking,error:healthError,data:checks}' : '{busy,error,data}'}),
+  state: () => (${component === 'Conversations' ? '{busy,error,threads,leads,questions,nextOffset}' : screen === 'activity' ? '{busy:loading,error:activityError,data:totals}' : screen === 'health' ? '{busy:checking,error:healthError,data:checks}' : '{busy,error,data}'}),
   tenant: (value) => {tenant=value;},
   effects: () => {${effects.join('\n')}}
 };`;
@@ -42,7 +42,7 @@ const requests = [];
 const timers = new Map();
 let timerId = 0, destroy;
 const context = vm.createContext({
-  location:{hash:''}, AbortController, URLSearchParams, Date, Intl,
+  location:{hash:''}, AbortController, AbortSignal, URLSearchParams, Date, Intl,
   onMount: callback => {}, onDestroy: callback => {destroy=callback;},
   setTimeout: (callback, delay) => {const id=++timerId;timers.set(id,{callback,delay});return id;},
   clearTimeout: id => timers.delete(id),
@@ -58,7 +58,7 @@ vm.runInContext(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarg
 const h = context.harness;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const payload = (request, marker) => {
-  if (screen === 'messages') return {messages:[{id:marker,ts_utc:'',channel:'web',event_type:'msg_in',text:String(marker)}],has_more:false};
+  if (screen === 'messages') return {threads:[{ref:String(marker),latest_utc:'',channel:'web',preview:String(marker)}],next_offset:null,channels:['web']};
   if (screen === 'leads') return [{lead_id:String(marker),name:String(marker),updated_utc:''}];
   if (screen === 'questions') return [{question:String(marker),count:marker}];
   if (screen === 'activity') return request.path.includes('/kpis?') ? {errors:marker,fallbacks:0} : [{label:String(marker),count:marker}];
@@ -67,7 +67,7 @@ const payload = (request, marker) => {
 };
 function resolveRequests(batch, marker) {for (const request of batch) request.resolve(payload(request,marker));}
 function marker(state) {
-  if (screen === 'messages') return state.messages[0]?.id;
+  if (screen === 'messages') return Number(state.threads[0]?.ref);
   if (screen === 'leads') return Number(state.leads[0]?.lead_id);
   if (screen === 'questions') return state.questions[0]?.count;
   if (screen === 'activity') return state.data?.errors;

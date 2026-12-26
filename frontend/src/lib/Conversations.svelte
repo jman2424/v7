@@ -1,25 +1,27 @@
 <script lang="ts">
   import {recordAnchor} from './workspaceSearch';
   import { t } from './i18n';
-  import {conversationThreads,type InboxMessage} from './conversationInbox';
+  import ChannelIcon from './ChannelIcon.svelte';
+  import {channelName,mergeThreads,messageEvidence,shortTime,speakerName,threadPreview,threadStatus,threadTitle,transcriptGap,type InboxDetail,type InboxThread} from './conversationInbox';
   import { onMount, onDestroy, tick } from 'svelte';
   import LiveReply from './LiveReply.svelte';
-  import {author,duration,stateLabel,takeoverClient,withLive,type LiveMessage,type Overview,type ShownMessage} from './takeover';
+  import {duration,stateLabel,takeoverClient,withLive,type LiveMessage,type Overview,type ShownMessage} from './takeover';
 
   export let tenant: string;
   import ChannelActivity from './ChannelActivity.svelte';
   export let activityAllowed = false;
   export let phoneHref = '';
+  export let reviewHref = '';
   export let apiPrefix = '';
   export let csrf = '';
   type View = 'messages' | 'leads' | 'questions';
   export let initialView:View='messages';
   export let showViewSwitcher=true;
-  type Message = InboxMessage;
-  let query='',channel='',selectedThread='',threadOpen=false;
-  $: channels=[...new Set(['web','whatsapp','email','phone',channel,...messages.map(message=>message.channel)])].filter(Boolean);
-  $: threads=conversationThreads(messages,'','');
-  $: currentThread=threads.find(thread=>thread.key===selectedThread)||threads[0];
+  type OpenThread = InboxDetail & {summary?:InboxThread};
+  let query='',channel='',attention=false,selectedThread='',threadOpen=false;
+  let threads:InboxThread[]=[], nextOffset:number|null=null, readable:string[]=['web','whatsapp'];
+  let currentThread:OpenThread|undefined, threadBusy=false, threadError='', threadRequest:AbortController|undefined;
+  let list:HTMLElement|undefined, threadHeading:HTMLElement|undefined;
   type Lead = { lead_id: string; name?: string; phone?: string; status?: string; updated_utc: string };
   type Question = { question: string; count: number };
   const views: { key: View; title: string }[] = [
@@ -28,26 +30,24 @@
   ];
   let view: View = initialView;
   let minutes = initialView==='messages'?0:1440;
-  let messages: Message[] = [];
   let leads: Lead[] = [];
   let questions: Question[] = [];
-  let nextBefore: number | null = null;
   let busy = false;
   let error = '';
   let mounted = false;
   let controller: AbortController | undefined;
   let debounce:ReturnType<typeof setTimeout>;
-  function schedule(company:string,selected:View,period:number,text:string,filter:string){
+  function schedule(company:string,selected:View,period:number,text:string,filter:string,_attention:boolean){
     clearTimeout(debounce);controller?.abort();controller=undefined;
-    nextBefore=null;error='';messages=[];busy=true;
-    debounce=setTimeout(()=>refresh(company,selected,period,undefined,text,filter),text?220:0);
+    nextOffset=null;error='';threads=[];closeThread();busy=true;
+    debounce=setTimeout(()=>refresh(company,selected,period,0,text,filter),text?220:0);
   }
-  $: if(mounted)schedule(tenant,view,minutes,query,channel);
+  $: if(mounted)schedule(tenant,view,minutes,query,channel,attention);
 
   // Staff takeover. The overview says who has each chat; only an open chat is followed live.
   let overview:Overview|undefined, live:LiveMessage[]=[], shown:ShownMessage[]=[], liveKey='', allBusy=false, allProblem='';
   let overviewTimer:ReturnType<typeof setTimeout>, ticks=0, disposed=false;
-  $: liveReference=currentThread&&['web','whatsapp'].includes(currentThread.channel)&&currentThread.key.startsWith(currentThread.channel+':')?currentThread.key.slice(currentThread.channel.length+1):'';
+  $: liveReference=currentThread&&['web','whatsapp'].includes(currentThread.channel)?currentThread.ref:'';
   $: if(liveKey!==tenant+liveReference){liveKey=tenant+liveReference;live=[];}
   // Search narrows the list, but a person replying still needs the whole live exchange.
   $: shown=currentThread?withLive(currentThread.messages,live):[];
@@ -65,7 +65,7 @@
     if(changed){followed=key;lastSeen='';unseen=false;}
     if(!last||!bubbles||(!bubbles.clientHeight&&!open)||lastSeen===last)return;
     const first=!lastSeen;
-    const pin=first ? !query&&!location.hash.startsWith('#record-conversations-') : atLatest(bubbles);
+    const pin=first ? !query&&!linkedMessage() : atLatest(bubbles);
     lastSeen=last;
     await tick();
     if(disposed||key!==liveKey||last!==lastSeen||!bubbles)return;
@@ -78,30 +78,74 @@
     if(view==='messages'&&!document.hidden){
       try{const data=await takeoverClient(apiPrefix,company,csrf)<Overview>('');if(company===tenant&&!disposed)overview=data;}
       catch{/* The inbox still works; the next check tries again. */}
-      if(overview?.included&&overview.can_reply&&++ticks%2===0)await newest(company);
+      if(++ticks%(overview?.included&&overview.can_reply?2:8)===0)await newest(company);
     }
     if(!disposed)overviewTimer=setTimeout(loadOverview,8000);
   }
-  /** Add new messages without clearing what the user is reading. */
+  const linkedMessage=()=>/^#record-conversations-(\d+)$/.exec(location.hash)?.[1]||'';
+  const linkedThread=()=>/^#thread-([a-f0-9]{32})$/.exec(location.hash)?.[1]||'';
+  async function read<T>(path:string,params:URLSearchParams,signal?:AbortSignal):Promise<T>{
+    const response=await fetch(apiPrefix+'/admin/api/'+path+'?'+params,{credentials:'same-origin',cache:'no-store',signal});
+    if(!response.ok)throw new Error(response.status===401?'Your session expired. Sign in again to view conversations.':response.status===403?'You do not have access to these conversations.':response.status===404?'This conversation is no longer available.':'Could not load conversations. Try refreshing.');
+    return response.json();
+  }
+  function listParams(company:string,period:number,text:string,filter:string){
+    const params=new URLSearchParams({tenant:company});
+    if(period)params.set('minutes',String(period));else params.set('period','all');
+    if(text.trim())params.set('q',text.trim());
+    if(filter)params.set('channel',filter);
+    if(attention)params.set('status','attention');
+    return params;
+  }
+  /** Bring in new activity without clearing what the user is reading. */
   async function newest(company:string){
     if(busy||query||error)return;
-    const filter=channel,period=minutes;
-    const params=new URLSearchParams({tenant:company,minutes:String(period||43200)});
-    if(!period)params.set('period','all');
-    if(filter)params.set('channel',filter);
+    const filter=channel,period=minutes,only=attention;
     try{
-      const response=await fetch(apiPrefix+'/admin/api/conversations?'+params,{credentials:'same-origin'});
-      if(!response.ok)return;
-      const data=await response.json();
-      if(disposed||busy||query||company!==tenant||filter!==channel||period!==minutes||view!=='messages'||!Array.isArray(data.messages))return;
-      const known=new Set(messages.map(message=>message.id));
-      const fresh=data.messages.filter((message:Message)=>!known.has(message.id));
-      if(fresh.length){
-        // Keep the open chat open when a newer one moves above it.
-        selectedThread=selectedThread||currentThread?.key||'';
-        messages=[...fresh,...messages];
-      }
+      const data=await read<{threads:InboxThread[]}>('inbox',listParams(company,period,'',filter));
+      if(disposed||busy||query||company!==tenant||filter!==channel||period!==minutes||only!==attention||view!=='messages')return;
+      const before=currentThread?.summary, after=data.threads.find(item=>item.ref===selectedThread);
+      threads=only?data.threads:mergeThreads(threads,data.threads);
+      if(currentThread&&after&&(after.latest_utc!==before?.latest_utc||after.status!==before?.status))await openThread(after.ref,after,{quiet:true});
     }catch{/* Refresh remains available. */}
+  }
+  function closeThread(){threadRequest?.abort();threadRequest=undefined;currentThread=undefined;selectedThread='';threadOpen=false;threadBusy=false;threadError='';}
+  async function openThread(ref:string,summary?:InboxThread,options:{quiet?:boolean;before?:number;show?:boolean}={}){
+    threadRequest?.abort();
+    const request=threadRequest=new AbortController(), company=tenant, same=currentThread?.ref===ref;
+    selectedThread=ref;threadError='';
+    if(options.show)threadOpen=true;
+    if(!options.quiet&&!options.before)currentThread=undefined;
+    threadBusy=!options.quiet;
+    const params=new URLSearchParams({tenant:company});
+    if(options.before)params.set('before',String(options.before));
+    try{
+      const detail=await read<InboxDetail>('inbox/'+ref,params,AbortSignal.any([request.signal,AbortSignal.timeout(20000)]));
+      if(request!==threadRequest||disposed)return;
+      const earlier=options.before&&same&&currentThread?currentThread.messages:[];
+      // A quiet update keeps earlier pages the reader already opened.
+      const first=detail.messages[0]?.id;
+      const kept=options.quiet&&same&&currentThread&&first?currentThread.messages.filter(message=>message.id<first):[];
+      currentThread={...detail,summary,messages:[...kept,...detail.messages,...earlier],next_before:kept.length?currentThread!.next_before:detail.next_before};
+      if(!options.quiet&&!options.before){
+        await tick();
+        if(options.show)threadHeading?.focus({preventScroll:true});
+        if(bubbles&&!query&&!linkedMessage())jumpToLatest();
+      }
+      if(linkedMessage()&&!options.quiet){await tick();document.getElementById(location.hash.slice(1))?.scrollIntoView({block:'center'});}
+    }catch(failure){if(request===threadRequest&&!options.quiet)threadError=failure instanceof Error&&failure.name==='Error'?failure.message:'This conversation could not be loaded. Try again.';}
+    finally{if(request===threadRequest)threadBusy=false;}
+  }
+  async function backToList(){
+    threadOpen=false;await tick();
+    list?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+  }
+  function moveThrough(event:KeyboardEvent){
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||!list)return;
+    const rows=[...list.querySelectorAll<HTMLElement>('.thread')], at=rows.indexOf(document.activeElement as HTMLElement);
+    if(at<0)return;
+    event.preventDefault();
+    rows[event.key==='Home'?0:event.key==='End'?rows.length-1:Math.min(rows.length-1,Math.max(0,at+(event.key==='ArrowDown'?1:-1)))].focus();
   }
   async function everyChat(action:'claim'|'release'){
     if(allBusy)return;allBusy=true;allProblem='';
@@ -109,8 +153,8 @@
     catch(failure){allProblem=(failure as Error).message;}
     finally{allBusy=false;await loadOverview();}
   }
-  const holderOf=(state:Overview|undefined,key:string)=>{
-    const hold=state?.chats[key.slice(key.indexOf(':')+1)];
+  const holderOf=(state:Overview|undefined,ref:string)=>{
+    const hold=state?.chats[ref];
     return hold?.scope==='chat'?(hold.mine?'You are replying':hold.name+' is replying'):'';
   };
 
@@ -119,7 +163,7 @@
     mounted=true;
     loadOverview();
   });
-  onDestroy(() => { disposed=true;clearTimeout(overviewTimer);clearTimeout(debounce);controller?.abort(); controller = undefined; });
+  onDestroy(() => { disposed=true;threadRequest?.abort();clearTimeout(overviewTimer);clearTimeout(debounce);controller?.abort(); controller = undefined; });
 
   function highlight(text:string,term:string){
     const needle=term.trim().toLowerCase(),index=needle?text.toLowerCase().indexOf(needle):-1;
@@ -131,51 +175,36 @@
     return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString();
   }
 
-  async function refresh(company: string, selectedView: View, period: number, before?: number, search=query, filter=channel) {
+  async function refresh(company: string, selectedView: View, period: number, offset=0, search=query, filter=channel) {
     controller?.abort();
     const request = new AbortController();
     controller = request;
     const timeout = setTimeout(() => request.abort(), 20000);
     busy = true;
     error = '';
-    if (!before) {
-      messages = [];
+    if (!offset) {
+      threads = [];
       leads = [];
       questions = [];
-      nextBefore = null;selectedThread='';threadOpen=false;
+      nextOffset = null;closeThread();
     }
-    const params = new URLSearchParams({ tenant: company, minutes: String(period || 43200) });
-    if(selectedView==='messages'){
-      if(!period)params.set('period','all');
-      if(search.trim())params.set('q',search.trim());
-      if(filter)params.set('channel',filter);
-    }
-    const endpoint = selectedView === 'messages' ? 'conversations' : selectedView;
-    if (before) params.set('before', String(before));
-    else if(!search && !filter && selectedView==='messages' && /^#record-conversations-\d+$/.test(location.hash)){
-      const id=Number(location.hash.slice('#record-conversations-'.length));
-      if(Number.isSafeInteger(id))params.set('before',String(id+1));
-    }
-    if (selectedView === 'leads') params.set('limit', '50');
-    if (selectedView === 'questions') params.set('top', '20');
     try {
-      const response = await fetch(apiPrefix + '/admin/api/' + endpoint + '?' + params, {
-        credentials: 'same-origin', signal: request.signal
-      });
-      if (!response.ok) throw new Error(response.status === 401 ? 'Your session expired. Sign in again to view conversations.' : 'Could not load conversations. Try refreshing.');
-      const data = await response.json();
-      if (controller !== request || request.signal.aborted) return;
       if (selectedView === 'messages') {
-        messages = [...(before ? messages : []), ...(Array.isArray(data.messages) ? data.messages : [])];
-        if(!before && location.hash.startsWith('#record-conversations-')){
-          const selected=conversationThreads(messages,'','').find(thread=>thread.messages.some(message=>'#'+recordAnchor('conversations',message.id)===location.hash));
-          if(selected){selectedThread=selected.key;threadOpen=true;}
-        }
-        nextBefore = data.has_more && Number.isSafeInteger(data.next_before) ? data.next_before : null;
-      } else if (selectedView === 'leads') {
-        leads = Array.isArray(data) ? data : [];
+        const params = listParams(company, period, search, filter);
+        if (offset) params.set('offset', String(offset));
+        const data = await read<{threads:InboxThread[];next_offset:number|null;channels:string[]}>('inbox', params, request.signal);
+        if (controller !== request || request.signal.aborted) return;
+        threads = offset ? mergeThreads(data.threads, threads) : data.threads;
+        nextOffset = data.next_offset;
+        readable = data.channels;
+        if (!offset) await firstThread(company, request);
       } else {
-        questions = Array.isArray(data) ? data : [];
+        const params = new URLSearchParams({ tenant: company, minutes: String(period || 43200) });
+        params.set(selectedView === 'leads' ? 'limit' : 'top', selectedView === 'leads' ? '50' : '20');
+        const data = await read<unknown>(selectedView, params, request.signal);
+        if (controller !== request || request.signal.aborted) return;
+        if (selectedView === 'leads') leads = Array.isArray(data) ? data : [];
+        else questions = Array.isArray(data) ? data : [];
       }
     } catch (failure) {
       if (controller === request) error = request.signal.aborted ? 'Loading timed out. Try refreshing.' : failure instanceof Error ? failure.message : 'Unable to load conversations.';
@@ -184,7 +213,24 @@
       if (controller === request) { busy = false; controller = undefined; }
     }
   }
+  /** A link can name one message or one conversation; otherwise show the newest. */
+  async function firstThread(company:string,request:AbortController){
+    let ref=query||channel||attention?'':linkedThread();
+    const number=query||channel||attention?'':linkedMessage();
+    if(number)ref=(await read<{ref:string}>('inbox/message/'+number,new URLSearchParams({tenant:company}),request.signal).catch(()=>({ref:''}))).ref;
+    if(controller!==request)return;
+    const chosen=ref||threads[0]?.ref;
+    if(chosen)void openThread(chosen,threads.find(item=>item.ref===chosen),{show:Boolean(ref)});
+  }
 </script>
+
+{#snippet heading()}
+    <div class="content-heading">
+      <div><h2>{view === 'messages' ? 'Recent conversations' : view === 'leads' ? 'Latest leads' : 'Common questions'}</h2>
+        <p class="hint">{view === 'messages' ? readable.includes('phone') ? 'Website, WhatsApp, phone and email in one place, latest activity first.' : 'Website and WhatsApp in one place, latest activity first. Phone and email are open to the business owner.' : view === 'leads' ? 'The most recent 50 leads across all dates. Manage follow-ups in Sales pipeline.' : 'The most frequent recorded questions in the selected period.'}</p></div>
+      {#if !busy && !error}<span class="result-count">{view === 'messages' ? `${threads.length}${nextOffset===null?'':'+'} ${threads.length===1?'conversation':'conversations'}` : view === 'leads' ? `${leads.length} leads` : `${questions.length} questions`}</span>{/if}
+    </div>
+{/snippet}
 
 <section class="surface" aria-label="Conversations and leads">
   <header>
@@ -192,7 +238,7 @@
       {#each views as item}
         <button type="button" class:active={view === item.key} aria-pressed={view === item.key} on:click={() => { view = item.key; if(view !== "messages" && !minutes) minutes = 1440; }}>{item.title}</button>
       {/each}
-    </nav>{/if}
+    </nav>{:else if view==='messages'}{@render heading()}{/if}
     <div class="tools">
       {#if view !== 'leads'}
         <label>Time period<select bind:value={minutes}>{#if view==='messages'}<option value={0}>All retained history</option>{/if}<option value={1440}>Last 24 hours</option><option value={10080}>Last 7 days</option><option value={43200}>Last 30 days</option></select></label>
@@ -204,13 +250,17 @@
     </div>
   </header>
   <div class="content" aria-busy={busy}>
-    <div class="content-heading">
-      <div><h2>{view === 'messages' ? 'Recent messages' : view === 'leads' ? 'Latest leads' : 'Common questions'}</h2>
-        <p class="hint">{view === 'messages' ? 'Messages and reported website button clicks in the selected period. A click does not confirm a purchase, booking or completed page visit.' : view === 'leads' ? 'The most recent 50 leads across all dates. Manage follow-ups in Sales pipeline.' : 'The most frequent recorded questions in the selected period.'}</p></div>
-      {#if !busy && !error}<span class="result-count">{view === 'messages' ? `${messages.length} loaded` : view === 'leads' ? `${leads.length} leads` : `${questions.length} questions`}</span>{/if}
-    </div>
+    {#if showViewSwitcher||view!=='messages'}{@render heading()}{/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if view==='messages'}<div class="inbox-filters"><label>Search messages<input type="search" bind:value={query} maxlength="150" placeholder="Name, message, contact or YYYY-MM-DD"/></label><label>Channel<select bind:value={channel}><option value="">All channels</option>{#each channels as value}<option value={value}>{value}</option>{/each}</select></label></div>{/if}
+    {#if view==='messages'}
+      <div class="inbox-filters">
+        <label>Search conversations<input type="search" bind:value={query} maxlength="150" placeholder="Name, message, contact or YYYY-MM-DD"/></label>
+        <div class="channel-filters" role="group" aria-label="Filter conversations">
+          {#each ['',...readable] as value}<button type="button" aria-pressed={channel===value} on:click={()=>channel=value}>{#if value}<ChannelIcon channel={value}/>{/if}{value?channelName(value):'All channels'}</button>{/each}
+          <button type="button" class="attention-filter" aria-pressed={attention} on:click={()=>attention=!attention}>Needs attention</button>
+        </div>
+      </div>
+    {/if}
     {#if view==='messages'&&overview}
       {#if overview.can_reply&&(overview.included||overview.all)}
         <div class="all-chats" class:active={overview.all}>
@@ -221,25 +271,60 @@
         {#if allProblem}<p class="error" role="alert">{allProblem}</p>{/if}
       {:else if overview.owner&&!overview.included}<p class="hint plan-note">On Business and Scale, you and your team can take over a web or WhatsApp chat from the AI and reply here.</p>{/if}
     {/if}
-    {#if activityAllowed && view==='messages'}
-      {#key tenant+':'+channel}<ChannelActivity {tenant} {apiPrefix} {channel} {phoneHref}/>{/key}
-    {/if}
-    {#if busy}<p class="loading" role="status">{view === 'messages' && messages.length ? 'Loading older messages…' : view === 'messages' ? 'Loading messages…' : view === 'leads' ? 'Loading leads…' : 'Loading common questions…'}</p>{/if}
-    {#if !busy || (view === 'messages' && messages.length)}
+    {#if busy&&(view!=='messages'||threads.length)}<p class="loading" role="status">{view === 'messages' ? 'Loading more conversations…' : view === 'leads' ? 'Loading leads…' : 'Loading common questions…'}</p>{/if}
+    {#if !busy || view === 'messages'}
     {#if !error && view === 'messages'}
 
       <div class="inbox" class:thread-open={threadOpen}>
-        <div class="thread-list" role="region" aria-label="Customer conversations">
-          {#each threads as thread}<button class="thread" class:selected={currentThread?.key===thread.key} aria-pressed={currentThread?.key===thread.key} on:click={()=>{selectedThread=thread.key;threadOpen=true;}}><span class="thread-top"><strong>{thread.channel}</strong><time datetime={thread.latest.ts_utc}>{new Date(thread.latest.ts_utc).toLocaleDateString()}</time></span><span class="thread-title">{thread.title}</span><span class="thread-preview">{thread.latest.text}</span><span class="thread-count">{thread.messages.length} loaded messages</span>{#if holderOf(overview,thread.key)}<span class="thread-holder">{holderOf(overview,thread.key)}</span>{/if}</button>{:else}<div class="empty"><strong>{query||channel?'No matching conversations':'No messages recorded'}</strong><p>{query||channel?'Try another name, phrase, date or channel.':'Choose a longer time period to find earlier conversations.'}</p></div>{/each}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+        <div class="thread-list" role="region" aria-label="Conversations, latest activity first" aria-busy={busy} bind:this={list} on:keydown={moveThrough}>
+          {#each threads as thread (thread.ref)}
+            {@const state=threadStatus(thread.status)}
+            <button type="button" class="thread" class:selected={selectedThread===thread.ref} aria-current={selectedThread===thread.ref} on:click={()=>openThread(thread.ref,thread,{show:true})}>
+              <span class="thread-icon"><ChannelIcon channel={thread.channel}/></span>
+              <span class="thread-top"><span class="thread-channel">{channelName(thread.channel)}</span><time datetime={thread.latest_utc} title={dateLabel(thread.latest_utc)}>{shortTime(thread.latest_utc)}</time></span>
+              <strong class="thread-title">{threadTitle(thread)}</strong>
+              {#if threadPreview(thread)}<span class="thread-preview">{threadPreview(thread)}</span>{/if}
+              <span class="thread-foot"><span class="thread-status" data-tone={state.tone}>{state.label}</span>{#if holderOf(overview,thread.ref)}<span class="thread-holder">{holderOf(overview,thread.ref)}</span>{/if}</span>
+            </button>
+          {:else}
+            {#if busy}<p class="visually-hidden" role="status">Loading conversations…</p>{#each [1,2,3,4] as row (row)}<div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>{/each}
+            {:else}<div class="empty"><strong>{query||channel||attention?'No matching conversations':'No conversations yet'}</strong><p>{query||channel||attention?'Try another name, phrase or channel, or a longer time period.':minutes?'Choose a longer time period to find earlier conversations.':'When a customer writes or calls, the conversation appears here.'}</p></div>{/if}
+          {/each}
+          {#if nextOffset!==null}<button class="load-older" type="button" disabled={busy} on:click={() => refresh(tenant, view, minutes, nextOffset ?? 0)}>Load older conversations</button>{/if}
         </div>
-        <div class="thread-content" role="region" aria-label="Selected conversation">
-          {#if currentThread}<div class="thread-heading"><button class="back-to-inbox" on:click={()=>threadOpen=false}>← Conversations</button><div><h3>Customer conversation</h3><p>{currentThread.channel} · {query&&live.length?'Search matches and recent messages':'Loaded history in the selected period'}</p></div></div><div class="message-bubbles" bind:this={bubbles} on:scroll={()=>{if(bubbles&&atLatest(bubbles))unseen=false;}}>{#each shown as message (message.key??message.id)}<article class="bubble" id={message.id>0?recordAnchor('conversations',message.id):undefined} class:staff={message.from_staff} class:agent={message.event_type==='msg_out'} class:activity={message.event_type==='navigation_click'}><div class="message-meta"><strong>{author(message)}</strong><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time>{#if message.state&&currentThread.channel==='whatsapp'}<span class="send-state" class:bad={message.state==='failed'||message.state==='uncertain'}>{stateLabel[message.state]||''}</span>{/if}</div><p>{#each highlight(message.text,query) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>{#if (query||channel)&&message.id>0}<a href={'?'+new URLSearchParams({tenant,view:'messages'}).toString()+'#'+recordAnchor('conversations',message.id)} data-sveltekit-reload>Open message in context</a>{/if}</article>{/each}</div>
-          {#if unseen}<button class="latest" type="button" on:click={jumpToLatest}>Jump to latest message ↓</button>{/if}
-          {#if liveReference&&overview&&(overview.included||overview.chats[liveReference])}{#key tenant+liveReference}<LiveReply {tenant} {csrf} {apiPrefix} {overview} reference={liveReference} channel={currentThread.channel} bind:messages={live} on:changed={loadOverview}/>{/key}{/if}{:else}<div class="thread-placeholder"><strong>Your customer conversations, together</strong><p>Select a conversation to read its available history.</p></div>{/if}
+        <div class="thread-content" role="region" aria-label="Selected conversation" aria-busy={threadBusy}>
+          {#if selectedThread}<div class="thread-heading"><button type="button" class="back-to-inbox" on:click={backToList}>Back to conversations</button>
+            {#if currentThread}<h3 tabindex="-1" bind:this={threadHeading}>{currentThread.summary?threadTitle(currentThread.summary):channelName(currentThread.channel)+' conversation'}</h3>
+              <p><span class="heading-channel"><ChannelIcon channel={currentThread.channel}/>{channelName(currentThread.channel)}</span>{#if currentThread.summary}<span class="thread-status" data-tone={threadStatus(currentThread.summary.status).tone}>{threadStatus(currentThread.summary.status).label}</span>{#if currentThread.summary.contact&&currentThread.channel==='email'&&currentThread.summary.title}<span>{currentThread.summary.title}</span>{/if}{/if}</p>
+            {:else if threadBusy}<p role="status">Loading conversation…</p>{/if}</div>{/if}
+          {#if threadError}<div class="thread-placeholder"><p role="alert">{threadError}</p><button type="button" on:click={()=>openThread(selectedThread,threads.find(item=>item.ref===selectedThread),{show:threadOpen})}>Try again</button></div>
+          {:else if currentThread}
+            {#if !currentThread.has_transcript&&currentThread.channel==='phone'}
+              {@const gap=transcriptGap(currentThread.status??currentThread.summary?.status)}
+              <div class="transcript-gap"><strong>{gap.title}</strong><p>{gap.detail}</p>{#if phoneHref}<a href={phoneHref}>Open Phone activity</a>{/if}</div>
+            {/if}
+            {#if shown.length}<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <div class="message-bubbles" role="group" aria-label="Messages" tabindex="0" bind:this={bubbles} on:scroll={()=>{if(bubbles&&atLatest(bubbles))unseen=false;}}>
+              {#if currentThread.next_before}<button class="earlier" type="button" disabled={threadBusy} on:click={()=>openThread(selectedThread,currentThread?.summary,{before:currentThread?.next_before??undefined})}>{threadBusy?'Loading…':'Load earlier messages'}</button>{/if}
+              {#each shown as message (message.key??message.id)}
+                {@const note=currentThread.channel==='whatsapp'&&message.state?'':messageEvidence(message,currentThread.channel)}
+                {#if message.event_type==='activity'}<p class="note" class:held={message.state?.startsWith('held_')}><span>{note}</span><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time></p>
+                {:else}<article class="bubble" id={message.id>0?recordAnchor('conversations',message.id):undefined} class:staff={message.from_staff||message.speaker==='team'} class:agent={message.event_type==='msg_out'} class:draft={message.event_type==='draft'} class:activity={message.event_type==='navigation_click'}>
+                  <div class="message-meta"><strong>{speakerName(message,currentThread.channel)}</strong><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time>{#if message.state&&currentThread.channel==='whatsapp'}<span class="send-state" class:bad={message.state==='failed'||message.state==='uncertain'}>{stateLabel[message.state]||''}</span>{/if}</div>
+                  {#if message.text}<p>{#each highlight(message.text,query) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>{/if}
+                  {#if note}<small class="evidence">{note}</small>{/if}
+                  {#if message.event_type==='navigation_click'}<small class="evidence">A click does not confirm a purchase or booking.</small>{/if}
+                </article>{/if}
+              {/each}
+            </div>{/if}
+            {#if unseen}<button class="latest" type="button" on:click={jumpToLatest}>Jump to latest message</button>{/if}
+            {#if liveReference&&overview&&(overview.included||overview.chats[liveReference])}{#key tenant+liveReference}<LiveReply {tenant} {csrf} {apiPrefix} {overview} reference={liveReference} channel={currentThread.channel} bind:messages={live} on:changed={loadOverview}/>{/key}
+            {:else if currentThread.summary?.attention&&reviewHref&&['phone','email'].includes(currentThread.channel)}<div class="thread-next"><p>Your team needs to follow this up.</p><a href={reviewHref} data-sveltekit-reload>Open approvals and follow-ups</a></div>{/if}
+          {:else if !selectedThread}<div class="thread-placeholder"><strong>Your customer conversations, together</strong><p>Choose a conversation to read it here.</p></div>{/if}
         </div>
       </div>
-      {#if nextBefore}<button class="load-older" type="button" disabled={busy} on:click={() => refresh(tenant, view, minutes, nextBefore ?? undefined)}>Load older messages</button>{/if}
-      <p class="hint inbox-note">A button click does not confirm a completed booking or purchase.</p>
+      {#if activityAllowed}{#key tenant+':'+channel}<ChannelActivity {tenant} {apiPrefix} {channel} {phoneHref}/>{/key}{/if}
     {:else if !error && view === 'leads'}
       {#each leads as lead (lead.lead_id)}
         <article class="lead"><div><strong>{lead.name || lead.phone || 'Contact details not supplied'}</strong>{#if lead.name && lead.phone}<span>{lead.phone}</span>{/if}</div><span class="status">{lead.status || 'Open'}</span><time datetime={lead.updated_utc}>{dateLabel(lead.updated_utc)}</time></article>
@@ -269,6 +354,7 @@
   .content { padding:20px; }
   h2 { margin:0; font-size:var(--v7-text-xl); letter-spacing:-.025em; }
   .content-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom:20px; }
+  header .content-heading { flex:1 1 320px; margin:0; }
   .content-heading .hint { margin:6px 0 0; }
   .result-count { color:var(--v7-muted); background:var(--v7-canvas,var(--v7-canvas)); border:1px solid var(--v7-line); border-radius:var(--v7-radius-control); padding:5px 8px; font-size:var(--v7-text-xs); font-weight:600; }
   .empty,.hint { color:var(--v7-muted); font-size:var(--v7-text-sm); line-height:1.6; }
@@ -283,7 +369,6 @@
   .thread-holder { color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:600; }
   .send-state { color:var(--v7-muted); font-size:var(--v7-text-xs); }
   .send-state.bad { color:var(--v7-danger); font-weight:600; }
-  .bubble.staff { border-inline-start:3px solid var(--v7-accent); }
   .loading { margin:0 0 16px; padding:12px 14px; background:var(--v7-soft,var(--v7-tint)); border-radius:var(--v7-radius-control); font-size:var(--v7-text-sm); color:var(--v7-link); }
   .lead,.question { padding:16px 0; border-top:1px solid var(--v7-line); }
   .message-meta { display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:var(--v7-text-sm); }
@@ -300,6 +385,67 @@
   @media(max-width:720px) { .lead { grid-template-columns:minmax(0,1fr) auto; } .lead time { grid-column:1 / -1; } .message-meta time { width:100%; margin-left:0; } }
   @media(max-width:520px) { header,.content { padding:16px; } nav { width:100%; } nav button { flex:1 1 120px; } .tools { width:100%; } .tools label { flex:1; } }
 
- .inbox-filters{display:flex;align-items:end;gap:12px;margin:0 0 20px}.inbox-filters>label:first-child{flex:1}.inbox-filters input{width:100%;min-height:44px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);padding:10px 12px;background:var(--v7-surface);color:var(--v7-ink);font:inherit}.inbox{display:grid;grid-template-columns:minmax(210px,.8fr) minmax(0,1.6fr);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);min-height:440px;overflow:hidden;background:var(--v7-canvas)}.thread-list{background:var(--v7-surface);border-inline-end:1px solid var(--v7-line);max-height:650px;overflow-y:auto}.thread{width:100%;display:flex;align-items:stretch;flex-direction:column;gap:9px;text-align:start;border:0;border-radius:0;border-bottom:1px solid var(--v7-line);padding:16px 18px;font-weight:400;background:var(--v7-surface);color:var(--v7-ink);transition:background-color .14s}.thread:hover{background:var(--v7-canvas)}.thread.selected{background:var(--v7-mint-soft);box-shadow:inset 3px 0 0 var(--v7-accent)}.thread-top{display:flex;justify-content:space-between;gap:12px;align-items:center}.thread-top strong{font-size:var(--v7-text-xs);color:var(--v7-link)}.thread-top time{font-size:var(--v7-text-xs)}.thread-title,.thread-preview{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}.thread-title{font-size:var(--v7-text-xs);font-weight:600}.thread-preview{color:var(--v7-muted);font-size:var(--v7-text-xs)}.thread-count{color:var(--v7-muted);font-size:var(--v7-text-xs)}.thread-content{min-width:0}.thread-heading{border-bottom:1px solid var(--v7-line);background:var(--v7-surface);padding:20px}.thread-heading h3{font-size:var(--v7-text-sm);margin:0 0 5px}.thread-heading p{font-size:var(--v7-text-xs);color:var(--v7-muted);margin:0}.message-bubbles{display:flex;flex-direction:column;gap:16px;padding:24px;max-height:565px;overflow-y:auto}.bubble{align-self:flex-start;max-width:92%;padding:15px 17px;border:1px solid var(--v7-line);border-radius:14px 14px 14px 4px;background:var(--v7-surface);box-shadow:0 1px 2px #12352a08}.bubble.agent{align-self:flex-end;background:var(--v7-tint);border-color:var(--v7-tint-line);border-radius:14px 14px 4px 14px}.bubble.activity{background:none;border-style:dashed;align-self:center}.bubble p{white-space:pre-wrap;font-size:var(--v7-text-sm);line-height:1.8;margin:12px 0 0}.bubble .message-meta{gap:8px;font-size:var(--v7-text-xs)}.bubble .message-meta time{font-size:var(--v7-text-xs)}.thread-placeholder{min-height:400px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:30px;color:var(--v7-muted);font-size:var(--v7-text-sm)}.thread-placeholder strong{color:var(--v7-ink)}.thread-placeholder p{line-height:1.7}.back-to-inbox{display:none}.load-older{margin-top:18px}.inbox-note{margin:15px 0 0}input:focus-visible{outline:3px solid var(--v7-accent);outline-offset:3px}
- @media(max-width:650px){.inbox-filters{align-items:stretch;flex-direction:column}.inbox{grid-template-columns:1fr;min-height:360px}.thread-content{display:none}.thread-open .thread-list{display:none}.thread-open .thread-content{display:block}.thread-list{border:0}.back-to-inbox{display:inline-flex;margin-bottom:15px;border:0;padding:0;min-height:44px;color:var(--v7-link)}.message-bubbles{padding:16px}.bubble{max-width:96%;padding:14px}.thread-heading{padding:15px}}
+ .inbox-filters{display:grid;gap:12px;margin:0 0 20px}
+ .inbox-filters input{width:100%;min-height:44px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);padding:10px 12px;background:var(--v7-surface);color:var(--v7-ink);font:inherit}
+ .channel-filters{display:flex;flex-wrap:wrap;gap:8px}
+ .channel-filters button{gap:8px;padding:8px 14px;color:var(--v7-ink-soft)}
+ .channel-filters button[aria-pressed=true]{background:var(--v7-mint-soft);border-color:var(--v7-accent);color:var(--v7-on-mint)}
+ .attention-filter{margin-inline-start:auto}
+ .inbox{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,1.6fr);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);height:clamp(460px,72vh,760px);overflow:hidden;background:var(--v7-canvas)}
+ .thread-list{min-height:0;background:var(--v7-surface);border-inline-end:1px solid var(--v7-line);overflow-y:auto;scrollbar-color:var(--v7-control-line) transparent}
+ .thread{position:relative;width:100%;display:grid;grid-template-columns:36px minmax(0,1fr);gap:4px 12px;justify-content:stretch;text-align:start;border:0;border-radius:0;border-bottom:1px solid var(--v7-line);padding:14px 16px;font-weight:400;background:var(--v7-surface);transition:background-color .14s}
+ .thread:hover:not(:disabled){background:var(--v7-canvas);border-color:var(--v7-line)}
+ .thread.selected,.thread.selected:hover{background:var(--v7-mint-soft)}
+ .thread:focus-visible{outline-offset:-3px}
+ .thread>span,.thread>strong{grid-column:2;min-width:0}
+ .thread>.thread-icon{grid-column:1;grid-row:1 / span 4;align-self:start;display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--v7-line);border-radius:var(--v7-radius-control);background:var(--v7-canvas);color:var(--v7-link)}
+ .thread.selected .thread-icon{background:var(--v7-surface);border-color:var(--v7-mint-line)}
+ .thread-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:var(--v7-text-xs)}
+ .thread-channel{color:var(--v7-link);font-weight:600}
+ .thread-top time{flex:none;font-variant-numeric:tabular-nums}
+ .thread-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--v7-text-sm);font-weight:650}
+ .thread-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;color:var(--v7-muted);font-size:var(--v7-text-xs);line-height:1.5}
+ .thread-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:4px}
+ .thread-status{color:var(--v7-muted);font-size:var(--v7-text-xs);font-weight:600}
+ .thread-status[data-tone=attention]{padding:2px 9px;border:1px solid var(--v7-warning-line);border-radius:var(--v7-radius-pill);background:var(--v7-warning-soft);color:var(--v7-warning-ink)}
+ .thread-status[data-tone=danger]{padding:2px 9px;border:1px solid var(--v7-danger-line);border-radius:var(--v7-radius-pill);background:var(--v7-danger-soft);color:var(--v7-danger)}
+ .skeleton{display:grid;gap:10px;padding:18px 16px;border-bottom:1px solid var(--v7-line)}
+ .skeleton span{height:10px;border-radius:var(--v7-radius-pill);background:var(--v7-soft)}.skeleton span:first-child{width:35%}.skeleton span:last-child{width:70%}
+ .thread-list .empty{margin:16px}
+ .thread-content{min-width:0;min-height:0;display:flex;flex-direction:column}
+ .thread-heading{flex:none;border-bottom:1px solid var(--v7-line);background:var(--v7-surface);padding:16px 20px}
+ .thread-heading h3{margin:0 0 6px;font-size:var(--v7-text-md);font-weight:650;letter-spacing:-.01em}
+ .thread-heading h3:focus{outline:none}
+ .thread-heading p{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0;font-size:var(--v7-text-xs);color:var(--v7-muted)}
+ .heading-channel{display:inline-flex;align-items:center;gap:6px;color:var(--v7-link);font-weight:600}
+ .message-bubbles{flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;padding:20px;overflow-y:auto;scrollbar-color:var(--v7-control-line) transparent}
+ .message-bubbles:focus-visible{outline:3px solid var(--v7-accent);outline-offset:-3px}
+ .message-bubbles>*{flex:none}
+ .bubble{align-self:flex-start;max-width:min(92%,68ch);padding:14px 16px;border:1px solid var(--v7-line);border-radius:14px 14px 14px 4px;background:var(--v7-surface)}
+ .bubble.agent,.bubble.draft{align-self:flex-end;border-radius:14px 14px 4px 14px}
+ .bubble.agent{background:var(--v7-tint);border-color:var(--v7-tint-line)}
+ .bubble.staff{border-color:var(--v7-accent)}
+ .bubble.draft{border:1px dashed var(--v7-control-line);background:none}
+ .bubble.activity{background:none;border-style:dashed;align-self:center}
+ .bubble p{white-space:pre-wrap;font-size:var(--v7-text-sm);line-height:1.65;margin:8px 0 0}
+ .bubble .message-meta{gap:8px;font-size:var(--v7-text-xs)}
+ .evidence{display:block;margin-top:8px;color:var(--v7-muted);font-size:var(--v7-text-xs);line-height:1.5}
+ mark{background:var(--v7-mint);color:var(--v7-on-mint)}
+ .note{align-self:center;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin:0;color:var(--v7-muted);font-size:var(--v7-text-xs);text-align:center}
+ .note.held{padding:8px 14px;border:1px solid var(--v7-warning-line);border-radius:var(--v7-radius-control);background:var(--v7-warning-soft);color:var(--v7-warning-ink)}
+ .note.held time{color:inherit}
+ .earlier{align-self:center}
+ .transcript-gap,.thread-next{padding:20px;font-size:var(--v7-text-sm);line-height:1.6}
+ .transcript-gap{display:grid;justify-items:start;gap:8px}
+ .transcript-gap p,.thread-next p{margin:0;max-width:60ch;color:var(--v7-muted)}
+ .thread-next{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-block:14px;border-top:1px solid var(--v7-line);background:var(--v7-surface)}
+ .thread-placeholder{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;text-align:center;padding:30px;color:var(--v7-muted);font-size:var(--v7-text-sm)}
+ .thread-placeholder strong{color:var(--v7-ink)}.thread-placeholder p{margin:0;line-height:1.6}
+ .back-to-inbox{display:none}
+ .load-older{display:flex;margin:16px auto}
+ .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ input:focus-visible{outline:3px solid var(--v7-accent);outline-offset:3px}
+ @media(max-width:900px){.attention-filter{margin-inline-start:0}}
+ @media(max-width:650px){.channel-filters{flex-wrap:nowrap;overflow-x:auto;margin-inline:-16px;padding:4px 16px}.channel-filters button{flex:none}.inbox{grid-template-columns:minmax(0,1fr);height:auto;min-height:360px}.thread-list{border:0;overflow:visible}.thread-content{display:none}.thread-open .thread-list{display:none}.thread-open .thread-content{display:flex}.message-bubbles{max-height:65vh;padding:16px}.back-to-inbox{display:inline-flex;margin-bottom:12px}.bubble{max-width:96%}.thread-heading{padding:14px 16px}}
+ @media(prefers-reduced-motion:reduce){.thread{transition:none}}
 </style>
