@@ -437,7 +437,7 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
     if language == 'en-GB' and call_mode == 'automatic' and not handoff:
         hints = 'monthly pricing,per month,opening hours,customer service'
         if call.tenant == getattr(get_container().settings, 'PLATFORM_MARKETING_TENANT', ''):
-            hints += ',Vertex Seven,V Seven,WhatsApp,missed calls,quid a month,staff accounts'
+            hints += ',Vertex Seven,V Seven,WhatsApp,missed calls,quid a month,staff accounts,AI credits,email sending limit,Instagram'
     # Twilio does not support speechTimeout="auto" with a speech model (error 13335).
     # Answer quickly after a question; leave room for pauses in numbers and messages.
     pause = 3 if handoff or call_mode == 'review' else 2 if callback or unclear or hold or silence else 1
@@ -601,7 +601,8 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
             token = call.proof(job=job['id'], turn=turn, poll=polls+1, acknowledged=True)
             response.redirect('/channels/phone/poll?token='+token, method='POST')
             return _xml(response)
-        record(call.tenant, 'phone', job['id'], 'playback_requested', started=job['created'],
+        record(call.tenant, 'phone', job['id'], 'answer_ready', 'playback_requested', started=job['created'],
+               timings={'answer_ready': (job['created'], job['updated'])},
                call_milestone=(call.sid, 'answered'))
         trace_event('phone', 'sent', 'playback_requested', source='twilio',
                     trace_id=activity_trace_key(call.tenant, 'phone', job['id']),
@@ -748,6 +749,7 @@ def phone_turn():
     if goodbye and score is not None and score < 0.8:
         low_confidence = True
     if low_confidence and unclear == 0:
+        record(call.tenant, 'phone', call.sid + ':unclear:' + str(turn), 'clarification_requested')
         _gather(response, call, turn, language, phone_copy(language, 'unclear', handover=offer),
                 call_mode=call_mode, handoff=handoff, unclear=1, repairs=repairs, previous=proof.get('previous'))
         return _xml(response)

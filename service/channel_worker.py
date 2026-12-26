@@ -117,7 +117,9 @@ def _public_buyer_email(runtime, job, text):
     plans = public_plans()
     sections, links = [], []
     for part in parts:
-        match = short_buyer_answer(part, plans, prior, _money)
+        from service.usage_policy import platform_policy, resolve
+        usage = resolve(part, prior, platform_policy())
+        match = (usage, '') if usage else short_buyer_answer(part, plans, prior, _money)
         if not match:
             return None
         answer, target = match
