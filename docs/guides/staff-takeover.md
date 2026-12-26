@@ -50,16 +50,24 @@ it within a day in the same browser tab.
 
 ## Phone calls
 
-Home shows whether a phone call may be in progress and links to it in **Messages**.
-**Take over phone call** cannot move a live call yet, so it says so and changes nothing.
-A caller can still ask for a person when call transfer is set up.
+On Home, an owner or platform operator with customer, conversation read and reply
+permissions can select **Take over phone call** and choose a specific recent call.
+Open its thread to check which caller you want. Recent activity can outlast a call.
+V7 verifies the selected inbound call with Twilio before redirecting it.
 
-For whoever builds it: `GET /admin/api/phone-calls/active` returns recent calls and
-`takeover: {available: false, reason: "not_supported"}`. It needs `conversations.read`
-and `conversations.reply`. It reads call stages from `channel_activity` through
-`service/inbox.py` and never writes. Set `available` to true only when a server route
-can move the call and confirm the result; the button must report that confirmation,
-not the click.
+- **Ring team number** uses the configured handover number. Twilio's answer
+  indication can include voicemail. A request or ringing is not an answer.
+- **Answer in browser** needs HTTPS, microphone permission and a server-side
+  Voice SDK key. Stay on Home and use Mute or End call. Leaving can disconnect you.
+  The incoming-only device registers before V7 asks Twilio to switch the call.
+- Transfers replace AI playback, can incur provider charges, ring for 20 seconds
+  and have a 15-minute connection limit. If nobody answers, a caller still on
+  the line can leave a message. An uncertain redirect is never retried automatically.
+
+For each supported Twilio account, configure a US1 API key in the service secret
+`V7_VOICE_KEYS_JSON`. Map each account SID to an object with `sid` and `secret`.
+Keep this outside source control. Without the key, number transfer works independently.
+Regular staff do not gain phone access. Existing caller-initiated transfer remains available.
 
 ## The Messages inbox
 

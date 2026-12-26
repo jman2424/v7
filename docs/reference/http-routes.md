@@ -197,6 +197,8 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/offers` | GET | `routes/admin_api_routes.py` · `api_offers_get` |
 | `/admin/api/offers` | PUT | `routes/admin_api_routes.py` · `api_offers_put` |
 | `/admin/api/performance` | GET | `routes/admin_api_routes.py` · `api_performance` |
+| `/admin/api/phone-calls/<ref>/status` | GET | `routes/admin_inbox_api.py` · `api_phone_takeover` |
+| `/admin/api/phone-calls/<ref>/takeover` | POST | `routes/admin_inbox_api.py` · `api_phone_takeover` |
 | `/admin/api/phone-calls/active` | GET | `routes/admin_inbox_api.py` · `api_active_phone_calls` |
 | `/admin/api/platform` | GET | `routes/admin_platform_api.py` · `api_platform` |
 | `/admin/api/platform-promotions` | GET | `routes/admin_api_routes.py` · `api_platform_promotions_get` |

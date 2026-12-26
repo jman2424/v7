@@ -1,4 +1,5 @@
 <script lang="ts">
+ export let csrf='';
  import {onMount,onDestroy} from 'svelte';
  import type {HomeChannelActivity} from './statisticsTypes';
  import {t} from './i18n';
@@ -274,7 +275,7 @@
 </section>
 
 {#if may('conversations.read') && may('conversations.reply')}
- <PhoneTakeover {tenant} {apiPrefix} messagesHref={sectionHref(base,'conversations',tenant)} phoneHref={may('integrations.read')?workspaceHref(base,'channels','phone',tenant,'settings'):''}/>
+ <PhoneTakeover {csrf} {tenant} {apiPrefix} messagesHref={sectionHref(base,'conversations',tenant)} phoneHref={may('integrations.read')?workspaceHref(base,'channels','phone',tenant,'settings'):''}/>
 {/if}
 
 {#if canSeeReviewQueue}

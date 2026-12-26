@@ -3,6 +3,85 @@
   import ChannelIcon from './ChannelIcon.svelte';
   import {phoneCallState,type ActiveCalls} from './phoneTakeover';
   export let tenant:string;
+  export let csrf='';
+  let progress='', working=false, muted=false;
+  let device:import('@twilio/voice-sdk').Device|undefined;
+  let voice:import('@twilio/voice-sdk').Call|undefined;
+  let watch:ReturnType<typeof setTimeout>;
+  function release(){
+    clearTimeout(watch);
+    const active=device;
+    device=undefined;voice=undefined;muted=false;working=false;
+    active?.destroy();
+  }
+  async function api(ref:string,body?:Record<string,string>){
+    const url=apiPrefix+'/admin/api/phone-calls/'+ref+(body?'/takeover':'/status')+'?tenant='+encodeURIComponent(tenant);
+    const result=await fetch(url,{credentials:'same-origin',cache:'no-store',
+      signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(12000)]),
+      ...(body?{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)}:{})});
+    if(!result.ok)throw Error();
+    return result.json();
+  }
+  async function transfer(ref:string|null,mode:string){
+    if(working||!ref)return;
+    working=true;progress='Checking the selected call…';
+    let requested=false;
+    try{
+      let ticket='';
+      if(mode==='browser'){
+        progress='Allow microphone access to answer here.';
+        const mic=await navigator.mediaDevices.getUserMedia({audio:true});
+        mic.getTracks().forEach(track=>track.stop());
+        const {Device}=await import('@twilio/voice-sdk');
+        const setup=await api(ref,{mode:'prepare'});
+        if(lifetime.signal.aborted)return;
+        ticket=setup.ticket;
+        const receiver=new Device(setup.token,{closeProtection:true});
+        device=receiver;
+        receiver.on('incoming',call=>{
+          if(!requested||receiver!==device||voice){call.reject();return;}
+          voice=call;
+          call.on('accept',()=>{clearTimeout(watch);progress='Connected in this browser. Stay on Home.';});
+          for(const event of ['disconnect','cancel','error','reject']){
+            call.on(event,()=>{if(receiver===device){progress='Browser call ended.';release();}});
+          }
+          call.accept();
+        });
+        receiver.on('error',()=>{if(receiver===device&&!voice){progress='Browser voice is unavailable.';release();}});
+        watch=setTimeout(()=>{if(receiver===device){progress='Browser registration timed out.';release();}},15000);
+        await receiver.register();
+        if(receiver!==device)return;
+        clearTimeout(watch);
+      }
+      if(lifetime.signal.aborted)return;
+      requested=true;progress='Requesting transfer…';
+      const result=await api(ref,{mode,ticket});
+      if(!working||voice)return;
+      progress=result.state==='requested'?'Transfer requested. Waiting for an answer…':'Waiting for provider confirmation…';
+      if(mode==='browser'){
+        watch=setTimeout(()=>{if(!voice){progress='Browser connection unconfirmed.';release();}},36000);
+        return;
+      }
+      async function check(attempt:number){
+        if(lifetime.signal.aborted)return;
+        try{
+          const {state}=await api(result.operation);
+          if(state==='answered'||state==='ended'||state==='missed'){
+            progress=state==='answered'?'Twilio reports the team line answered.':state==='ended'?'Transfer ended.':'Team line unanswered. The caller can leave a message if still connected.';
+            release();return;
+          }
+          if(state==='ringing')progress='Ringing the configured team number…';
+        }catch{/* Repeat status reads only. */}
+        if(attempt<14)watch=setTimeout(()=>void check(attempt+1),2000);
+        else{progress='Transfer outcome unconfirmed. Check the call before taking further action.';release();}
+      }
+      void check(0);
+    }catch{
+      if(voice)return;
+      progress=requested?'Transfer unconfirmed. Check the call before trying again.':'Could not prepare browser audio. Check microphone access and voice setup.';
+      release();
+    }
+  }
   export let apiPrefix='';
   export let messagesHref:string;
   export let phoneHref='';
@@ -30,7 +109,7 @@
   onMount(()=>{
     const wake=()=>{if(!document.hidden)void load();};
     document.addEventListener('visibilitychange',wake);void load();
-    return ()=>{lifetime.abort();clearTimeout(timer);document.removeEventListener('visibilitychange',wake);};
+    return ()=>{lifetime.abort();release();clearTimeout(timer);document.removeEventListener('visibilitychange',wake);};
   });
 </script>
 
@@ -39,14 +118,36 @@
   <div class="copy">
     <h3 id="phone-calls-title">{view.title}</h3>
     <p id="phone-calls-detail">{view.detail}</p>
-    <p class="asked" role="status">{asked?view.refusal:''}</p>
+    <p class="asked" role="status">{progress||(asked&&!data?.takeover.available?view.refusal:'')}</p>
+    {#if asked&&data?.takeover.available&&!working}
+      {#each data.calls as item (item.ref)}
+        {#if item.ref&&!item.with_team}
+          <div class="choices">
+            <a href={messagesHref+'#thread-'+item.ref}>Call at {new Date(item.started_utc).toLocaleTimeString()} · {item.ref.slice(-5)}</a>
+            {#if data.takeover.modes?.includes('number')}
+              <button type="button" on:click={()=>transfer(item.ref,'number')}>Ring team number</button>
+            {/if}
+            {#if data.takeover.modes?.includes('browser')}
+              <button type="button" on:click={()=>transfer(item.ref,'browser')}>Answer in browser</button>
+            {:else}<p>Browser answering needs a Twilio Voice API key.</p>{/if}
+          </div>
+        {/if}
+      {/each}
+      <p>Transferring stops the AI. Stay on Home for browser calls. Provider charges may apply.</p>
+    {/if}
   </div>
   <div class="actions">
     {#if failed}<button type="button" class="plain" disabled={busy} on:click={load}>{busy?'Checking…':'Check again'}</button>
     {:else if call}<a class="plain" href={messagesHref+'#thread-'+call.ref}>Open the call</a>
     {:else if data?.phone==='off'&&phoneHref}<a class="plain" href={phoneHref}>Phone settings</a>{/if}
-    <!-- No phone route can move a live call here yet, so this stays off and says why instead of pretending. -->
-    <button type="button" class="take" aria-disabled="true" aria-describedby="phone-calls-detail" on:click={()=>{asked=true;}}>Take over phone call</button>
+    {#if voice}
+      <button type="button" on:click={()=>{muted=!muted;voice?.mute(muted);}}>{muted?'Unmute':'Mute'}</button>
+      <button type="button" on:click={()=>voice?.disconnect()}>End call</button>
+    {:else if data?.takeover.available&&data.calls.some(c=>c.ref&&!c.with_team)}
+      <button type="button" disabled={working} aria-expanded={asked} on:click={()=>{asked=!asked;progress='';}}>{asked?'Close options':'Take over phone call'}</button>
+    {:else}
+      <button type="button" class="take" aria-disabled="true" aria-describedby="phone-calls-detail" on:click={()=>{asked=true;}}>Take over phone call</button>
+    {/if}
   </div>
 </section>
 
@@ -60,6 +161,7 @@
   h3{font-family:var(--v7-font-body);font-size:var(--v7-text-sm);font-weight:650;letter-spacing:0;color:var(--v7-ink)}
   p{max-width:68ch;font-size:var(--v7-text-xs);line-height:1.55;color:var(--v7-muted)}
   .asked{color:var(--v7-ink);font-weight:600}.asked:empty{display:none}
+  .choices{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
   button,a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding-block:8px;padding-inline:14px;border:1px solid var(--v7-control-line);border-radius:var(--v7-radius-control);background:var(--v7-surface);color:var(--v7-ink);font:inherit;font-size:var(--v7-text-sm);font-weight:600;text-decoration:none;cursor:pointer}
   .plain:hover:not(:disabled){background:var(--v7-soft);border-color:var(--v7-accent)}

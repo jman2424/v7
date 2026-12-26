@@ -48,11 +48,14 @@ test('the phone shortcut always says why nothing was taken over',()=>{
   assert.ok(live.live);
   assert.match(live.detail,/2 min ago.*cannot take over.*press 0/);
   assert.doesNotMatch(phone.phoneCallState({...base,team_number:false,calls:[call]},false,now).detail,/press 0/);
-  assert.match(phone.phoneCallState({...base,calls:[{...call,with_team:true}]},false,now).detail,/passed to your team/);
+  assert.match(phone.phoneCallState({...base,calls:[{...call,with_team:true}]},false,now).detail,/transfer was requested/);
   for(const state of [live,phone.phoneCallState(base,false,now),phone.phoneCallState(undefined,false,now)])assert.ok(state.refusal);
   const strip=source('PhoneTakeover.svelte');
   assert.match(strip,/aria-disabled="true".*>Take over phone call</);
-  assert.doesNotMatch(strip,/method:\s*'POST'/);
+  assert.match(strip,/X-CSRF-Token/);
+  assert.match(strip,/await receiver.register/);
+  assert.match(strip,/Ring team number/);
+  assert.match(strip,/Answer in browser/);
 });
 
 test('Home keeps its review panel and offers the phone shortcut only to people who may reply',()=>{
