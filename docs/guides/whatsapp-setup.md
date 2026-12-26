@@ -49,8 +49,8 @@ Tech Provider requirements; this release does not implement embedded sign-up.
 ## Understand the bill
 
 Starter, Business and Scale include the agent software but no monthly AI credit.
-Owners purchase separate prepaid AI credit in £10, £25 or £50 packs before VAT
-(£12, £30 or £60 including 20% VAT, where applicable). The usable GBP balance is
+Owners purchase separate prepaid AI credit in £10, £25 or £50 packs,
+priced £10.36, £25.59 or £50.97 (£12.47, £30.80 or £61.36 where 20% VAT applies). The usable GBP balance is
 shared across website and WhatsApp; VAT is not added to that balance. WhatsApp
 is not limited by a fixed number of incoming messages. These are V7 processing
 credits, not Meta/Twilio messaging credits. There is no automatic recharge.

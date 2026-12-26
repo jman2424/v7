@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 from service import session_store, subscriptions, usage_wallet
-from service.plan_catalog import STRIPE_SAAS_TAX_CODE, stripe_automatic_tax_enabled, vat_percent
+from service.plan_catalog import STRIPE_SAAS_TAX_CODE, ai_credit_price, format_gbp, stripe_automatic_tax_enabled, vat_percent
 
 _PACKS = {"gbp_5": 500, "gbp_20": 2000, "gbp_50": 5000, "gbp_10": 1000, "gbp_25": 2500}
 _KIND = "ai_credit"
@@ -49,10 +49,7 @@ def _require_payment_mode(livemode):
 
 def packs():
     percentage = vat_percent()
-    return [{"id": key, "credit_pence": value, "subtotal_pence": value,
-             "tax_pence": value * percentage // 100,
-             "total_pence": value * (100 + percentage) // 100,
-             "currency": "GBP", "vat_percent": percentage} for key, value in _PACKS.items()]
+    return [{"id": key, **ai_credit_price(value, percentage)} for key, value in _PACKS.items()]
 
 
 def _schema(db):
@@ -197,6 +194,10 @@ def checkout(tenant, email, pack_id, request_id, base_url):
             "line_items[0][price_data][tax_behavior]": "exclusive",
             "line_items[0][price_data][product_data][name]": "V7 prepaid AI processing credit",
             "automatic_tax[enabled]": "true" if auto_tax else "false"}
+    if row["subtotal_pence"] != row["credit_pence"]:
+        # Older snapshots sold credit at face value; a retry must resend them unchanged.
+        data["line_items[0][price_data][product_data][description]"] = (
+            f"Adds {format_gbp(row['credit_pence'])} to your V7 AI balance.")
     if auto_tax:
         data["billing_address_collection"] = "required"
         data["tax_id_collection[enabled]"] = "true"

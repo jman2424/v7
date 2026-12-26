@@ -636,7 +636,10 @@ def _fulfill_monthly_ai_invoice(identity, invoice):
     else:
         net_pence = sum(int(line.get('amount', 0)) for line in raw_lines)
     paid_pence = int(invoice.get('amount_paid', 0))
-    if net_pence != credit_pence or paid_pence < credit_pence:
+    # Schedules started before all-in pricing keep renewing at the credit's face value.
+    allowed = {credit_pence} | {plan_catalog.ai_credit_price(credit_pence, percentage)['subtotal_pence']
+                                for percentage in (0, plan_catalog.VAT_PERCENT)}
+    if net_pence not in allowed or paid_pence < net_pence:
         raise ValueError('monthly_ai_invoice_amount_mismatch')
     from service import usage_wallet
     receipt = _safe_url(invoice.get('hosted_invoice_url'), 'invoice.stripe.com') or ''
@@ -660,15 +663,7 @@ def monthly_ai_schedule(tenant):
     """Current monthly scheduled AI credit subscription state for a business."""
     percentage = vat_percent()
     packs = [
-        {
-            'id': pack_id,
-            'credit_pence': pence,
-            'subtotal_pence': pence,
-            'tax_pence': pence * percentage // 100,
-            'total_pence': pence * (100 + percentage) // 100,
-            'currency': 'GBP',
-            'vat_percent': percentage,
-        }
+        {'id': pack_id, **plan_catalog.ai_credit_price(pence, percentage)}
         for pack_id, pence in plan_catalog.MONTHLY_AI_PACKS.items()
     ]
     with connection(tenant) as db:
@@ -703,6 +698,7 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
         raise ValueError('invalid_usage_pack')
     tax = _tax()
     credit_pence = plan_catalog.MONTHLY_AI_PACKS[pack_id]
+    price_pence = plan_catalog.ai_credit_price(credit_pence)['subtotal_pence']
     stripe = client()
     contract = _contract(tenant, 'ai_monthly')
     if contract['subscription']:
@@ -735,7 +731,7 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
             update_payload = {
                 'items[0][id]': item_id,
                 'items[0][price_data][currency]': 'gbp',
-                'items[0][price_data][unit_amount]': credit_pence,
+                'items[0][price_data][unit_amount]': price_pence,
                 'items[0][price_data][tax_behavior]': 'exclusive',
                 'items[0][price_data][product]': product_id,
                 'items[0][price_data][recurring][interval]': 'month',
@@ -832,10 +828,11 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
         'subscription_data[metadata][purpose]': 'ai_credit',
         'line_items[0][quantity]': 1,
         'line_items[0][price_data][currency]': 'gbp',
-        'line_items[0][price_data][unit_amount]': credit_pence,
+        'line_items[0][price_data][unit_amount]': price_pence,
         'line_items[0][price_data][tax_behavior]': 'exclusive',
         'line_items[0][price_data][recurring][interval]': 'month',
         'line_items[0][price_data][product_data][name]': f'V7 monthly scheduled AI processing credit (£{label_gbp}/month)',
+        'line_items[0][price_data][product_data][description]': f'Adds £{label_gbp} to your V7 AI balance each month.',
     }
     customer = (contract.get('customer')
                 or _contract(tenant, 'platform').get('customer')

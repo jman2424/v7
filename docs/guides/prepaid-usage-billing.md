@@ -24,12 +24,21 @@ external billing changes that policy. OpenAI keys remain server-only.
 
 Owners and platform administrators use `/billing/usage-credit/checkout` with a
 server pack ID and a stable request ID. Packs currently grant £10, £25 or £50
-credit. With `V7_VAT_REGISTERED=false` (the default), those packs cost £10, £25
-or £50: no VAT is charged. Only set this flag to `true` after VAT registration
+credit. Each pack has one all-in price from `plan_catalog.ai_credit_price`, set so
+that V7 still receives the full credit value after typical UK card costs (1.5% +
+20p). Never show or charge a separate card fee: UK rules ban surcharging consumer
+cards, so every customer pays the same price whichever card they use. With
+`V7_VAT_REGISTERED=false` (the default), the packs cost £10.36, £25.59 and
+£50.97: no VAT is charged. Only set this flag to `true` after VAT registration
 is effective; then configure a verified exclusive 20% Stripe tax rate and the
-packs cost £12, £30 or £60. Tax is excluded from usable credit. Existing payment
+packs cost £12.47, £30.80 or £61.36. Tax is excluded from usable credit. Existing payment
 snapshots keep their recorded tax treatment, including older £5 and £20 pack
-identifiers. There is no automatic recharge. A top-up does not activate an unpaid
+identifiers. Monthly schedules started at the old face-value price renew at that
+price until the owner changes the amount. An authorised automatic recharge adds £5
+of credit for £5.28 including any VAT, and the monthly limit counts what is charged.
+Recharges authorised under the earlier £5 terms stay at £5 until authorised again.
+Apply `supabase/migrations/20261226120000_ai_credit_all_in_price.sql` before
+deploying, or new £5.28 recharges are refused by the database. A top-up does not activate an unpaid
 subscription, and an internal platform-owned agent has no customer checkout.
 
 Before calling Stripe, V7 persists the tenant, reference, exact amounts, tax
