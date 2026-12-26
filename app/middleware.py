@@ -145,6 +145,10 @@ def install_request_id(app):
             " https://www.googletagmanager.com https://www.google-analytics.com"
             " https://region1.google-analytics.com"
         ) if analytics_enabled else ""
+        voice = request.path in {"/console/", "/console/home", "/console/home/", "/console/home.html"}
+        if voice:
+            analytics_connections += " wss://voice-js.roaming.twilio.com https://eventgw.twilio.com https://eventgw.us1.twilio.com"
+            analytics_connections += "; media-src 'self' blob: https://sdk.twilio.com"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self' 'nonce-" + g.csp_nonce + "'" + analytics_script + "; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; "

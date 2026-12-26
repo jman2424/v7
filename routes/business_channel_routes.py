@@ -820,6 +820,8 @@ def phone_turn():
         job, waited = _wait_for_reply(call, job, inline_wait)
         if waited:
             config = channels.settings(container.storage, call.tenant)['phone']
+    if waited and operations.phone_turn_superseded(call.tenant, job):
+        return Response(status=204)
     if job['payload'].get('resume_after_unclear') and _automatic_transfer(config, call):
         return _hand_over(response, call, turn, config, call_mode, after_question=True)
     return _reply_to_phone_job(response, call, job, turn, config, waited=waited)
@@ -837,7 +839,7 @@ def _hand_over(response, call, turn, config, call_mode, *, after_question=False)
     try:
         # Recorded like any call turn, so the daily and per-call limits apply
         # and the owner sees that a caller asked for a person.
-        handover, _ = operations.enqueue(call.tenant, 'phone', call.sid+':handover', 'phone:'+call.sid, call.source,
+        handover, created = operations.enqueue(call.tenant, 'phone', call.sid+':handover', 'phone:'+call.sid, call.source,
             {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': '', 'language': language,
              'mode_at_intake': 'review', 'handover': True}, daily_limit=config['daily_limit'], turn_limit=config['turn_limit'])
     except ValueError as exc:
@@ -847,6 +849,8 @@ def _hand_over(response, call, turn, config, call_mode, *, after_question=False)
         if code == 'operation_event_conflict':
             abort(403)
         raise
+    if not created and handover['payload'].get('dashboard'):
+        return Response(status=204)
     channel_worker.wake()
     record(call.tenant,'phone',handover['id'],'verified','routed','handoff',account=call.recipient)
     _say(response, phone_copy(language, 'connecting', handover=True), language)

@@ -34,5 +34,8 @@
   },
   "imports": {
     "#lib/*": "./src/lib/*"
+  },
+  "dependencies": {
+    "@twilio/voice-sdk": "2.19.2"
   }
 }

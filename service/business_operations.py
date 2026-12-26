@@ -153,7 +153,18 @@ def phone_turn_superseded(tenant, job):
         rows = db.execute('''SELECT event_key,payload FROM business_operations
                           WHERE tenant=? AND channel='phone' AND conversation_id=? AND event_key IN (?,?)''',
                           (tenant,job['conversation_id'],successor,handover)).fetchall()
-    return any(row['event_key'] == successor or json.loads(row['payload']).get('turn') == turn for row in rows)
+    for row in rows:
+        if row['event_key'] == successor:
+            return True
+        transfer = json.loads(row['payload'])
+        if transfer.get('dashboard'):
+            # A dashboard redirect replaces every outstanding AI reply. The
+            # caller's subsequent review-only message still needs a receipt.
+            if job['payload'].get('mode_at_intake') == 'automatic':
+                return True
+        elif transfer.get('turn') == turn:
+            return True
+    return False
 
 
 def channel_counts(tenant, minutes):

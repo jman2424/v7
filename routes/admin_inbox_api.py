@@ -1,4 +1,4 @@
-"""Admin API routes for the unified inbox and the state of live phone calls. Read only."""
+"""Admin API routes for the unified inbox and the state of live phone calls."""
 from __future__ import annotations
 
 import logging
@@ -94,12 +94,38 @@ def register_inbox_routes(bp: Blueprint, *, tenant_fn, int_arg_fn) -> None:
             calls = inbox.active_calls(tenant, current_app.secret_key or '')
         except (RuntimeError, ValueError, sqlite3.Error) as error:
             return unavailable(error)
+        from service import phone_takeover
+        try:
+            modes = phone_takeover.modes(tenant, config) if private and enabled else []
+        except (ValueError, KeyError, TypeError, AttributeError):
+            modes = ['number'] if private and enabled and config.get('handover_number') else []
         return answer({
             'phone': 'on' if enabled else 'off',
             'calls': [call if private else {**call, 'ref': None} for call in calls],
-            # No phone route can move a live call to a person from here. The phone service
-            # must add one, and turn this on, before the console may offer it.
-            'takeover': {'available': False, 'reason': 'not_supported'},
+            'takeover': {'available': True, 'modes': modes} if modes else {'available': False, 'reason': 'not_supported'},
             'team_number': bool(config.get('handover_number'))})
 
 
+
+    @bp.post('/phone-calls/<ref>/takeover')
+    @bp.get('/phone-calls/<ref>/status')
+    def api_phone_takeover(ref):
+        from service import phone_takeover
+        user = require_permission('conversations.reply')
+        tenant, private, _ = reader()
+        if not private:
+            abort(403)
+        if not _REFERENCE.fullmatch(ref):
+            abort(404)
+        body = request.get_json(silent=True) if request.method == 'POST' else {}
+        if not isinstance(body, dict) or set(body) - {'mode', 'ticket'} or not isinstance(body.get('ticket', ''), str):
+            abort(400)
+        try:
+            if request.method != 'POST':
+                return answer(phone_takeover.status(tenant, ref))
+            return answer(phone_takeover.takeover(tenant, user['id'], ref, body.get('mode'),
+                                                  body.get('ticket', ''), get_container().storage))
+        except ValueError:
+            return answer({'error': 'takeover_unavailable'}, 409)
+        except Exception as error:
+            return unavailable(error)

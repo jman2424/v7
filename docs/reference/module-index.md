@@ -26,7 +26,7 @@ HTTP endpoints. One Flask blueprint per file.
 |---|---|
 | `routes/admin_api_routes.py` | Management JSON API under /admin/api used by the owner console (tenant data, leads, statistics, settings). |
 | `routes/admin_channels_api.py` | Admin API routes for business channels, email setup, channel routing, and queued operations. |
-| `routes/admin_inbox_api.py` | Admin API routes for the unified inbox and the state of live phone calls. Read only. |
+| `routes/admin_inbox_api.py` | Admin API routes for the unified inbox and the state of live phone calls. |
 | `routes/admin_platform_api.py` | Admin API routes for platform overview, message limits, service kill switches, and retention. |
 | `routes/admin_routes.py` | Compatibility redirects for retired Flask dashboard URLs. |
 | `routes/admin_takeover_api.py` | Admin API routes for staff takeover: hold a customer chat, reply in it and hand it back to the AI. |
@@ -163,6 +163,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/phone_discovery.py` | Short, call-scoped discovery for prospective V7 phone customers. |
 | `service/phone_general_question.py` | Resolve public spoken questions and references without granting account actions. |
 | `service/phone_quality.py` | Tenant-only phone outcomes and optional, read-only Twilio call samples. |
+| `service/phone_takeover.py` | Verify an inbound Twilio leg and redirect only the selected call to a trusted endpoint. |
 | `service/plan_catalog.py` | Server-owned V7 prices (monthly or yearly), included channels and allowances (GBP before VAT). |
 | `service/plan_usage.py` | Atomic monthly plan allowances. Usage identities are hashes, never chat text. |
 | `service/platform_offer_knowledge.py` | Live public V7 terms for the configured internal marketing agent only. |

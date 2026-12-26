@@ -308,6 +308,7 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
         # hook only adds the two policies that depend on the page being served.
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         speech_page = (request.path.rstrip('/').removesuffix('.html') == '/console/channels' and request.args.get('view', 'overview') in {'overview', 'website', 'phone'}) or request.path in {
+            "/console/", "/console/home", "/console/home/", "/console/home.html",
             "/chat_ui", "/console/test", "/console/test/", "/console/test.html",
             "/console/website", "/console/website/", "/console/website.html",
         }
