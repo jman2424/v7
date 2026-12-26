@@ -243,8 +243,10 @@ def public_plan_context(tenant):
     if not tenant or not subscriptions.internal_business(tenant):
         return None
     from service.ai_budget import customer_pack_options
+    from service.usage_policy import platform_policy
     plans = public_plans()
     return {
+        "usage_policy": platform_policy(),
         'authority': 'Current platform billing catalogue; use these terms over any older FAQ, imported page, or conversation history.',
         'plans': [{'id': plan['id'], 'name': plan['name'],
                    'channels': plan['channel_summary'], 'purchasable': plan['purchasable'],
@@ -818,6 +820,10 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
 
     from service.ai_budget import customer_pack_options
     plans = public_plans()
+    from service.usage_policy import resolve
+    answer = resolve(question, _recent_buyer_questions(history), knowledge.get('usage_policy'))
+    if answer:
+        return answer, ''
     if whatsapp_buyer_fit and _whatsapp_offer_purpose(question, _recent_buyer_questions(history)) == 'fit':
         return _whatsapp_fit_reply(question, history, plans, customer_pack_options())
     from service.buyer_scope import short_buyer_answer

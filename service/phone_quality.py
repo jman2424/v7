@@ -41,14 +41,26 @@ def report(tenant):
     with business_operations.connection(tenant) as db:
         rows = db.execute(
             "SELECT trace,stage,elapsed FROM channel_activity WHERE tenant=? AND channel='phone' "
-            "AND stamp>=? AND (stage='playback_requested' OR substr(stage,1,5)='call.') ORDER BY stamp",
+            "AND stamp>=? AND (stage IN ('playback_requested','answer_ready','drafted','empty_speech',"
+            "'clarification_requested','needs_review','public_answer','queued') OR substr(stage,1,5)='call.') ORDER BY stamp",
             (tenant, time.time() - WINDOW)).fetchall()
     events = defaultdict(set)
+    # Only durations measured by this service. A request is not a playback receipt.
+    phases = defaultdict(list)
+    ready = {}
+    requested = {}
     times = []
     for row in rows:
         events[row['stage'].removeprefix('call.')].add(row['trace'])
         if row['stage'] == 'playback_requested' and row['elapsed'] is not None:
             times.append(row['elapsed'])
+            requested[row['trace']] = row['elapsed']
+        elif row['stage'] in ('drafted', 'answer_ready') and row['elapsed'] is not None:
+            phases[row['stage']].append(row['elapsed'])
+            if row['stage'] == 'answer_ready':
+                ready[row['trace']] = row['elapsed']
+    for trace in requested.keys() & ready.keys():
+        phases['ready_to_request'].append(max(0, requested[trace] - ready[trace]))
     times.sort()
     started = events['started']
     ended, provider = set(), set()
@@ -71,6 +83,11 @@ def report(tenant):
         'completed': len(started & events['provider_completed']),
         'provider_failed': len(started & provider - events['provider_completed']),
         'receipts': len(started & provider), 'provider_only': len(started & provider - ended),
+        'turn_events': {stage: len(events[stage]) for stage in (
+            'empty_speech', 'clarification_requested', 'public_answer', 'queued', 'needs_review', 'playback_requested')},
+        'phase_ms': {stage: {'samples': len(values), 'median': median(values),
+                             'p90': sorted(values)[math.ceil(.9 * len(values)) - 1]}
+                     for stage, values in phases.items()},
         'answers': len(times), 'fallbacks': len(events['speech_fallback']),
         'median_ms': median(times) if times else None,
         'p90_ms': times[math.ceil(.9 * len(times)) - 1] if times else None,
