@@ -636,11 +636,10 @@ def _fulfill_monthly_ai_invoice(identity, invoice):
     else:
         net_pence = sum(int(line.get('amount', 0)) for line in raw_lines)
     paid_pence = int(invoice.get('amount_paid', 0))
-    from service.usage_payments import card_processing_fee_pence
-    allowed_net = {credit_pence}
-    for percentage in (0, 20):
-        allowed_net.add(credit_pence + card_processing_fee_pence(credit_pence, percentage))
-    if net_pence not in allowed_net or paid_pence < net_pence:
+    # Schedules started before all-in pricing keep renewing at the credit's face value.
+    allowed = {credit_pence} | {plan_catalog.ai_credit_price(credit_pence, percentage)['subtotal_pence']
+                                for percentage in (0, plan_catalog.VAT_PERCENT)}
+    if net_pence not in allowed or paid_pence < net_pence:
         raise ValueError('monthly_ai_invoice_amount_mismatch')
     from service import usage_wallet
     receipt = _safe_url(invoice.get('hosted_invoice_url'), 'invoice.stripe.com') or ''
@@ -662,10 +661,9 @@ def _fulfill_monthly_ai_invoice(identity, invoice):
 
 def monthly_ai_schedule(tenant):
     """Current monthly scheduled AI credit subscription state for a business."""
-    from service.usage_payments import pack_price
     percentage = vat_percent()
     packs = [
-        {'id': pack_id, **pack_price(pence, percentage)}
+        {'id': pack_id, **plan_catalog.ai_credit_price(pence, percentage)}
         for pack_id, pence in plan_catalog.MONTHLY_AI_PACKS.items()
     ]
     with connection(tenant) as db:
@@ -700,6 +698,7 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
         raise ValueError('invalid_usage_pack')
     tax = _tax()
     credit_pence = plan_catalog.MONTHLY_AI_PACKS[pack_id]
+    price_pence = plan_catalog.ai_credit_price(credit_pence)['subtotal_pence']
     stripe = client()
     contract = _contract(tenant, 'ai_monthly')
     if contract['subscription']:
@@ -723,43 +722,23 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
             sub = stripe.stripe_request('GET', '/v1/subscriptions/' + contract['subscription'])
             _verify_payment_environment(sub)
             items = (sub.get('items') or {}).get('data') or []
-            if len(items) not in {1, 2} or any(not isinstance(item.get('id'), str) for item in items):
+            if len(items) != 1 or not isinstance(items[0].get('id'), str):
                 raise ValueError('stripe_response_invalid')
-            from service.usage_payments import CARD_FEE_DESCRIPTION, CARD_FEE_LABEL, pack_price
-            priced = pack_price(credit_pence)
-            credit_item = next((item for item in items
-                                if ((item.get('price') or {}).get('unit_amount') in plan_catalog.MONTHLY_AI_PACKS.values())
-                                or len(items) == 1), items[0])
-            fee_item = next((item for item in items if item is not credit_item), None)
-            item_id = credit_item['id']
-            product_id = ((credit_item.get('price') or {}).get('product') or '')
+            item_id = items[0]['id']
+            product_id = ((items[0].get('price') or {}).get('product') or '')
             if not isinstance(product_id, str) or not product_id.startswith('prod_'):
                 raise ValueError('stripe_response_invalid')
             update_payload = {
                 'items[0][id]': item_id,
                 'items[0][price_data][currency]': 'gbp',
-                'items[0][price_data][unit_amount]': credit_pence,
+                'items[0][price_data][unit_amount]': price_pence,
                 'items[0][price_data][tax_behavior]': 'exclusive',
                 'items[0][price_data][product]': product_id,
                 'items[0][price_data][recurring][interval]': 'month',
                 'proration_behavior': 'none',
                 'cancel_at_period_end': 'false',
                 'metadata[ai_pack_id]': pack_id,
-                'items[1][price_data][currency]': 'gbp',
-                'items[1][price_data][unit_amount]': priced['fee_pence'],
-                'items[1][price_data][tax_behavior]': 'exclusive',
-                'items[1][price_data][recurring][interval]': 'month',
-                'items[1][price_data][product_data][name]': CARD_FEE_LABEL,
-                'items[1][price_data][product_data][description]': CARD_FEE_DESCRIPTION,
             }
-            if fee_item:
-                fee_product = ((fee_item.get('price') or {}).get('product') or '')
-                if not isinstance(fee_product, str) or not fee_product.startswith('prod_'):
-                    raise ValueError('stripe_response_invalid')
-                update_payload['items[1][id]'] = fee_item['id']
-                update_payload['items[1][price_data][product]'] = fee_product
-                update_payload.pop('items[1][price_data][product_data][name]', None)
-                update_payload.pop('items[1][price_data][product_data][description]', None)
             stripe.stripe_request(
                 'POST',
                 '/v1/subscriptions/' + contract['subscription'],
@@ -849,29 +828,18 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
         'subscription_data[metadata][purpose]': 'ai_credit',
         'line_items[0][quantity]': 1,
         'line_items[0][price_data][currency]': 'gbp',
-        'line_items[0][price_data][unit_amount]': credit_pence,
+        'line_items[0][price_data][unit_amount]': price_pence,
         'line_items[0][price_data][tax_behavior]': 'exclusive',
         'line_items[0][price_data][recurring][interval]': 'month',
         'line_items[0][price_data][product_data][name]': f'V7 monthly scheduled AI processing credit (£{label_gbp}/month)',
+        'line_items[0][price_data][product_data][description]': f'Adds £{label_gbp} to your V7 AI balance each month.',
     }
-    from service.usage_payments import CARD_FEE_DESCRIPTION, CARD_FEE_LABEL, pack_price
-    fee_pence = pack_price(credit_pence)['fee_pence']
-    data.update({
-        'line_items[1][quantity]': 1,
-        'line_items[1][price_data][currency]': 'gbp',
-        'line_items[1][price_data][unit_amount]': fee_pence,
-        'line_items[1][price_data][tax_behavior]': 'exclusive',
-        'line_items[1][price_data][recurring][interval]': 'month',
-        'line_items[1][price_data][product_data][name]': CARD_FEE_LABEL,
-        'line_items[1][price_data][product_data][description]': CARD_FEE_DESCRIPTION,
-        'custom_text[submit][message]': CARD_FEE_DESCRIPTION,
-    })
     customer = (contract.get('customer')
                 or _contract(tenant, 'platform').get('customer')
                 or _contract(tenant, 'implementation').get('customer'))
     if customer:
         data['customer'] = customer
-    _apply_checkout_tax(data, has_customer=bool(customer), tax_rate=tax, line_count=2, recurring=True)
+    _apply_checkout_tax(data, has_customer=bool(customer), tax_rate=tax, line_count=1, recurring=True)
     applications.reserve_payment(tenant, ref, 'ai_monthly')
     result = stripe.stripe_request('POST', '/v1/checkout/sessions', data, idempotency_key='v7-ai-monthly-' + ref)
     url = _safe_url(result.get('url'), 'checkout.stripe.com')

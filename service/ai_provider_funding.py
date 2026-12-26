@@ -284,19 +284,10 @@ def break_even(policy, *, amount_pence=500, vat_percent=0, markup=None, credit_p
         'assumption':'Full advertised balance consumed at the current usage markup; configured fees and overhead estimates, not a verified future margin.'}
 
 
-def _recharge_total():
-    from service.ai_budget_payments import recharge_charge_pence
-    return recharge_charge_pence()
-
-
-def _pack_total(amount):
-    from service.usage_payments import pack_price
-    return pack_price(amount)['total_pence']
-
-
 def report():
     from service.security import management_user
     from service.subscriptions import vat_percent
+    from service.plan_catalog import RECHARGE_CREDIT_PENCE, ai_credit_price, ai_recharge_price_pence
     management_user(platform_only=True)
     tenant = _platform_tenant()
     value = settings(tenant)
@@ -314,9 +305,9 @@ def report():
         'provider_balance':None,'balance_status':'No supported balance endpoint is configured. View the official billing dashboard.',
         'billing_settings_url':BILLING_URL,'usage_url':USAGE_URL,'health':health(tenant),'settings':value,
         'cost_observations':snapshots,'spend_limit_observations':limits,'usage_markup_percent':markup,
-        'recharge_break_even':break_even(value, amount_pence=_recharge_total(),
-                                         credit_pence=500, markup=markup, vat_percent=vat_percent()),
-        'manual_topup_break_even':[break_even(value, amount_pence=_pack_total(amount),
+        'recharge_break_even':break_even(value,amount_pence=ai_recharge_price_pence(),credit_pence=RECHARGE_CREDIT_PENCE,
+                                         markup=markup,vat_percent=vat_percent()),
+        'manual_topup_break_even':[break_even(value, amount_pence=ai_credit_price(amount)['total_pence'],
                                              credit_pence=amount, markup=markup, vat_percent=vat_percent())
                                   for amount in (1000,2500,5000)],
         'funding_separation':'Stripe receipts and customer AI balances do not replenish OpenAI. Configure provider auto-recharge and its limits in OpenAI billing settings.',

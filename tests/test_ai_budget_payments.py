@@ -94,7 +94,6 @@ def test_explicit_consent_and_no_payment_before_worker(client,card):
     assert data['automatic_recharge']['enabled']
     setup = next(row[2] for row in card['requests'] if row[1]=='/v1/checkout/sessions' and row[0]=='POST')
     assert setup['mode']=='setup' and '£5' in setup['custom_text[submit][message]']
-    assert 'card processing fees' in setup['custom_text[submit][message]']
     assert not any('line_items' in key for key in setup)
 
 
@@ -117,17 +116,27 @@ def test_canonical_payment_once_and_no_second_event_above_threshold(client,card)
 
 
 def test_cap_is_atomic_and_counts_inflight_not_just_paid(client,card):
-    for _ in range(5):
+    for _ in range(4):
         ref=reserve(client)
         assert process(client,ref)
         held=usage_wallet.reserve_usage('EXAMPLE',500*usage_wallet.NANO_PER_PENNY)
         usage_wallet.settle_usage(held,500*usage_wallet.NANO_PER_PENNY)
     with client.application.app_context():
         assert payments.reserve_recharge('EXAMPLE') is None
-    assert card['creates']==5
+    # The limit counts what the card is charged: a fifth £5.28 payment would pass £25.
+    assert card['creates']==4
     report=client.get('/billing/ai-budget').json
-    assert report['automatic_recharge']['spent_this_month_pence']==2500
+    assert report['automatic_recharge']['spent_this_month_pence']==2112
     assert sum(n['kind']=='recharge_cap' for n in report['notifications'])==1
+
+
+def test_owner_who_agreed_to_five_pounds_is_never_charged_more(client,card):
+    with store.connection('EXAMPLE',write=True) as db:
+        db.execute("UPDATE ai_budget_authorisations SET consent_terms=REPLACE(consent_terms,'£5.28','£5') WHERE tenant='EXAMPLE'")
+    process(client,reserve(client))
+    charge=next(o for p,o in card['objects'].items() if p.startswith('/v1/charges/'))
+    assert charge['amount']==500
+    assert usage_wallet.report('EXAMPLE')['balance_pence']==500
 
 
 def test_concurrent_reservations_and_execution_share_one_intent(client,card):
@@ -222,7 +231,7 @@ def test_canonical_refund_reverses_exact_balance_once(client,card):
     process(client,ref)
     payment=next(o for p,o in card['objects'].items() if p.startswith('/v1/payment_intents/'))
     charge=card['objects']['/v1/charges/'+payment['latest_charge']]
-    charge['amount_refunded']=charge['amount']//2
+    charge['amount_refunded']=264
     with client.application.app_context():
         for _ in range(2):
             payments.reconcile_payment('EXAMPLE',ref,payment['id'],event_id='evt_partial_refund')

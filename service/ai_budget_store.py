@@ -85,7 +85,7 @@ INDEXES = (
 
 
 def _relax_recharge_amount_check(db):
-    """Allow a card-processing fee on top of the fixed £5 recharge credit."""
+    """Local databases made before all-in pricing only accept a £5 recharge payment."""
     row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_budget_recharges'").fetchone()
     definition = row['sql'] if row and 'sql' in row.keys() else (row[0] if row else '')
     if not definition or 'amount_pence=500' not in definition.replace(' ', ''):
@@ -161,5 +161,5 @@ def month_key(now=None):
 
 
 def monthly_reserved(db, tenant, month=None):
-    return int(db.execute("SELECT COALESCE(SUM(credit_pence),0) AS total FROM ai_budget_recharges WHERE tenant=? AND month=? AND status NOT IN('failed','cancelled')",
+    return int(db.execute("SELECT COALESCE(SUM(amount_pence),0) AS total FROM ai_budget_recharges WHERE tenant=? AND month=? AND status NOT IN('failed','cancelled')",
         (tenant, month or month_key())).fetchone()['total'])

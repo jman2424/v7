@@ -233,22 +233,22 @@ def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client,
         assert 'Scale includes website chat, email, whatsapp and phone (experimental)' in channels
         assert 'business phone number' in channels
         credit = ask('What are the prepaid AI credit packs?')
-        assert '£10, £25 and £50' in credit and 'No AI credit is included' in credit
+        assert '£10 of credit for' in credit and 'No AI credit is included' in credit
         assert '£5,' not in credit and '£20' not in credit
         assert [pack['credit_pence'] for pack in customer_pack_options()] == [1000, 2500, 5000]
         total = ask('What would I pay in the first month with Starter and a £10 prepaid AI credit pack?')
-        assert '£99/month' in total and '£109' in total and 'before any applicable tax' in total
+        assert '£99/month' in total and '£109.' in total and 'before any applicable tax' in total
         assert 'not a checkout quote' in total and 'doesn’t include installation' in total
         assert '£100' in total and 'optional' in total
         plumbing = ask('I run a small plumbing business. Can I buy phone or WhatsApp today, '
                        'and what would I actually pay in my first month for just website chat?')
-        assert 'Starter is £99/month' in plumbing and '£109' in plumbing
+        assert 'Starter is £99/month' in plumbing and '£109.' in plumbing
         assert '£209' not in plumbing and 'Business includes website chat, email and whatsapp' in plumbing
         assert 'only pay for a plan after approval' in plumbing
         also = ask('What is the total first month with £25 AI credit?', {
             'conversation_history': [{'role': 'user', 'content': 'What about the Business plan?'}],
         })
-        assert 'Business is £199/month' in also and '£224' in also
+        assert 'Business is £199/month' in also and '£224.' in also
         assert 'Scale is £349/month' in ask('How much to pay for Scale in the first month?')
         setup = ask('Does your setup assistance install the widget for me?')
         assert '£100' in setup and 'owner install guides' in setup
@@ -272,6 +272,6 @@ def test_widget_buyer_answer_overrides_stale_saved_faq(client, monkeypatch):
     result = client.post('/chat_api', json={'tenant': 'VERTEX', 'message': question})
     assert result.status_code == 200
     answer = result.json['reply']
-    assert '£109' in answer and '£10, £25 and £50' in answer
+    assert '£109.36' in answer and '£10 of credit for £10.36, £25 of credit for £25.59 and £50 of credit for £50.97' in answer
     assert 'Business includes website chat, email and whatsapp' in answer and 'phone (experimental)' in answer
     assert 'WhatsApp is included every month' not in answer

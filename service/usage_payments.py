@@ -14,20 +14,11 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 from service import session_store, subscriptions, usage_wallet
-from service.plan_catalog import STRIPE_SAAS_TAX_CODE, stripe_automatic_tax_enabled, vat_percent
+from service.plan_catalog import STRIPE_SAAS_TAX_CODE, ai_credit_price, format_gbp, stripe_automatic_tax_enabled, vat_percent
 
 _PACKS = {"gbp_5": 500, "gbp_20": 2000, "gbp_50": 5000, "gbp_10": 1000, "gbp_25": 2500}
 _KIND = "ai_credit"
 _VERSION = "prepaid_v1"
-# Stripe UK standard card pricing published at https://stripe.com/gb/pricing:
-# 1.5% + 20p. The customer fee is grossed up so Stripe's cut of the total
-# payment, including the fee and any VAT, still leaves at least the pack credit.
-CARD_FEE_PERCENT_BPS = 150
-CARD_FEE_FIXED_PENCE = 20
-CARD_FEE_LABEL = "Card processing fee"
-CARD_FEE_DESCRIPTION = (
-    "This fee only covers card processing fees. It is not AI credit."
-)
 _REQUEST = re.compile(r"[A-Za-z0-9_-]{8,80}\Z")
 _REFERENCE = re.compile(r"[a-f0-9]{48}\Z")
 _TYPES = {"checkout.session.completed", "checkout.session.async_payment_succeeded",
@@ -56,41 +47,9 @@ def _require_payment_mode(livemode):
         raise ValueError('usage_live_payments_required')
 
 
-def stripe_standard_card_fee_pence(total_pence):
-    """Ceiling of Stripe's published UK standard card fee on a GBP payment."""
-    if type(total_pence) is not int or total_pence < 0:
-        raise ValueError("invalid_card_fee_base")
-    return (total_pence * CARD_FEE_PERCENT_BPS + 9999) // 10000 + CARD_FEE_FIXED_PENCE
-
-
-def card_processing_fee_pence(credit_pence, vat_percent=0):
-    """Smallest fee that covers the standard UK card charge on this credit purchase."""
-    if type(credit_pence) is not int or credit_pence <= 0 or type(vat_percent) is not int or not 0 <= vat_percent <= 100:
-        raise ValueError("invalid_card_fee_base")
-    fee = 0
-    for _ in range(10000):
-        subtotal = credit_pence + fee
-        tax = credit_pence * vat_percent // 100 + fee * vat_percent // 100
-        charged = stripe_standard_card_fee_pence(subtotal + tax)
-        if fee >= charged and subtotal - charged >= credit_pence:
-            return fee
-        fee = max(fee + 1, charged)
-    raise ValueError("card_fee_unresolved")
-
-
-def pack_price(credit_pence, percentage=None):
-    percentage = vat_percent() if percentage is None else percentage
-    fee = card_processing_fee_pence(credit_pence, percentage)
-    subtotal = credit_pence + fee
-    tax = credit_pence * percentage // 100 + fee * percentage // 100
-    return {"credit_pence": credit_pence, "fee_pence": fee, "subtotal_pence": subtotal,
-            "tax_pence": tax, "total_pence": subtotal + tax, "currency": "GBP",
-            "vat_percent": percentage, "fee_description": CARD_FEE_DESCRIPTION}
-
-
 def packs():
     percentage = vat_percent()
-    return [{"id": key, **pack_price(value, percentage)} for key, value in _PACKS.items()]
+    return [{"id": key, **ai_credit_price(value, percentage)} for key, value in _PACKS.items()]
 
 
 def _schema(db):
@@ -205,7 +164,7 @@ def checkout(tenant, email, pack_id, request_id, base_url):
     else:
         auto_tax = stripe_automatic_tax_enabled()
         tax_rate = 'automatic_tax' if auto_tax else subscriptions._tax()
-        pack = pack_price(_PACKS[pack_id])
+        pack = next(item for item in packs() if item["id"] == pack_id)
         with subscriptions.connection(tenant) as db:
             _schema(db)
             db.execute("INSERT INTO usage_checkout_requests (tenant,reference,request_id,pack_id,credit_pence,subtotal_pence,"
@@ -231,32 +190,20 @@ def checkout(tenant, email, pack_id, request_id, base_url):
             "success_url": base_url + "/console/subscription?" + urlencode({"tenant": tenant, "credit": "processing"}),
             "cancel_url": base_url + "/console/subscription?" + urlencode({"tenant": tenant}),
             "line_items[0][quantity]": 1, "line_items[0][price_data][currency]": "gbp",
-            "line_items[0][price_data][unit_amount]": row["credit_pence"],
+            "line_items[0][price_data][unit_amount]": row["subtotal_pence"],
             "line_items[0][price_data][tax_behavior]": "exclusive",
             "line_items[0][price_data][product_data][name]": "V7 prepaid AI processing credit",
             "automatic_tax[enabled]": "true" if auto_tax else "false"}
-    fee_pence = row["subtotal_pence"] - row["credit_pence"]
-    if fee_pence < 0:
-        raise ValueError("usage_checkout_terms_mismatch")
-    if fee_pence:
-        data.update({
-            "line_items[1][quantity]": 1, "line_items[1][price_data][currency]": "gbp",
-            "line_items[1][price_data][unit_amount]": fee_pence,
-            "line_items[1][price_data][tax_behavior]": "exclusive",
-            "line_items[1][price_data][product_data][name]": CARD_FEE_LABEL,
-            "line_items[1][price_data][product_data][description]": CARD_FEE_DESCRIPTION,
-            "custom_text[submit][message]": CARD_FEE_DESCRIPTION,
-        })
+    if row["subtotal_pence"] != row["credit_pence"]:
+        # Older snapshots sold credit at face value; a retry must resend them unchanged.
+        data["line_items[0][price_data][product_data][description]"] = (
+            f"Adds {format_gbp(row['credit_pence'])} to your V7 AI balance.")
     if auto_tax:
         data["billing_address_collection"] = "required"
         data["tax_id_collection[enabled]"] = "true"
         data["line_items[0][price_data][product_data][tax_code]"] = STRIPE_SAAS_TAX_CODE
-        if fee_pence:
-            data["line_items[1][price_data][product_data][tax_code]"] = STRIPE_SAAS_TAX_CODE
     elif row['tax_rate']:
         data['line_items[0][tax_rates][0]'] = row['tax_rate']
-        if fee_pence:
-            data['line_items[1][tax_rates][0]'] = row['tax_rate']
     with subscriptions.connection(tenant) as db:
         saved = db.execute("SELECT customer FROM billing_contracts WHERE tenant=? AND kind IN ('platform','implementation') "
                            "AND customer IS NOT NULL ORDER BY CASE WHEN kind='platform' THEN 0 ELSE 1 END LIMIT 1", (tenant,)).fetchone()
@@ -293,8 +240,7 @@ def checkout(tenant, email, pack_id, request_id, base_url):
 def _checkout_result(row):
     return {"reference": row["reference"], "request_id": row["request_id"], "pack_id": row["pack_id"],
             "checkout_id": row["checkout"], "url": row["checkout_url"] if row["status"] == "pending" else None,
-            "status": row["status"], "credit_pence": row["credit_pence"],
-            "fee_pence": row["subtotal_pence"] - row["credit_pence"], "total_pence": row["total_pence"]}
+            "status": row["status"], "credit_pence": row["credit_pence"], "total_pence": row["total_pence"]}
 
 
 def _refresh_checkout(row):
@@ -407,29 +353,19 @@ def _fulfill(checkout_id, *, event_id="", canonical_dispute=None):
         raise ValueError("usage_checkout_terms_mismatch")
     _tax_verified(stripe, row)
     listing = stripe.stripe_request("GET", "/v1/checkout/sessions/" + checkout_id + "/line_items")
-    fee_pence = row["subtotal_pence"] - row["credit_pence"]
-    expected_lines = 1 if fee_pence == 0 else 2
-    if (fee_pence < 0 or listing.get("has_more") is not False or not isinstance(listing.get("data"), list)
-            or len(listing["data"]) != expected_lines):
+    if listing.get("has_more") is not False or not isinstance(listing.get("data"), list) or len(listing["data"]) != 1:
         raise ValueError("usage_checkout_items_mismatch")
-    seen = []
-    tax_sum = 0
-    for item in listing["data"]:
-        if not isinstance(item, dict):
-            raise ValueError("usage_checkout_items_mismatch")
-        _integer(item.get("quantity"), 1)
-        price = item.get("price") or {}
-        if item.get("currency") != "gbp" or price.get("currency") != "gbp" or price.get("type") != "one_time" or price.get("recurring") or price.get("tax_behavior") != "exclusive":
-            raise ValueError("usage_checkout_items_mismatch")
-        amount = _integer(price.get("unit_amount"))
-        _integer(item.get("amount_subtotal"), amount)
-        tax_sum += _integer(item.get("amount_tax"))
-        seen.append(amount)
-    expected_amounts = [row["credit_pence"]] if fee_pence == 0 else [row["credit_pence"], fee_pence]
-    if sorted(seen) != sorted(expected_amounts) or tax_sum != expected_tax:
+    item = listing["data"][0]
+    if not isinstance(item, dict):
         raise ValueError("usage_checkout_items_mismatch")
-    if sum(_integer(item.get("amount_total")) for item in listing["data"]) != expected_total:
+    _integer(item.get("quantity"), 1)
+    _integer(item.get("amount_subtotal"), row["subtotal_pence"])
+    _integer(item.get("amount_total"), expected_total)
+    _integer(item.get("amount_tax"), expected_tax)
+    price = item.get("price") or {}
+    if item.get("currency") != "gbp" or price.get("currency") != "gbp" or price.get("type") != "one_time" or price.get("recurring") or price.get("tax_behavior") != "exclusive":
         raise ValueError("usage_checkout_items_mismatch")
+    _integer(price.get("unit_amount"), row["subtotal_pence"])
     payment_id = _id(checkout.get("payment_intent"), "pi")
     payment = stripe.stripe_request("GET", "/v1/payment_intents/" + payment_id)
     _common(payment, row, "pi", payment_id)

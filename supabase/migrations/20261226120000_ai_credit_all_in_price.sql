@@ -1,5 +1,5 @@
--- Allow automatic AI credit recharges to include a card-processing fee.
--- Existing £5 payments remain valid; new consented charges may be higher.
+-- Automatic AI credit recharges now charge the all-in credit price, not only £5.
+-- Existing £5 payments and earlier £5 authorisations stay valid.
 BEGIN;
 SET LOCAL search_path = v7_private, pg_catalog;
 

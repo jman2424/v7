@@ -39,9 +39,9 @@ def stripe_mock(monkeypatch):
 def _allocation(invoice, refunded=0):
     pi = 'pi_' + invoice['id'][3:]
     charge = {'id': 'ch_' + invoice['id'][3:], 'currency': 'gbp', 'livemode': False,
-              'paid': True, 'disputed': False, 'amount_captured': 1000, 'amount_refunded': refunded,
+              'paid': True, 'disputed': False, 'amount_captured': invoice.get('amount_paid', 1000), 'amount_refunded': refunded,
               'payment_intent': pi}
-    return {'invoice': invoice['id'], 'status': 'paid', 'amount_paid': 1000,
+    return {'invoice': invoice['id'], 'status': 'paid', 'amount_paid': invoice.get('amount_paid', 1000),
             'payment': {'type': 'payment_intent', 'payment_intent': {
                 'id': pi, 'status': 'succeeded', 'currency': 'gbp', 'livemode': False,
                 'latest_charge': charge}}}
@@ -57,7 +57,7 @@ def test_monthly_ai_schedule_checkout_validates_role_and_pack(client, stripe_moc
     stripe_mock.assert_not_called()
 
 
-@pytest.mark.parametrize(('pack', 'pence'), [('gbp_10', 1000), ('gbp_25', 2500), ('gbp_50', 5000)])
+@pytest.mark.parametrize(('pack', 'pence'), [('gbp_10', 1036), ('gbp_25', 2559), ('gbp_50', 5097)])
 def test_owner_checkout_separate_monthly_pack(client, stripe_mock, pack, pence):
     _login(client, role='business_owner')
     stripe_mock.return_value = {'id': 'cs_monthly', 'url': 'https://checkout.stripe.com/c/pay/monthly',
@@ -66,8 +66,7 @@ def test_owner_checkout_separate_monthly_pack(client, stripe_mock, pack, pence):
     payload = stripe_mock.call_args.args[2]
     assert payload['subscription_data[metadata][kind]'] == 'ai_monthly'
     assert payload['line_items[0][price_data][unit_amount]'] == pence
-    assert payload['line_items[1][price_data][product_data][name]'] == 'Card processing fee'
-    assert payload['line_items[1][price_data][unit_amount]'] > 0
+    assert not any(key.startswith('line_items[1]') for key in payload)
     assert usage_wallet.report('EXAMPLE')['balance_nano_gbp'] == 0
 
 
@@ -122,9 +121,7 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
     assert payload['metadata[ai_pack_id]'] == 'gbp_10'
     assert payload['subscription_data[metadata][kind]'] == 'ai_monthly'
     assert payload['subscription_data[metadata][ai_pack_id]'] == 'gbp_10'
-    assert payload['line_items[0][price_data][unit_amount]'] == 1000
-    assert payload['line_items[1][price_data][unit_amount]'] == 36
-    assert 'only covers card processing fees' in payload['line_items[1][price_data][product_data][description]']
+    assert payload['line_items[0][price_data][unit_amount]'] == 1036
     assert payload['line_items[0][price_data][recurring][interval]'] == 'month'
     assert payload['automatic_tax[enabled]'] == 'false'
 
@@ -146,17 +143,19 @@ def test_monthly_ai_schedule_checkout_webhook_credits_idempotently_and_renews(cl
         'status': 'paid',
         'created': now,
         'period_start': now,
-        'subtotal_excluding_tax': 1000,
-        'total': 1000,
-        'amount_paid': 1000,
+        'subtotal_excluding_tax': 1036,
+        'total': 1036,
+        'amount_paid': 1036,
         'amount_remaining': 0,
         'parent': {'type': 'subscription_details', 'subscription_details': {
             'subscription': 'sub_aimonthly1', 'metadata': sub_obj['metadata']}},
         'hosted_invoice_url': 'https://invoice.stripe.com/i/aimonth1',
         'lines': {'data': [{'description': 'V7 monthly scheduled AI processing credit (£10/month)', 'amount': 1000}]},
     }
+    # A schedule started before all-in pricing still renews at £10 and must keep crediting.
     inv2 = {
         **inv1,
+        'subtotal_excluding_tax': 1000, 'total': 1000, 'amount_paid': 1000,
         'id': 'in_aimonth2',
         'created': now + 30 * 86400,
         'period_start': now + 30 * 86400,
@@ -412,7 +411,7 @@ def test_stripe_automatic_tax_opt_in_configures_checkouts_cleanly(client, stripe
 def test_public_pricing_displays_plus_10_ai_credit_for_every_plan(client):
     html = client.get('/pricing').get_data(as_text=True)
     assert '+ £10 / month AI credit' in html
-    assert '£109 / month total with scheduled £10 AI credit, plus the card processing fee' in html
-    assert '£209 / month total with scheduled £10 AI credit, plus the card processing fee' in html
-    assert '£359 / month total with scheduled £10 AI credit, plus the card processing fee' in html
+    assert '£109.36 / month total with scheduled £10 AI credit' in html
+    assert '£209.36 / month total with scheduled £10 AI credit' in html
+    assert '£359.36 / month total with scheduled £10 AI credit' in html
     assert 'monthly scheduled ai credit' in html.lower()

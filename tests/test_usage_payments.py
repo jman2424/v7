@@ -28,20 +28,10 @@ def paid_stripe(monkeypatch):
         if method == 'POST' and path == '/v1/checkout/sessions':
             state['creates'] += 1
             metadata = {key: data['metadata['+key+']'] for key in ['tenant','kind','usage_ref','usage_version','pack_id']}
+            value = data['line_items[0][price_data][unit_amount]']
             percentage = 20 if data.get('line_items[0][tax_rates][0]') else 0
-            lines = []
-            value = tax = total = 0
-            index = 0
-            while f'line_items[{index}][price_data][unit_amount]' in data:
-                amount = data[f'line_items[{index}][price_data][unit_amount]']
-                line_tax = amount * percentage // 100
-                lines.append({'quantity':1, 'currency':'gbp', 'amount_subtotal':amount, 'amount_total':amount+line_tax,
-                              'amount_tax':line_tax, 'price':{'currency':'gbp','type':'one_time','recurring':None,
-                                                              'tax_behavior':'exclusive','unit_amount':amount}})
-                value += amount
-                tax += line_tax
-                total += amount + line_tax
-                index += 1
+            tax = value * percentage // 100
+            total = value + tax
             common = {'currency':'gbp', 'livemode':False}
             checkout = {**common, 'id':'cs_credit', 'metadata':metadata, 'client_reference_id':metadata['tenant'],
                         'mode':'payment', 'subscription':None, 'status':'complete', 'payment_status':'paid',
@@ -49,7 +39,9 @@ def paid_stripe(monkeypatch):
                         'total_details':{'amount_tax':tax,'amount_discount':0,'amount_shipping':0},
                         'invoice_creation':{'enabled':True}, 'payment_intent':'pi_credit', 'invoice':'in_credit',
                         'url':'https://checkout.stripe.com/c/pay/credit', 'expires_at':int(time.time())+3600}
-            line = {'data':lines, 'has_more':False}
+            line = {'data':[{'quantity':1, 'currency':'gbp', 'amount_subtotal':value,'amount_total':total,
+                             'amount_tax':tax,'price':{'currency':'gbp','type':'one_time','recurring':None,
+                                                              'tax_behavior':'exclusive','unit_amount':value}}], 'has_more':False}
             payment = {**common,'id':'pi_credit','metadata':metadata,'status':'succeeded','amount':total,
                        'amount_received':total,'latest_charge':'ch_credit'}
             charge = {**common,'id':'ch_credit','payment_intent':'pi_credit','paid':True,'captured':True,'status':'succeeded',
@@ -77,7 +69,7 @@ def create(client, state, **overrides):
     return response.json
 
 
-def test_unregistered_credit_is_face_value_and_verified_without_tax_rate(client, paid_stripe, monkeypatch):
+def test_unregistered_credit_has_one_all_in_price_and_is_verified_without_tax_rate(client, paid_stripe, monkeypatch):
     monkeypatch.setenv('V7_VAT_REGISTERED', 'false')
     monkeypatch.delenv('STRIPE_TAX_RATE_ID')
     create(client, paid_stripe)
@@ -85,9 +77,11 @@ def test_unregistered_credit_is_face_value_and_verified_without_tax_rate(client,
     assert not any('tax_rates' in key for key in data)
     assert data['automatic_tax[enabled]'] == 'false'
     report = client.get('/billing/usage-credit').json
-    assert report['packs'][0]['credit_pence'] == 500
-    assert report['packs'][0]['fee_pence'] == 28
-    assert report['packs'][0]['total_pence'] == 528
+    assert report['packs'][0]['credit_pence'] == 500 and report['packs'][0]['total_pence'] == 528
+    # One line at one price: consumer cards must never see a separate card fee.
+    assert data['line_items[0][price_data][unit_amount]'] == 528
+    assert not any(key.startswith('line_items[1]') for key in data)
+    assert 'fee_pence' not in report['packs'][0]
     assert report['vat_percent'] == report['packs'][0]['tax_pence'] == 0
     assert send(client, paid_stripe, signed=False).status_code == 403
     assert usage_wallet.report('EXAMPLE')['balance_pence'] == 0
@@ -95,6 +89,30 @@ def test_unregistered_credit_is_face_value_and_verified_without_tax_rate(client,
     assert send(client, paid_stripe).status_code == 200
     assert usage_wallet.report('EXAMPLE')['balance_pence'] == 500
     assert not any('/tax_rates/' in row[1] for row in paid_stripe['requests'])
+
+
+@pytest.mark.parametrize('percentage', [0, 20])
+@pytest.mark.parametrize('credit', [500, 1000, 2000, 2500, 5000])
+def test_credit_price_recovers_card_costs_without_overcharging(credit, percentage):
+    from service.plan_catalog import ai_credit_price
+    price = ai_credit_price(credit, percentage)
+    # 1.5% + 20p of everything the card pays, rounded up.
+    cost = -(-price['total_pence'] * 150 // 10000) + 20
+    assert 0 <= price['subtotal_pence'] - cost - credit <= 1
+    assert price['tax_pence'] == int(price['subtotal_pence'] * percentage / 100 + 0.5)
+
+
+def test_checkout_saved_at_the_old_price_is_retried_unchanged(client, paid_stripe):
+    create(client, paid_stripe)
+    with subscriptions.connection('EXAMPLE') as db:
+        db.execute("UPDATE usage_checkout_requests SET subtotal_pence=500,tax_pence=100,total_pence=600,"
+                   "checkout=NULL,checkout_url=NULL,status='preparing' WHERE tenant='EXAMPLE'")
+    create(client, paid_stripe)
+    data = [row[2] for row in paid_stripe['requests'] if row[0]=='POST'][-1]
+    assert data['line_items[0][price_data][unit_amount]'] == 500
+    assert not any('description' in key for key in data)
+    assert send(client, paid_stripe).status_code == 200
+    assert usage_wallet.report('EXAMPLE')['balance_pence'] == 500
 
 
 def test_old_taxed_payment_keeps_its_verified_snapshot_after_registration_change(client, paid_stripe, monkeypatch):
@@ -145,10 +163,8 @@ def test_credit_purchase_is_server_priced_one_time_and_does_not_grant_credit_on_
     result = create(client, paid_stripe, amount_pence=1, tenant='OTHER', automatic_recharge=True)
     data = next(row[2] for row in paid_stripe['requests'] if row[0]=='POST')
     assert data['mode'] == 'payment'
-    assert data['line_items[0][price_data][unit_amount]'] == 500
-    assert data['line_items[1][price_data][unit_amount]'] == 30
-    assert data['line_items[1][price_data][product_data][name]'] == 'Card processing fee'
-    assert 'only covers card processing fees' in data['line_items[1][price_data][product_data][description]']
+    assert data['line_items[0][price_data][unit_amount]'] == 530
+    assert data['line_items[0][price_data][product_data][description]'] == 'Adds £5 to your V7 AI balance.'
     assert data['line_items[0][tax_rates][0]'] == 'txr_test'
     assert not any('recurring' in key or 'setup_future_usage' in key for key in data)
     assert data['metadata[tenant]'] == 'EXAMPLE'
@@ -157,9 +173,8 @@ def test_credit_purchase_is_server_priced_one_time_and_does_not_grant_credit_on_
     assert data['invoice_creation[invoice_data][metadata][usage_ref]'] == result['reference']
     report = client.get('/billing/usage-credit?credit=paid').json
     assert report['wallet']['balance_pence'] == 0
-    assert report['packs'][0] == {'id':'gbp_5','credit_pence':500,'fee_pence':30,'subtotal_pence':530,'tax_pence':106,
-                                 'total_pence':636,'currency':'GBP','vat_percent':20,
-                                 'fee_description':'This fee only covers card processing fees. It is not AI credit.'}
+    assert report['packs'][0] == {'id':'gbp_5','credit_pence':500,'subtotal_pence':530,'tax_pence':106,
+                                 'total_pence':636,'currency':'GBP','vat_percent':20}
     assert report['policy']['automatic_recharge'] is False
     assert report['checkout_requests'][0]['request_id'] == 'request_test_123'
 
@@ -267,7 +282,6 @@ def test_refund_before_paid_webhook_and_duplicate_partial_refunds_are_cumulative
     charge['amount_refunded'] = 318
     for kind, obj in [('charge.refunded',charge),('checkout.session.completed',None),('charge.refunded',charge)]:
         assert send(client, paid_stripe, kind, obj).status_code == 200
-    # £5 credit on a £6.36 payment: refunding half the charge reverses half the credit, rounded up.
     assert client.get('/billing/usage-credit').json['wallet']['balance_pence'] == 250
     charge['amount_refunded'] = 636
     assert send(client, paid_stripe,'charge.refunded',charge).status_code == 200
