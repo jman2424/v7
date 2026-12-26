@@ -5,7 +5,7 @@ import os
 import time
 
 from service import ai_budget_store as store, session_store, subscriptions, usage_wallet
-from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE
+from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, ai_recharge_price_pence
 
 RECHARGE_PENCE = 500
 RECHARGE_THRESHOLD_PENCE = 200
@@ -170,7 +170,7 @@ def customer_report(tenant, *, page=1):
         'processing_available':health(tenant,cached=True)['status'] not in {'funding_exhausted','usage_limit'},
         'packs':customer_pack_options(),
         'transactions':entries,'page':page,'has_next':page*20<total,
-        'automatic_recharge':{'enabled':bool(current['recharge_enabled']), 'amount_pence':500,
+        'automatic_recharge':{'enabled':bool(current['recharge_enabled']), 'amount_pence':500, 'charge_pence':ai_recharge_price_pence(),
             'threshold_pence':200,'cap_pence':current['recharge_cap_pence'],'cap_choices':sorted(CAPS),
             'spent_this_month_pence':monthly,'pending_this_month_pence':pending,
             'blocked_reason':current['blocked_reason'],'live_available':live_recharge_allowed(),

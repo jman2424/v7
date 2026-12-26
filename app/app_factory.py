@@ -318,13 +318,13 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
     @app.get("/")
     def root():
         site_origin = settings.BASE_URL.rstrip("/")
-        from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, vat_percent, public_plans
+        from service.plan_catalog import public_ai_credit_prices, vat_percent, public_plans
         from service import referrals
         return render_template("home.html", site_origin=site_origin,
                                canonical_url=site_origin + "/", subscription_plans=public_plans(),
                                bing_site_verification=os.getenv("BING_SITE_VERIFICATION", "").strip(),
                                yandex_verification=os.getenv("YANDEX_VERIFICATION", "").strip(),
-                               public_ai_topup_pence=PUBLIC_AI_TOPUP_PENCE,
+                               ai_credit_prices=public_ai_credit_prices(),
                                subscription_vat_percent=vat_percent(),
                                referral_offer=referrals.program(settings.BUSINESS_KEY))
 

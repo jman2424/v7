@@ -11,6 +11,13 @@ MONTHLY_AI_PACKS = {
     'gbp_50': 5000,
 }
 DEFAULT_MONTHLY_AI_PACK = 'gbp_10'
+# Fixed credit added by each authorised automatic recharge.
+RECHARGE_CREDIT_PENCE = 500
+# Typical cost of taking a UK card payment (1.5% + 20p). AI credit prices are set to
+# recover it, so every customer pays the same single price whichever card they use.
+# Never add a separate card fee at checkout: UK rules ban surcharging consumer cards.
+PAYMENT_COST_BPS = 150
+PAYMENT_COST_FIXED_PENCE = 20
 # Stripe Tax product code for Software as a Service (SaaS) - General - Electronically Supplied Services.
 STRIPE_SAAS_TAX_CODE = 'txcd_10103001'
 
@@ -25,6 +32,35 @@ def vat_percent():
     """Charge VAT only after the operator explicitly confirms registration."""
     import os
     return VAT_PERCENT if os.getenv('V7_VAT_REGISTERED', 'false').strip().lower() == 'true' else 0
+
+
+def ai_credit_price(credit_pence, percentage=None):
+    """The single all-in price for an amount of AI credit; only VAT is ever added to it."""
+    if type(credit_pence) is not int or credit_pence <= 0:
+        raise ValueError('invalid_ai_credit_amount')
+    percentage = vat_percent() if percentage is None else percentage
+    price = credit_pence
+    while True:
+        # Stripe rounds exclusive tax to the nearest penny, half up.
+        tax = (price * percentage + 50) // 100
+        cost = ((price + tax) * PAYMENT_COST_BPS + 9999) // 10000 + PAYMENT_COST_FIXED_PENCE
+        if price - cost >= credit_pence:
+            return {'credit_pence': credit_pence, 'subtotal_pence': price, 'tax_pence': tax,
+                    'total_pence': price + tax, 'currency': 'GBP', 'vat_percent': percentage}
+        price += 1
+
+
+def ai_recharge_price_pence():
+    """What each automatic recharge charges the saved card, including any VAT."""
+    return ai_credit_price(RECHARGE_CREDIT_PENCE, 0)['total_pence']
+
+
+def public_ai_credit_prices():
+    return [ai_credit_price(pence) for pence in PUBLIC_AI_TOPUP_PENCE]
+
+
+def format_gbp(pence):
+    return f'£{pence / 100:.2f}'.removesuffix('.00')
 
 PLANS = {
     'starter': {
