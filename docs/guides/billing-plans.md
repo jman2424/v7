@@ -100,9 +100,9 @@ One customer message may require multiple provider calls. No exact message
 quantity per top-up is promised. Existing anti-abuse rate limits remain active.
 
 Owners manually purchase £10, £25 or £50 credit through Stripe. With
-`V7_VAT_REGISTERED=false` (the default), those packs cost £10, £25 or £50 and
-VAT is not charged. After VAT registration, the same packs cost £12, £30 or £60
-including 20% VAT. VAT is excluded from usable credit. Historical £5 and £20
+`V7_VAT_REGISTERED=false` (the default), those packs cost £10.36, £25.59 or
+£50.97 and VAT is not charged. After VAT registration, the same packs cost
+£12.47, £30.80 or £61.36 including 20% VAT. VAT is excluded from usable credit. Historical £5 and £20
 checkout identifiers remain valid for earlier purchases.
 Purchased credit carries forward; there is no automatic recharge or overage.
 Historical numeric allowance fields remain for API compatibility with explicit

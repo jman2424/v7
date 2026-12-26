@@ -41,8 +41,7 @@ authoritative. Product and offer descriptions follow the same configuration.
 The website agent is in every plan; Business adds email and WhatsApp; Scale adds experimental phone calling. Messages are limited by prepaid AI credit rather than a fixed cap. WhatsApp phone
 numbers, number rental and provider messaging charges are not included.
 AI credit is purchased separately, with no included monthly processing budget.
-Prepaid packs provide £10, £25 or £50 of usable credit for the same payment while
-unregistered. VAT-inclusive charges apply only when registration is configured.
+Prepaid packs provide £10, £25 or £50 of usable credit, each at one all-in price. VAT-inclusive charges apply only when registration is configured.
 One GBP balance covers paid processing
 across website and WhatsApp; it does not cover the WhatsApp provider's bill.
 Insufficient prepaid credit pauses paid model calls with saved-knowledge fallback.

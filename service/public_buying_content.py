@@ -1,5 +1,5 @@
 """Public buying guidance grounded in V7's configured product and price catalogue."""
-from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, SETUP_ASSISTANCE_PENCE, public_plans
+from service.plan_catalog import SETUP_ASSISTANCE_PENCE, format_gbp, public_ai_credit_prices, public_plans
 from service.public_brand_content import _prepaid_processing
 from service.public_site_content import Solution
 
@@ -9,11 +9,11 @@ def _pricing_quick_answer() -> str:
         f"{plan['name']} (£{plan['monthly_pence'] // 100}/month: {plan['channel_summary'].replace('phone (experimental)', 'experimental phone calling')})"
         for plan in public_plans()
     )
-    min_topup = min(PUBLIC_AI_TOPUP_PENCE) // 100
+    min_topup = format_gbp(min(row['subtotal_pence'] for row in public_ai_credit_prices()))
     setup_gbp = SETUP_ASSISTANCE_PENCE // 100
     return (
         f"V7 Agents monthly plans are {plans}. "
-        f"No AI credit is included in the monthly subscription; prepaid AI top-ups start from £{min_topup}, "
+        f"No AI credit is included in the monthly subscription; prepaid AI top-ups start from {min_topup}, "
         f"and optional one-time setup assistance is £{setup_gbp}."
     )
 

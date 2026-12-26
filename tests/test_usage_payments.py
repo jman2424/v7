@@ -69,7 +69,7 @@ def create(client, state, **overrides):
     return response.json
 
 
-def test_unregistered_credit_is_face_value_and_verified_without_tax_rate(client, paid_stripe, monkeypatch):
+def test_unregistered_credit_has_one_all_in_price_and_is_verified_without_tax_rate(client, paid_stripe, monkeypatch):
     monkeypatch.setenv('V7_VAT_REGISTERED', 'false')
     monkeypatch.delenv('STRIPE_TAX_RATE_ID')
     create(client, paid_stripe)
@@ -77,7 +77,11 @@ def test_unregistered_credit_is_face_value_and_verified_without_tax_rate(client,
     assert not any('tax_rates' in key for key in data)
     assert data['automatic_tax[enabled]'] == 'false'
     report = client.get('/billing/usage-credit').json
-    assert report['packs'][0]['total_pence'] == report['packs'][0]['credit_pence'] == 500
+    assert report['packs'][0]['credit_pence'] == 500 and report['packs'][0]['total_pence'] == 528
+    # One line at one price: consumer cards must never see a separate card fee.
+    assert data['line_items[0][price_data][unit_amount]'] == 528
+    assert not any(key.startswith('line_items[1]') for key in data)
+    assert 'fee_pence' not in report['packs'][0]
     assert report['vat_percent'] == report['packs'][0]['tax_pence'] == 0
     assert send(client, paid_stripe, signed=False).status_code == 403
     assert usage_wallet.report('EXAMPLE')['balance_pence'] == 0
@@ -87,6 +91,30 @@ def test_unregistered_credit_is_face_value_and_verified_without_tax_rate(client,
     assert not any('/tax_rates/' in row[1] for row in paid_stripe['requests'])
 
 
+@pytest.mark.parametrize('percentage', [0, 20])
+@pytest.mark.parametrize('credit', [500, 1000, 2000, 2500, 5000])
+def test_credit_price_recovers_card_costs_without_overcharging(credit, percentage):
+    from service.plan_catalog import ai_credit_price
+    price = ai_credit_price(credit, percentage)
+    # 1.5% + 20p of everything the card pays, rounded up.
+    cost = -(-price['total_pence'] * 150 // 10000) + 20
+    assert 0 <= price['subtotal_pence'] - cost - credit <= 1
+    assert price['tax_pence'] == int(price['subtotal_pence'] * percentage / 100 + 0.5)
+
+
+def test_checkout_saved_at_the_old_price_is_retried_unchanged(client, paid_stripe):
+    create(client, paid_stripe)
+    with subscriptions.connection('EXAMPLE') as db:
+        db.execute("UPDATE usage_checkout_requests SET subtotal_pence=500,tax_pence=100,total_pence=600,"
+                   "checkout=NULL,checkout_url=NULL,status='preparing' WHERE tenant='EXAMPLE'")
+    create(client, paid_stripe)
+    data = [row[2] for row in paid_stripe['requests'] if row[0]=='POST'][-1]
+    assert data['line_items[0][price_data][unit_amount]'] == 500
+    assert not any('description' in key for key in data)
+    assert send(client, paid_stripe).status_code == 200
+    assert usage_wallet.report('EXAMPLE')['balance_pence'] == 500
+
+
 def test_old_taxed_payment_keeps_its_verified_snapshot_after_registration_change(client, paid_stripe, monkeypatch):
     create(client, paid_stripe)
     monkeypatch.setenv('V7_VAT_REGISTERED','false')
@@ -94,7 +122,7 @@ def test_old_taxed_payment_keeps_its_verified_snapshot_after_registration_change
     assert usage_wallet.report('EXAMPLE')['balance_pence'] == 500
     with subscriptions.connection('EXAMPLE') as db:
         row=db.execute('SELECT total_pence,vat_percent FROM usage_checkout_requests WHERE tenant=?',('EXAMPLE',)).fetchone()
-    assert row['total_pence']==600 and row['vat_percent']==20
+    assert row['total_pence']==636 and row['vat_percent']==20
 
 
 def test_production_rejects_test_checkout_before_any_stripe_side_effect(client, paid_stripe, monkeypatch):
@@ -135,7 +163,8 @@ def test_credit_purchase_is_server_priced_one_time_and_does_not_grant_credit_on_
     result = create(client, paid_stripe, amount_pence=1, tenant='OTHER', automatic_recharge=True)
     data = next(row[2] for row in paid_stripe['requests'] if row[0]=='POST')
     assert data['mode'] == 'payment'
-    assert data['line_items[0][price_data][unit_amount]'] == 500
+    assert data['line_items[0][price_data][unit_amount]'] == 530
+    assert data['line_items[0][price_data][product_data][description]'] == 'Adds £5 to your V7 AI balance.'
     assert data['line_items[0][tax_rates][0]'] == 'txr_test'
     assert not any('recurring' in key or 'setup_future_usage' in key for key in data)
     assert data['metadata[tenant]'] == 'EXAMPLE'
@@ -144,8 +173,8 @@ def test_credit_purchase_is_server_priced_one_time_and_does_not_grant_credit_on_
     assert data['invoice_creation[invoice_data][metadata][usage_ref]'] == result['reference']
     report = client.get('/billing/usage-credit?credit=paid').json
     assert report['wallet']['balance_pence'] == 0
-    assert report['packs'][0] == {'id':'gbp_5','credit_pence':500,'subtotal_pence':500,'tax_pence':100,
-                                 'total_pence':600,'currency':'GBP','vat_percent':20}
+    assert report['packs'][0] == {'id':'gbp_5','credit_pence':500,'subtotal_pence':530,'tax_pence':106,
+                                 'total_pence':636,'currency':'GBP','vat_percent':20}
     assert report['policy']['automatic_recharge'] is False
     assert report['checkout_requests'][0]['request_id'] == 'request_test_123'
 
@@ -250,11 +279,11 @@ def test_unpaid_completion_waits_for_asynchronous_paid_event(client, paid_stripe
 def test_refund_before_paid_webhook_and_duplicate_partial_refunds_are_cumulative(client, paid_stripe):
     create(client, paid_stripe)
     charge = paid_stripe['objects']['/v1/charges/ch_credit']
-    charge['amount_refunded'] = 300
+    charge['amount_refunded'] = 318
     for kind, obj in [('charge.refunded',charge),('checkout.session.completed',None),('charge.refunded',charge)]:
         assert send(client, paid_stripe, kind, obj).status_code == 200
     assert client.get('/billing/usage-credit').json['wallet']['balance_pence'] == 250
-    charge['amount_refunded'] = 600
+    charge['amount_refunded'] = 636
     assert send(client, paid_stripe,'charge.refunded',charge).status_code == 200
     assert client.get('/billing/usage-credit').json['wallet']['balance_pence'] == 0
 

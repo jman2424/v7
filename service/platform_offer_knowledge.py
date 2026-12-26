@@ -18,6 +18,11 @@ def _money(pence: int) -> str:
     return f'£{Decimal(pence) / 100:.2f}'.removesuffix('.00')
 
 
+def _pack_prices(packs: list[dict[str, Any]], joiner: str = 'and') -> str:
+    offers = [f"{_money(pack['credit_pence'])} of credit for {_money(pack['subtotal_pence'])}" for pack in packs]
+    return ', '.join(offers[:-1]) + f' {joiner} ' + offers[-1]
+
+
 def _public_channel_summary(plans: list) -> str:
     live = [f"{plan['name']} includes {plan['channel_summary'].lower()}"
             for plan in plans if plan['purchasable']]
@@ -248,6 +253,7 @@ def public_plan_context(tenant):
                   for plan in plans],
         'channel_availability': _public_channel_summary(plans),
         'credit_pack_values': [_money(pack['credit_pence']) for pack in customer_pack_options()],
+        'credit_pack_prices': _pack_prices(customer_pack_options()) + ' before applicable tax. These are the full prices; no card fee is added.',
         'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off £10, £25 or £50 packs or set up a monthly scheduled AI credit payment (£10, £25 or £50/month) in AI Budget. There is no fixed message allowance. Usage depends on the selected model and tokens.',
         'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
         'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp, staff takeover of web and WhatsApp chats, plus more locations and staff. Scale adds experimental phone calling and higher limits.',
@@ -586,7 +592,8 @@ def _evaluate_plan_fit(
     """Mathematically pick the lowest plan satisfying ALL stated staff, location, and channel needs."""
     max_staff_supported = max(int(p['staff_accounts']) for p in plans)
     max_locs_supported = max(int(p['locations']) for p in plans)
-    min_pack_pence = packs[0]['credit_pence']
+    min_pack_credit = packs[0]['credit_pence']
+    min_pack_pence = packs[0]['subtotal_pence']
 
     if profile.staff_count > max_staff_supported or profile.location_count > max_locs_supported:
         top = plans[-1]
@@ -671,7 +678,7 @@ def _evaluate_plan_fit(
             f'• Includes: website chat, {starter["locations"]} location, and up to {starter["staff_accounts"]} staff '
             f'accounts plus the business owner (no need for {_money(business["monthly_pence"])}/month Business unless '
             'you want email, WhatsApp, or more staff/locations).\n'
-            f'• AI credit: separately prepaid (smallest pack {_money(min_pack_pence)}, making '
+            f'• AI credit: separately prepaid (smallest pack {_money(min_pack_credit)} of credit for {_money(min_pack_pence)}, making '
             f'{_money(starter["monthly_pence"] + min_pack_pence)} example first-month spend before applicable tax, '
             'without optional £100 setup assistance).\n'
             '• Next step: apply first with no payment taken — choose your plan after approval.'
@@ -682,8 +689,8 @@ def _evaluate_plan_fit(
     if profile.total_budget_pence is not None and profile.total_budget_pence < min_total:
         paragraphs.append(
             f'Note on budget: {_money(profile.total_budget_pence)} will not cover {chosen["name"]} '
-            f'({_money(chosen["monthly_pence"])}/month) plus the smallest {_money(min_pack_pence)} prepaid AI credit '
-            f'pack ({_money(min_total)} before applicable tax).'
+            f'({_money(chosen["monthly_pence"])}/month) plus the smallest prepaid AI credit pack, {_money(min_pack_credit)} for '
+            f'{_money(min_pack_pence)} ({_money(min_total)} before applicable tax).'
         )
     if include_keep_number:
         paragraphs.append(
@@ -694,11 +701,26 @@ def _evaluate_plan_fit(
     return chosen, '\n\n'.join(paragraphs), dest_id
 
 
+def _cheapest_pack() -> int:
+    from service.ai_budget import customer_pack_options
+    return min(int(pack['subtotal_pence']) for pack in customer_pack_options())
+
+
 def _credit_budget_reply(cap_pence: int, packs: list[dict[str, Any]]) -> str:
-    min_pack_pence = packs[0]['credit_pence']
-    min_pack_str = _money(min_pack_pence)
-    pack_list = ', '.join(_money(p['credit_pence']) for p in packs[:-1]) + ' and ' + _money(packs[-1]['credit_pence'])
+    min_pack_pence = packs[0]['subtotal_pence']
+    min_pack_str = f"{_money(packs[0]['credit_pence'])} of credit for {_money(min_pack_pence)}"
+    pack_list = _pack_prices(packs)
     cap_label = _money(cap_pence)
+    control = (
+        '• Hard cap: paid AI replies pause automatically when credit runs out — no automatic overage charges.\n'
+        '• Stretch further: pick a lower-cost model in AI Budget and keep business instructions concise.'
+    )
+    if packs[0]['credit_pence'] <= cap_pence < min_pack_pence:
+        return (
+            f'A {cap_label} limit is just short: the smallest prepaid pack is {min_pack_str} before applicable tax. '
+            f'If {_money(min_pack_pence)} works for you, load that one pack and keep automatic recharge turned off '
+            '(it is off by default).\n\n' + control
+        )
     if cap_pence < min_pack_pence:
         return (
             f'No — you cannot buy a prepaid AI credit pack within a {cap_label} limit.\n\n'
@@ -707,10 +729,8 @@ def _credit_budget_reply(cap_pence: int, packs: list[dict[str, Any]]) -> str:
             'authorise a saved card — it is not a standalone starting pack.'
         )
     return (
-        f'To stay within a {cap_label} AI budget, load one prepaid pack (from {min_pack_str}) and keep automatic '
-        'recharge turned off (it is off by default).\n\n'
-        '• Hard cap: paid AI replies pause automatically when credit runs out — no automatic overage charges.\n'
-        '• Stretch further: pick a lower-cost model in AI Budget and keep business instructions concise.'
+        f'To stay within a {cap_label} AI budget, load one prepaid pack ({min_pack_str} is the smallest) and keep automatic '
+        'recharge turned off (it is off by default).\n\n' + control
     )
 
 
@@ -1125,6 +1145,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                         int(Decimal(one_time_topup.group(1) or one_time_topup.group(2)) * 100)
                         if one_time_topup else None)
     available_packs = [int(pack['credit_pence']) for pack in packs]
+    pack_price = {int(pack['credit_pence']): int(pack['subtotal_pence']) for pack in packs}
 
     def unavailable_pack() -> tuple[str, str]:
         return _finalize_buyer_reply(
@@ -1187,7 +1208,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         )
     )
     if spending_cap_q:
-        cap_pence = spending_amounts[0] if spending_amounts else packs[0]['credit_pence']
+        cap_pence = spending_amounts[0] if spending_amounts else packs[0]['subtotal_pence']
         reply = _credit_budget_reply(cap_pence, packs)
         return _finalize_buyer_reply(reply, 'platform_credit_terms', question)
 
@@ -1219,13 +1240,13 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         if requested_credit is not None and requested_credit not in available_packs:
             return unavailable_pack()
         if requested_credit is not None:
-            total = plan['monthly_pence'] + requested_credit
+            total = plan['monthly_pence'] + pack_price[requested_credit]
             fits_budget = budget_pence >= total
             reply = (f'{"Yes" if fits_budget else "No"} — {plan["name"]} plus the {_money(requested_credit)} AI credit '
                      f'pack costs {_money(total)} before any applicable tax and optional setup, '
                      f'which {"fits" if fits_budget else "exceeds"} your {_money(budget_pence)} budget.')
             return _finalize_buyer_reply(reply + ('\n\n' + fit_note if fit_note else ''), dest_id, question)
-        min_pack = packs[0]['credit_pence']
+        min_pack = packs[0]['subtotal_pence']
         min_total = plan['monthly_pence'] + min_pack
         if budget_pence < min_total:
             if _wants_brief(question) and re.search(r'\b(?:total|budget)\b', question, re.I):
@@ -1234,13 +1255,13 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             reply = (
                 f'No — {_money(budget_pence)} does not cover {plan["name"]} with paid AI replies.\n\n'
                 f'{plan["name"]} is {_money(plan["monthly_pence"])}/month and the smallest prepaid AI credit pack is '
-                f'{_money(min_pack)}, making {_money(min_total)} for those two items before any applicable tax '
+                f'{_money(packs[0]["credit_pence"])} of credit for {_money(min_pack)}, making {_money(min_total)} for those two items before any applicable tax '
                 f'(without optional {_money(plan["setup_pence"])} setup assistance). This is an example, not a checkout quote.'
             )
         else:
             reply = (
                 f'Yes — {_money(budget_pence)} covers {plan["name"]} ({_money(plan["monthly_pence"])}/month) plus the '
-                f'smallest {_money(min_pack)} prepaid AI credit pack ({_money(min_total)} before any applicable tax, '
+                f'smallest prepaid AI credit pack, {_money(packs[0]["credit_pence"])} for {_money(min_pack)} ({_money(min_total)} before any applicable tax, '
                 f'without optional {_money(plan["setup_pence"])} setup assistance). This is an example, not a checkout quote.'
             )
         if fit_note:
@@ -1341,21 +1362,22 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         else:
             monthly = priced_plan['monthly_pence']
             if no_paid_ai:
-                credit_pence = 0
+                credit_price = 0
                 lines.append(f"{priced_plan['name']} is {_money(monthly)} for the first month before applicable tax, "
                              "without prepaid AI credit or optional setup assistance.")
             else:
                 if requested_credit is not None and requested_credit not in available_packs:
                     return unavailable_pack()
                 credit_pence = requested_credit if requested_credit is not None else available_packs[0]
+                credit_price = pack_price[credit_pence]
                 price_lead = f"{priced_plan['name']} is {_money(monthly)}/month"
-                total_lead = f"with a {_money(credit_pence)} prepaid AI-credit pack, that makes {_money(monthly + credit_pence)}"
+                total_lead = f"with a {_money(credit_pence)} prepaid AI-credit pack ({_money(credit_price)}), that makes {_money(monthly + credit_price)}"
                 if _wants_brief(question):
                     lines.append(f"{price_lead}; {total_lead} in the first month before any applicable tax and optional setup.")
                 else:
                     lines.append(f"{price_lead} before applicable tax. "
-                                 f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, that makes "
-                                 f"{_money(monthly + credit_pence)} for those two items before any applicable tax "
+                                 f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, which costs {_money(credit_price)}, that makes "
+                                 f"{_money(monthly + credit_price)} for those two items before any applicable tax "
                                  "and without optional setup assistance. This is an example, not a checkout quote.")
         if fit_note:
             lines.append(fit_note)
@@ -1368,8 +1390,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
         lines.append(knowledge['channel_availability'])
     if credit or first:
         lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '
-                     + ', '.join(_money(pack['credit_pence']) for pack in packs[:-1]) + ' and '
-                     + _money(packs[-1]['credit_pence'])
+                     + _pack_prices(packs)
                      + ' before applicable tax, available as one-off top-ups or a monthly scheduled AI credit payment you can change or cancel anytime. How long the credit lasts depends on model and token usage.')
     if first or setup:
         lines.append(f"Optional one-time guided setup costs {_money(priced_plan['setup_pence'])} before applicable tax "
@@ -1382,7 +1403,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             r'\b(?:no|without)\s+(?:(?:optional|guided)\s+)*setup\b', question, re.I,
         ):
             lines.append(f'If you also choose guided setup, the total is '
-                         f'{_money(monthly + credit_pence + priced_plan["setup_pence"])} before any applicable '
+                         f'{_money(monthly + credit_price + priced_plan["setup_pence"])} before any applicable '
                          'tax or an accepted discount.')
     existing_customer = bool(re.search(r'\b(?:already\s+approved|existing\s+account|my\s+subscription|switch\s+plan)\b', question, re.I))
     if first and priced_plan['purchasable']:
@@ -1428,7 +1449,7 @@ def automatic_plan_answer(question, knowledge, history=None):
     if _wants_brief(question):
         summary = '; '.join(f"{plan['name']} is {_money(plan['monthly_pence'])}/month ({plan['channel_summary'].lower()})"
                             for plan in selected)
-        return summary + ', with separately prepaid AI credit starting from £10.'
+        return summary + ', with separately prepaid AI credit starting from ' + _money(_cheapest_pack()) + '.'
     lines = [f"{plan['name']}: £{plan['monthly_pence']/100:.2f}/month, billed monthly, "
              f"plus £{plan['setup_pence']/100:.2f} optional one-time assistance; "
              f"{plan['channel_summary']}; {plan['locations']} {'location' if plan['locations'] == 1 else 'locations'}, "

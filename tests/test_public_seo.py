@@ -660,7 +660,7 @@ def test_public_plans_open_scale_with_experimental_phone_and_business_whatsapp(s
     assert 'Business number required' in pricing.text
 
 
-@pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£109.00'), ('true', '£130.80')])
+@pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£109.36'), ('true', '£131.27')])
 @pytest.mark.parametrize('path', ['/', '/pricing'])
 def test_starter_first_month_example_includes_smallest_ai_pack(seo_client, monkeypatch, vat_on, first_month, path):
     monkeypatch.setenv('V7_VAT_REGISTERED', vat_on)

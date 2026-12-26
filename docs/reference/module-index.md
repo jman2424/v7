@@ -87,7 +87,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/agent_response_schema.py` | Provider output contract; authorization remains in server-side validation. |
 | `service/ai_budget.py` | Owner-controlled AI Budget preferences, threshold crossings and customer DTOs. |
 | `service/ai_budget_finance.py` | Operator-only observations. Unknown expenses are never reported as zero. |
-| `service/ai_budget_payments.py` | Consent-backed fixed GBP 5 recharges; all money settles in usage_wallet. |
+| `service/ai_budget_payments.py` | Consent-backed recharges of a fixed GBP 5 credit; all money settles in usage_wallet. |
 | `service/ai_budget_rates.py` | Published V7 service rates, derived from the same immutable billing snapshot. |
 | `service/ai_budget_store.py` | Private AI Budget control records; usage_wallet remains the only money ledger. |
 | `service/ai_budget_worker.py` | Durable recharge/outbox consumers in the existing Render app process. |

@@ -8,8 +8,8 @@ import re
 from typing import Any
 
 from service.plan_catalog import (
-    PUBLIC_AI_TOPUP_PENCE,
     VAT_PERCENT,
+    public_ai_credit_prices,
     public_plans,
     vat_percent,
 )
@@ -336,10 +336,13 @@ def _format_plan_summary_lines() -> list[str]:
             f"channels: {plan['channel_summary']}; up to {locations_count} {locations_label}, "
             f"{staff_count} {staff_label}; {plan['business_number_note']}"
         )
-    packs = ", ".join(_format_gbp_whole_or_pence(pence) for pence in PUBLIC_AI_TOPUP_PENCE)
+    packs = ", ".join(
+        f"{_format_gbp_whole_or_pence(row['credit_pence'])} of credit for {_format_gbp_whole_or_pence(row['subtotal_pence'])}"
+        for row in public_ai_credit_prices()
+    )
     vat_credit_note = f" (before {vat}% VAT)" if vat else " (no VAT currently added)"
     lines.append(
-        f"- **Prepaid AI processing credit**: purchased separately in one-time or optional monthly scheduled {packs} packs{vat_credit_note}. "
+        f"- **Prepaid AI processing credit**: purchased separately in one-time or optional monthly scheduled packs: {packs}{vat_credit_note}. "
         "No AI credit is included in the monthly subscription; paid requests pause when balance cannot "
         "cover the next call; automatic recharge is off unless explicitly authorised and available."
     )
