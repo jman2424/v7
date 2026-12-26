@@ -297,3 +297,17 @@ def test_takeover_uses_only_eligible_public_plans(monkeypatch):
     monkeypatch.setitem(plan_catalog.PLANS['business'], 'staff_takeover', False)
     assert 'Business' not in public_phone_answer('EXAMPLE', question)
     assert public_phone_answer('EXAMPLE', 'I want to speak to a person') == ''
+
+
+def test_public_usage_followup_avoids_worker_and_keeps_caller_turns(platform):
+    from service.phone_quality import report
+    ask = platform()
+    assert 'outgoing' in ask('Is there a daily email limit?', instant=True)
+    assert 'prepaid' in ask('I mean emails sent from my account', instant=True)
+    latest = business_operations.listing('EXAMPLE', review='phone')[0]
+    assert latest['payload']['text'] == 'I mean emails sent from my account'
+    assert 'prepaid' in latest['reply']
+    quality = report('EXAMPLE')
+    assert quality['turn_events']['playback_requested'] == 2
+    assert quality['phase_ms']['ready_to_request']['samples'] == 2
+    assert 'prepaid' not in str(quality)

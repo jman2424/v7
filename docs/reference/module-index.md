@@ -211,6 +211,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/trusted_devices.py` | Opt-in device proofs after MFA; passwords and normal sessions remain required. |
 | `service/usage_currency.py` | Cached public reference rate; no customer data is sent to the rate provider. |
 | `service/usage_payments.py` | Server-priced prepaid AI credits, fulfilled only by verified Stripe callbacks. |
+| `service/usage_policy.py` | Public, tenant-scoped usage facts. Never infer an entitlement from silence. |
 | `service/usage_pricing.py` | Server-configured, immutable price snapshots for one provider request. |
 | `service/usage_wallet.py` | Private prepaid GBP accounting. Provider callers authorize the tenant first. |
 | `service/validated_stream.py` | Progressive transport of an already validated and persisted public reply. |

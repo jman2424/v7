@@ -107,6 +107,10 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
     # Whole questions about a named public plan need neither conversation
     # history nor model inference. Re-read the current catalogue every turn.
     if not prior.get('discovery') and subscriptions.internal_business(tenant):
+        from service.usage_policy import CLARIFY_SEND, platform_policy, resolve
+        usage = resolve(question, [], platform_policy(), pending_send=previous.get('clarify_send') is True)
+        if usage:
+            return usage, {**payload, 'phone_reply_verified': True, 'clarify_send': usage == CLARIFY_SEND}
         direct = _direct_plan_answer(value, prior)
         if direct:
             return direct, {**payload, 'phone_reply_verified': True, 'public_plan_context': True,
