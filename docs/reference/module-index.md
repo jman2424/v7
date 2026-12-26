@@ -26,6 +26,7 @@ HTTP endpoints. One Flask blueprint per file.
 |---|---|
 | `routes/admin_api_routes.py` | Management JSON API under /admin/api used by the owner console (tenant data, leads, statistics, settings). |
 | `routes/admin_channels_api.py` | Admin API routes for business channels, email setup, channel routing, and queued operations. |
+| `routes/admin_inbox_api.py` | Admin API routes for the unified inbox and the state of live phone calls. Read only. |
 | `routes/admin_platform_api.py` | Admin API routes for platform overview, message limits, service kill switches, and retention. |
 | `routes/admin_routes.py` | Compatibility redirects for retired Flask dashboard URLs. |
 | `routes/admin_takeover_api.py` | Admin API routes for staff takeover: hold a customer chat, reply in it and hand it back to the AI. |
@@ -141,6 +142,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/grounded_conversation.py` | One accounted, tenant-grounded answer before deterministic V7 fallbacks. |
 | `service/grounded_money.py` | Currency-aware validation of quoted amounts against cited public facts. |
 | `service/grounded_statements.py` | Render consequential policy/process replies from complete public source units. |
+| `service/inbox.py` | One tenant-scoped inbox over saved website, WhatsApp, phone and email conversations. Read only. |
 | `service/incident_response.py` | Emergency access revocation: sign out a business (or every business) everywhere at once. |
 | `service/knowledge_review.py` | On-demand, deterministic review of configured public business knowledge. |
 | `service/login_discovery.py` | Private account routing only; callers still verify credentials and MFA. |

@@ -5,6 +5,7 @@
  import {base} from './consoleBase';
  import {sectionHref,workspaceHref} from './workspaceArchitecture';
  import BillingOverview from './BillingOverview.svelte';
+ import PhoneTakeover from './PhoneTakeover.svelte';
  import {
    buildFlaggedApplications,
    buildFlaggedKnowledge,
@@ -271,6 +272,10 @@
   {/if}
  </div>
 </section>
+
+{#if may('conversations.read') && may('conversations.reply')}
+ <PhoneTakeover {tenant} {apiPrefix} messagesHref={sectionHref(base,'conversations',tenant)} phoneHref={may('integrations.read')?workspaceHref(base,'channels','phone',tenant,'settings'):''}/>
+{/if}
 
 {#if canSeeReviewQueue}
  <section class="review-panel" aria-labelledby="home-review-title" aria-busy={reviewLoading}>

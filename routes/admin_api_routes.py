@@ -17,6 +17,7 @@ from connectors.web_widget import allowed_origins_from_branding, canonical_origi
 from routes import get_container
 from routes.admin_channels_api import register_channel_routes
 from routes.admin_platform_api import register_platform_routes
+from routes.admin_inbox_api import register_inbox_routes
 from routes.admin_takeover_api import register_takeover_routes
 from routes.public_errors import validation_error as _validation_failure
 from routes.session_auth import clear_authenticated_session, is_authenticated_account_active
@@ -1685,20 +1686,11 @@ def api_conversations():
     if channel:
         filters.append(f'LOWER(m.channel) = {mark}')
         args.append(channel)
-    contacts = bool(terms) and has_permission(management_user(), 'customers.read')
-    for term in terms:
-        predicate = f"LOWER(COALESCE(m.text,'') || ' ' || m.channel || ' ' || CAST(m.ts_utc AS TEXT)) LIKE {mark} ESCAPE '!'"
-        args.append(term)
-        if contacts:
-            # Build the matching identifier sets once per term, including on SQLite.
-            # A correlated lookup would scan every tenant contact for each message.
-            matched = (f"FROM {schema}leads WHERE tenant={mark} AND "
-                       f"LOWER(COALESCE(name,'') || ' ' || COALESCE(phone,'')) LIKE {mark} ESCAPE '!'")
-            predicate += (f" OR m.lead_id IN (SELECT lead_id {matched} AND lead_id NOT IN ('','unknown'))"
-                          f" OR m.session_id IN (SELECT last_session_id {matched} "
-                          "AND last_session_id NOT IN ('','unknown'))")
-            args.extend([tenant, term, tenant, term])
-        filters.append('(' + predicate + ')')
+    if terms:
+        from service.inbox import search_filters
+        found, values = search_filters(terms, tenant, contacts=has_permission(management_user(), 'customers.read'))
+        filters += [item.replace('?', mark).replace('{schema}', schema) for item in found]
+        args += values
     # Keep public message numbers scoped to this business across searches and pages.
     sql = (f"WITH tenant_messages AS (SELECT ROW_NUMBER() OVER (ORDER BY id) AS id, ts_utc, "
            f"channel,event_type,intent,text,session_id,lead_id FROM {schema}events WHERE tenant={mark} "
@@ -1758,6 +1750,7 @@ def api_whatsapp_qr():
 
 
 register_takeover_routes(bp, tenant_fn=_tenant, audit_fn=_audit)
+register_inbox_routes(bp, tenant_fn=_tenant, int_arg_fn=_int_arg)
 register_platform_routes(
     bp,
     tenant_fn=_tenant,

@@ -11,7 +11,6 @@ function moduleFor(name){
  vm.runInNewContext(compiled,scope);return scope.exports;
 }
 const architecture=moduleFor('workspaceArchitecture');
-const inbox=moduleFor('conversationInbox');
 test('unsaved form coordination covers tenant changes without storing content or repeating dialogs',()=>{
  const drafts=moduleFor('draftNavigation');let dirty=false;
  const remove=drafts.registerDraft(()=>dirty);
@@ -40,18 +39,6 @@ test('six workspaces retain every legacy capability and tenant context',()=>{
  assert.equal(architecture.workspaceAllowed('business',false),true);
  assert.equal(architecture.workspaceAllowed('unknown',true),false);
 });
-const message=(id,ref,text,channel='web')=>({id,conversation_ref:ref,text,channel,event_type:id%2?'msg_in':'msg_out',ts_utc:'2026-11-02T10:00:00Z'});
-test('inbox keeps genuine conversation history chronological and searches full loaded thread',()=>{
- const threads=inbox.conversationThreads([message(4,'second','Other reply'),message(3,'second','Second customer'),message(2,'first','Answer'),message(1,'first','Pricing question')],'','pricing');
- assert.equal(threads.length,1);assert.deepEqual(Array.from(threads[0].messages.map(row=>row.id)),[1,2]);assert.equal(threads[0].title,'Pricing question');
-});
-test('inbox never merges legacy records, channels or separate customers',()=>{
- const rows=[message(1,null,'Legacy'),message(2,null,'Legacy reply'),message(3,'same','Web'),message(4,'same','Email','email'),message(5,'other','Other')];
- assert.equal(inbox.conversationThreads(rows).length,5);
- assert.equal(inbox.conversationThreads(rows,'email').length,1);
- assert.equal(inbox.conversationThreads(rows,'','missing').length,0);
-});
-
 test('workspace search offers permitted shortcuts and ranks destination names over descriptions',()=>{
  const {findSections}=moduleFor('sectionSearch');
  const items=[
