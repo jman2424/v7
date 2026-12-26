@@ -1,7 +1,7 @@
-"""Platform-assigned phone numbers, email addresses and WhatsApp senders per business.
+"""Platform-assigned and owner-verified phone, email and WhatsApp routes per business.
 
 Each business keeps its assignments in its own ``channel_routes.json`` document,
-written only by a platform administrator through the admin API. Inbound lookups
+written by a platform administrator or after provider verification. Inbound lookups
 merge these with the operator's server settings. A recipient claimed by more than
 one business routes to none of them, so a mistake can stop routing but can never
 send one business's customers to another.
@@ -73,11 +73,42 @@ def validate(value: Any) -> dict[str, Any]:
     return result
 
 
+def stored_document(raw):
+    """Validate private route references separately from the public admin format."""
+    if raw is None:
+        return copy.deepcopy(DEFAULTS)
+    if not isinstance(raw, dict):
+        raise ValueError('invalid_channel_routes')
+    public = {k: v for k, v in raw.items() if k != '_owner'}
+    doc = validate(public)
+    refs = raw.get('_owner', {})
+    kinds = {'phone': 'phone', 'whatsapp': 'whatsapp_twilio', 'email': 'email'}
+    if not isinstance(refs, dict) or set(refs) - set(kinds):
+        raise ValueError('invalid_channel_routes')
+    for name, row in refs.items():
+        if (not isinstance(row, dict) or set(row) != {'recipient', 'id'}
+                or not isinstance(row['id'], str) or not re.fullmatch('[0-9a-f]{32}', row['id'])):
+            raise ValueError('invalid_channel_routes')
+        value = row['recipient']
+        expected = {'address': value, 'sender': value} if name == 'email' else value
+        if doc[kinds[name]] != [expected]:
+            raise ValueError('invalid_channel_routes')
+    if refs:
+        doc['_owner'] = refs
+    return doc
+
+
 def document(storage: Any, tenant: str) -> dict[str, Any]:
     try:
-        return validate(storage.read_json(tenant, FILENAME))
+        return validate_public(storage.read_json(tenant, FILENAME))
     except FileNotFoundError:
         return copy.deepcopy(DEFAULTS)
+
+
+def validate_public(raw):
+    doc = stored_document(raw)
+    doc.pop('_owner', None)
+    return doc
 
 
 def _all_documents() -> list[tuple[str, dict[str, Any]]]:
@@ -104,7 +135,7 @@ def _all_documents() -> list[tuple[str, dict[str, Any]]]:
     result = []
     for tenant, payload in rows:
         try:
-            result.append((tenant, validate(payload)))
+            result.append((tenant, stored_document(payload)))
         except ValueError:
             continue  # A damaged document routes nothing rather than guessing.
     return result

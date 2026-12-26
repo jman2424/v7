@@ -345,6 +345,15 @@ def process_one(container, tenant, *, lane='all'):
         if channels.bindings(channel).get(payload['recipient']) != tenant:
             finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
             return True
+        provider_options = {}
+        if channel == 'email':
+            from service import owner_connections
+            verified = owner_connections.credentials(tenant, 'email', payload['recipient'], storage=container.storage)
+            if payload.get('provider_connection') != (verified['generation'] if verified else None):
+                finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
+                return True
+            if verified:
+                provider_options['api_key'] = verified['token']
         if channel == 'email' and payload.get('inbox_id') and channels.inbox_bindings().get(payload['inbox_id']) != payload['recipient']:
             finish(tenant, identifier, lease, 'needs_review', reply=job['reply'], error_code='channel_route_changed')
             return True
@@ -372,12 +381,12 @@ def process_one(container, tenant, *, lane='all'):
             if approval == 'automatic_receipt':
                 # The receipt and the eventual human reply are distinct provider operations.
                 receipt = 'Thank you for your message. Your enquiry has been passed to the team for review.'
-                provider_id = business_email.send_reply({**job, 'id':'receipt-'+identifier}, receipt)
+                provider_id = business_email.send_reply({**job, 'id':'receipt-'+identifier}, receipt, **provider_options)
                 finish(tenant, identifier, lease, 'needs_review', reply=job['reply'],
                                   payload={**payload, 'receipt_sent':True}, provider_id=provider_id,
                                   error_code='email_receipt_sent')
                 return True
-            provider_id = business_email.send_reply(job, job['reply'])
+            provider_id = business_email.send_reply(job, job['reply'], **provider_options)
             finish(tenant, identifier, lease, 'completed', reply=job['reply'], provider_id=provider_id)
             return True
         if channel == 'phone' and (current['mode'] == 'review' or payload.get('mode_at_intake') == 'review'):
@@ -392,7 +401,7 @@ def process_one(container, tenant, *, lane='all'):
             if payload.get('restore_thread'):
                 business_email.restore_thread(payload['inbox_id'], payload['thread_id'])
             message = (business_email.receive_inbox(payload['inbox_id'], payload['thread_id'], payload['email_id'])
-                       if payload.get('inbox_id') else business_email.receive(payload['email_id']))
+                       if payload.get('inbox_id') else business_email.receive(payload['email_id'], **provider_options))
             clean = business_email.content(message, expected_sender=job['source_address'],
                                            expected_recipient=payload['recipient'], routed_recipients=channels.bindings('email'))
             if payload.get('inbox_id'):

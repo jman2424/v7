@@ -102,8 +102,13 @@ def _deliver(container: Any, message: dict[str, Any]) -> dict[str, Any]:
     started = time.time()
     try:
         if twilio:
+            from service import owner_connections
+            from service.whatsapp_configuration import normalize_recipient
+            linked = owner_connections.credentials(tenant, 'whatsapp', '+' + normalize_recipient(number, 'twilio'),
+                                                   storage=container.storage)
+            options = {'twilio_auth': (linked['account'], linked['token'])} if linked else {}
             provider = send_twilio(number, 'whatsapp:+' + customer, text, account=saved.get('account', ''),
-                                   settings=container.settings)
+                                   settings=container.settings, **options)
         else:
             provider = send_reply({'source': 'cloud', 'from': customer, 'metadata': {'phone_number_id': number}},
                                   text, settings=replace(container.settings, WHATSAPP_PHONE_ID=number))

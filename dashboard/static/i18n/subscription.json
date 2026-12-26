@@ -1,5 +1,8 @@
 {
   "en": {
+    "Get help with setup": "Get help with setup",
+    "Provider settings and troubleshooting": "Provider settings and troubleshooting",
+    "Use Verify and connect Twilio above to link the registered sender.": "Use Verify and connect Twilio above to link the registered sender.",
     "Choose the provider for your setup request.": "Choose the provider for your setup request.",
     "Automatic phone call preview": "Automatic phone call preview",
     "Start test call": "Start test call",
@@ -942,6 +945,9 @@
     "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT."
   },
   "es": {
+    "Get help with setup": "Obtener ayuda con la configuración",
+    "Provider settings and troubleshooting": "Configuración del proveedor y solución de problemas",
+    "Use Verify and connect Twilio above to link the registered sender.": "Selecciona Verificar y conectar Twilio para vincular el remitente registrado.",
     "Choose the provider for your setup request.": "Elige el proveedor para tu solicitud.",
     "Automatic phone call preview": "Vista previa de llamada automática",
     "Start test call": "Iniciar llamada de prueba",
@@ -1884,6 +1890,9 @@
     "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "Puedes desactivar futuras recargas cuando quieras. Un pago ya iniciado puede completarse. Cada pago de {price} añade £5 al saldo de IA V7 e incluye el IVA aplicable."
   },
   "fr": {
+    "Get help with setup": "Obtenir de l’aide pour la configuration",
+    "Provider settings and troubleshooting": "Paramètres du fournisseur et dépannage",
+    "Use Verify and connect Twilio above to link the registered sender.": "Sélectionnez Vérifier et connecter Twilio pour associer l’expéditeur enregistré.",
     "Choose the provider for your setup request.": "Choisissez le fournisseur pour votre demande.",
     "Automatic phone call preview": "Simulation d’appel automatique",
     "Start test call": "Démarrer un appel de test",
@@ -2826,6 +2835,9 @@
     "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "Vous pouvez désactiver les futures recharges à tout moment. Un paiement déjà lancé peut aboutir. Chaque paiement de {price} ajoute £5 au solde IA V7 et inclut la TVA applicable."
   },
   "ar": {
+    "Get help with setup": "الحصول على مساعدة في الإعداد",
+    "Provider settings and troubleshooting": "إعدادات المزود واستكشاف الأخطاء",
+    "Use Verify and connect Twilio above to link the registered sender.": "استخدم خيار التحقق وربط Twilio أعلاه لربط المُرسِل المسجّل.",
     "Choose the provider for your setup request.": "اختر مزود الخدمة لطلبك.",
     "Automatic phone call preview": "محاكاة مكالمة آلية",
     "Start test call": "بدء مكالمة تجريبية",

@@ -33,9 +33,13 @@ Allow about 5 to 10 minutes to get to a draft with clean inputs. Budget 2 to 4 h
 Open **Channels** to see the next step for each channel. Save the website, international phone number and contact email in **Business profile** first if you want to reuse them.
 
 - **Website chat** lets you add the suggested website to the allowed list. Check the exact domain, save the list, copy the widget code to your site and test it there. Approving the domain does not install the code.
-- **WhatsApp** lets you choose Meta or Twilio. Use the setup request or follow the provider instructions. Check the connection again after the provider and V7 have linked the number.
-- **Phone** lets you request a number or copy both Twilio callback addresses. When the line is ready, review the answering mode, confirm privacy coverage, switch on calls and dial the number from a different phone.
-- **Email** lets you select an existing sending address or enter a support mailbox. Save the address, complete verification and follow the forwarding instructions when available. Review reply settings before enabling email handling.
+- **WhatsApp** owners can choose Twilio and use an online WhatsApp sender. In the Twilio sender settings, set the incoming webhook to the address shown in V7 and choose HTTP POST. Enter the sender number with country code, the Account SID and the Auth Token. Confirm that V7 can answer and select **Verify and connect Twilio**. Send a test message from another number. Direct Meta setup remains assisted.
+- **Phone** owners can paste the calls webhook into the voice number's incoming call settings in Twilio, choose HTTP POST, save and select **Verify and connect Twilio**. Review the answering mode, confirm privacy coverage, switch on calls and dial the number from a different phone. Changing the webhook redirects calls from any service already using that number. Plan the switch before editing Twilio.
+- **Email** owners can enter a mailbox on a verified Resend domain with both sending and receiving enabled. Use a dedicated Resend API key with full access. Confirm webhook creation, then select **Verify and connect Resend**. Review privacy and reply settings before enabling handling. Send a test email from a different account and check Activity. To keep an existing mailbox, use a dedicated receiving subdomain and forward the support mail you want handled. V7 replies from the verified address.
+
+These connections require an eligible plan, an active workspace and the provider’s own approval. V7 checks ownership with the provider. Use a dedicated provider account or Twilio subaccount to limit access. When linking the second Twilio channel, tick **Use my connected Twilio account** to reuse the credentials. Each number is checked separately. Provider charges can apply.
+
+To disconnect, switch off email or phone handling in Settings, then select **Disconnect from V7** in Set up. Update the webhook in Twilio or remove it in Resend. Revoke any API key that is no longer used. Disconnecting from V7 does not cancel provider billing.
 
 If both phone and WhatsApp are available and still need a number, an owner can select **Request both together**. One request appears on both pages. V7 checks the number and confirms costs before any changes.
 

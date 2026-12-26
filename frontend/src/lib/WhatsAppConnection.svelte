@@ -4,6 +4,7 @@
   import {sectionHref} from './workspaceArchitecture';
   import { t, language } from './i18n';
   import { subscriptionLocales } from './subscription-format';
+  import OwnerConnection from './OwnerConnection.svelte';
   import SupportRequests from './SupportRequests.svelte';
   export let csrf='';
   export let ownerSetup=false;
@@ -40,7 +41,7 @@
   $: steps = status && selected ? [[status.tenant_active && status.subscription_enabled,'Your plan includes WhatsApp'],[hasRecipient,'Number assigned'],[selected.configured,'Provider settings'],[Boolean(status.setup?.public_https),'Public HTTPS']] as [boolean,string][] : [];
   function preferredProvider(providers:Status['providers']):ProviderName {
     const score=(p:Provider)=>p.configured ? 3 : !p.enabled ? 0 : p.recipients?.length ? 2 : 1;
-    return score(providers.twilio)>score(providers.meta) ? 'twilio' : 'meta';
+    return score(providers.twilio)>=score(providers.meta)&&providers.twilio.enabled ? 'twilio' : 'meta';
   }
   function assignedNumbers(data:Status|null) {
     // A Meta phone number ID can look like a telephone number. Never use it as a chat destination.
@@ -124,15 +125,21 @@
       {#if status.billing?.usage_credit}<p>{$t('AI credit left')}: <strong><bdi>{money(status.billing.usage_credit.available_pence)}</bdi></strong> · <a href={link('budget')}>{$t('Top up')}</a></p>{/if}
     </div>
 
-    {#if ownerSetup && !status.providers.meta.recipients.length && !status.providers.twilio.recipients.length}
-      <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="whatsapp" {provider} canManageBilling={ownerSetup}/>
+    {#if ownerSetup&&provider==='twilio'}
+      <OwnerConnection {tenant} {csrf} {apiPrefix} channel="whatsapp" disabled={busy} on:change={load}/>
     {/if}
 
-    <details class="panel"><summary>{$t('Connect it yourself with Meta or Twilio')}</summary>
+    {#if ownerSetup && !status.providers.meta.recipients.length && !status.providers.twilio.recipients.length}
+      <details class="panel"><summary>{$t('Get help with setup')}</summary>
+        <SupportRequests {tenant} {csrf} {apiPrefix} setupChannel="whatsapp" {provider} canManageBilling={ownerSetup}/>
+      </details>
+    {/if}
+
+    <details class="panel"><summary>{$t('Provider settings and troubleshooting')}</summary>
       <p>{$t('Provider: {provider}',{provider:providerName})}</p>
       <ol class="guide">
         <li>{$t(provider==='meta'?'Verify your business number in Meta and copy its phone number ID.':'Register your WhatsApp sender in Twilio.')} <a href={provider==='meta'?'https://developers.facebook.com/docs/whatsapp/cloud-api/get-started':'https://www.twilio.com/docs/whatsapp/self-sign-up'} target="_blank" rel="noopener noreferrer">{$t('Official {provider} setup guide',{provider:providerName})} ↗</a></li>
-        <li>{$t('Ask your platform operator to save the provider credentials securely and assign the sender to {tenant}.',{tenant})}
+        <li>{provider==='twilio'?$t('Use Verify and connect Twilio above to link the registered sender.'):$t('Ask your platform operator to save the provider credentials securely and assign the sender to {tenant}.',{tenant})}
           <div class="provider-picker"><button type="button" disabled={busy || Boolean(error)} on:click={copySetup}>{$t('Copy setup summary for your operator')}</button></div>
         </li>
         <li>{$t('Paste these addresses into {provider}.',{provider:providerName})}

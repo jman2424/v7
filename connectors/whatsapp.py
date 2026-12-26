@@ -300,18 +300,18 @@ def send_reply(event: Dict[str, Any], reply: str, *, settings: Settings) -> str 
         return None
 
 
-def send_twilio(sender: str, recipient: str, reply: str, *, account: str, settings: Settings) -> str | None:
+def send_twilio(sender: str, recipient: str, reply: str, *, account: str, settings: Settings, twilio_auth=None) -> str | None:
     """Send a message outside a webhook response, from the business's own Twilio number.
 
     AI replies answer the webhook with TwiML. A staff reply is written later, so it
     needs Twilio's Messages API. ``account`` comes from the signed inbound webhook.
     """
-    configured = os.getenv("TWILIO_ACCOUNT_SID", "")
+    configured = twilio_auth[0] if twilio_auth else os.getenv("TWILIO_ACCOUNT_SID", "")
     if (not _TWILIO_ACCOUNT.fullmatch(account) or (configured and configured != account)
             or not _TWILIO_ADDRESS.fullmatch(sender) or not _TWILIO_ADDRESS.fullmatch(recipient)):
         raise ValueError("Invalid Twilio message route")
     key, secret = os.getenv("TWILIO_API_KEY", ""), os.getenv("TWILIO_API_SECRET", "")
-    auth = (key, secret) if key and secret else (account, twilio_token(settings))
+    auth = twilio_auth or ((key, secret) if key and secret else (account, twilio_token(settings)))
     if not auth[1]:
         raise RuntimeError("WhatsApp send configuration missing")
     data = {"From": sender, "To": recipient, "Body": reply}

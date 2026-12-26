@@ -15,7 +15,7 @@ function harness(){
   vm.runInContext(`let dirty=false,savedDraft='';let tenant='ONE',csrf='synthetic-csrf',canManage=true,apiPrefix='';
     let address='',connectedAddress='',provider='hosted_email',revision='',state='not_started',loading=true,busy=false,disposed=false;
     let storageAvailable=false,cleanupCounts=null,forwardTo=[],message='',error=false;const controllers=new Set();
-    let connectionReady=false,senders=[],profileAddress='',connectedProvider='',handlingEnabled=false,inPlan=true,
+    let linkedByOwner=false,connectionReady=false,senders=[],profileAddress='',connectedProvider='',handlingEnabled=false,inPlan=true,
       lastChecked=0,setup,profileLookup,document={hidden:false},savedMailbox=false;
     ${functions}
     globalThis.subject={load,save,edit(value){address=value;},readOnly(){canManage=false;},

@@ -102,6 +102,13 @@ def _client(account, token):
 def provider_sample(tenant):
     """Owner-initiated sample. Return no identifiers, phone numbers or transcript data."""
     account, token = os.getenv('V7_PHONE_ACCOUNT_SID', ''), os.getenv('V7_PHONE_AUTH_TOKEN', '')
+    from service import owner_connections
+    ref = owner_connections.indexed(tenant, 'phone')
+    if ref:
+        linked = owner_connections.credentials(tenant, 'phone', ref['recipient'])
+        if not linked:
+            raise ValueError('connection_changed')
+        account, token = linked['account'], linked['token']
     insights = os.getenv('V7_PHONE_INSIGHTS') == 'true'
     result = {'checked': 0, 'prices': [], 'disconnected': {}, 'insights': insights}
     if not account or not token:

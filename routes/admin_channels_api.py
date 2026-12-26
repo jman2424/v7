@@ -33,6 +33,29 @@ def register_channel_routes(
         fn = getattr(_api, '_audit_operation', audit_operation_fn)
         return fn(tenant, operation_id, action, result)
 
+    @bp.route('/channel-connections', methods=['GET', 'POST'])
+    def api_channel_connections():
+        require_channel_owner_fn()
+        require_permission('integrations.read')
+        from service import owner_connections
+        tenant = tenant_fn()
+        try:
+            if request.method == 'POST':
+                require_permission('business_settings.write')
+                value = owner_connections.change(get_container(), tenant, request.get_json(silent=True))
+            else:
+                value = owner_connections.summary(get_container(), tenant, request.args.get('channel', ''))
+        except owner_connections.SetupError as exc:
+            code = str(exc)
+            return jsonify(error=code), (409 if code in {'connection_changed', 'route_in_use'} else 400)
+        except (TypeError, ValueError):
+            return jsonify(error='invalid_connection'), 400
+        except (RuntimeError, OSError, sqlite3.Error):
+            return jsonify(error='connection_unavailable'), 503
+        response = jsonify(value)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     @bp.get('/business-channels')
     def api_business_channels_get():
         require_channel_owner_fn()
@@ -69,6 +92,9 @@ def register_channel_routes(
             return jsonify(error='invalid_email_setup'), 400
         tenant, storage = tenant_fn(), storage_fn()
         try:
+            from service.owner_connections import indexed
+            if indexed(tenant, 'email'):
+                return jsonify(error='disconnect_owner_route_first'), 409
             value = setup.validate(data['settings'])
             recipients = channels.readiness(get_container(), tenant)['channels']['email']['sending_addresses']
             if channels.settings(storage, tenant)['email']['enabled'] and value['address'] not in recipients:
@@ -162,7 +188,7 @@ def register_channel_routes(
         except FileNotFoundError:
             raw = None
         try:
-            routes = channel_routes.validate(raw) if raw is not None else channel_routes.document(storage, tenant)
+            routes = channel_routes.validate_public(raw)
         except ValueError:
             return jsonify(error='invalid_channel_routes'), 409
         response = jsonify(routes=routes, revision=revision(raw))
@@ -184,13 +210,24 @@ def register_channel_routes(
             value = channel_routes.validate(data['routes'])
         except ValueError:
             return jsonify(error='invalid_channel_routes'), 400
+        try:
+            previous = channel_routes.stored_document(storage.read_json(tenant, channel_routes.FILENAME))
+        except FileNotFoundError:
+            previous = {}
+        except ValueError:
+            return jsonify(error='invalid_channel_routes'), 409
+        if previous.get('_owner'):
+            from service.owner_connections import KINDS
+            if any(previous[KINDS[name]] != value[KINDS[name]] for name in previous['_owner']):
+                return jsonify(error='disconnect_owner_route_first'), 409
+            value['_owner'] = previous['_owner']
         taken = channel_routes.conflicts(tenant, value)
         if taken:
             return jsonify(error='route_assigned_elsewhere', recipients=taken), 409
         audited_json_write_fn(storage, tenant, channel_routes.FILENAME, value, action='business.channels.routes',
                               expected_revision=data['revision'])
         channel_routes.invalidate()
-        return jsonify(ok=True, routes=value, revision=revision(value))
+        return jsonify(ok=True, routes=channel_routes.validate_public(value), revision=revision(value))
 
     @bp.get('/business-operations')
     def api_business_operations_get():
