@@ -19,6 +19,26 @@ before sharing the embed code.
 
 ## Configure the sales agent
 
+### Prepare a first draft
+
+1. In **Business profile**, save a public HTTPS website that you have permission to use.
+2. Open **Data Sources & Sync** and select **Choose a price list**. Upload a CSV or JSON file of up to 180 items. A CSV with the headings `name,price,category` and a row such as `Initial consultation,45,Services` works. Category is optional.
+3. Confirm permission for each source and select **Build first draft**. V7 reads up to six public pages once. It takes product prices from the file. Nothing goes live when the draft is built.
+4. Review page text and prices, untick anything to leave out, then select **Apply selected changes** or **Discard all**. Existing product changes start unticked. Test a known price and a question that the site cannot answer before installing the widget.
+
+Allow about 5 to 10 minutes to get to a draft with clean inputs. Budget 2 to 4 hours for the whole website launch and 1 to 3 weeks for WhatsApp if provider approval is still needed. These are planning estimates. Existing website connections can use the separate upload and refresh tools.
+
+### Connect channels
+
+Open **Channels** to see the next step for each channel. Save the website, international phone number and contact email in **Business profile** first if you want to reuse them.
+
+- **Website chat** lets you add the suggested website to the allowed list. Check the exact domain, save the list, copy the widget code to your site and test it there. Approving the domain does not install the code.
+- **WhatsApp** lets you choose Meta or Twilio. Use the setup request or follow the provider instructions. Check the connection again after the provider and V7 have linked the number.
+- **Phone** lets you request a number or copy both Twilio callback addresses. When the line is ready, review the answering mode, confirm privacy coverage, switch on calls and dial the number from a different phone.
+- **Email** lets you select an existing sending address or enter a support mailbox. Save the address, complete verification and follow the forwarding instructions when available. Review reply settings before enabling email handling.
+
+If both phone and WhatsApp are available and still need a number, an owner can select **Request both together**. One request appears on both pages. V7 checks the number and confirms costs before any changes.
+
 The normal setup path is the SvelteKit owner console in `frontend/`. A business
 owner can sign in to manage their own tenant's website widget, business profile,
 branches and opening hours, catalogue, current offers, FAQs, delivery coverage,

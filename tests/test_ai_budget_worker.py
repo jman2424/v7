@@ -79,13 +79,52 @@ def test_notification_template_escapes_tenant_and_contains_no_payment_action():
 
 def test_one_unavailable_tenant_cannot_stop_other_budget_work(client,monkeypatch):
     seen=[]
-    def report(tenant,**kwargs):
+    def due(tenant):
         if tenant=='BROKEN':
             raise RuntimeError('synthetic_database_failure')
-    monkeypatch.setattr(worker.usage_wallet,'report',report)
+        return dict.fromkeys(('unfinished','recharge','notices','costs'),True)
+    monkeypatch.setattr(worker,'_due',due)
     monkeypatch.setattr(worker.payments,'reserve_recharge',lambda tenant:None)
     monkeypatch.setattr(worker,'notify_one',lambda container,tenant:seen.append(tenant) or False)
     monkeypatch.setattr(worker.subscriptions,'configured',lambda:False)
     with client.application.app_context():
         worker.run_once(client.application.container,tenants=['BROKEN','EXAMPLE'])
     assert 'EXAMPLE' in seen
+
+
+def test_each_kind_of_due_work_is_found_and_idle_tenants_are_left_alone(client,card,monkeypatch):
+    calls=[]
+    monkeypatch.setattr(worker.payments,'reserve_recharge',lambda tenant:calls.append('reserve'))
+    monkeypatch.setattr(worker.payments,'process_recharge',lambda tenant,reference:calls.append('process') or True)
+    monkeypatch.setattr(worker,'notify_one',lambda container,tenant:calls.append('notify') or False)
+    monkeypatch.setattr(worker,'capture_payment_cost',lambda tenant:calls.append('cost') or False)
+    monkeypatch.setattr(worker.subscriptions,'configured',lambda:True)
+    container=client.application.container
+    def run():
+        calls.clear()
+        with client.application.app_context():
+            worker.run_once(container,tenants=['EXAMPLE'])
+        return list(calls)
+    with store.connection('EXAMPLE',write=True) as db:
+        db.execute('UPDATE ai_budget_settings SET recharge_enabled=0 WHERE tenant=?',('EXAMPLE',))
+    assert run()==[]
+    with store.connection('EXAMPLE',write=True) as db:
+        store.notify(db,'EXAMPLE','low_balance','due',{},email=True)
+    assert run()==['notify']
+    with store.connection('EXAMPLE',write=True) as db:
+        db.execute("UPDATE ai_budget_notifications SET state='sent'")
+        db.execute('UPDATE ai_budget_settings SET recharge_enabled=1 WHERE tenant=?',('EXAMPLE',))
+    assert run()==['reserve','notify']
+
+
+def test_unfinished_recharge_and_uncosted_payment_are_still_processed(client,card,monkeypatch):
+    ref=reserve(client)
+    assert worker._due('EXAMPLE')['unfinished']
+    # Opting out must not hide a payment that is already under way.
+    with store.connection('EXAMPLE',write=True) as db:
+        db.execute('UPDATE ai_budget_settings SET recharge_enabled=0 WHERE tenant=?',('EXAMPLE',))
+    assert worker._due('EXAMPLE')['unfinished'] and not worker._due('EXAMPLE')['recharge']
+    with store.connection('EXAMPLE',write=True) as db:
+        db.execute('UPDATE ai_budget_settings SET recharge_enabled=1 WHERE tenant=?',('EXAMPLE',))
+    process(client,ref)
+    assert worker._due('EXAMPLE')['costs']

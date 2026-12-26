@@ -12,6 +12,7 @@ import hashlib
 import html
 import math
 import re
+import time
 
 from service import sync_store as store
 from service.business_management import revision
@@ -399,6 +400,8 @@ def _read(storage, tenant, filename):
     try:
         return storage.read_json(tenant, filename)
     except FileNotFoundError:
+        if filename == 'website_knowledge.json':
+            return {}
         return {'version': 1, 'categories': []} if filename == 'catalog.json' else []
 
 
@@ -455,23 +458,48 @@ def _apply_product(catalog, row, outcome):
             item[field] = change['to']
 
 
-def apply_rows(storage, tenant, rows):
+def _validate_draft(storage, tenant, draft):
+    """Check the reviewed versions and permission again under the tenant write lock."""
+    source = store.get_source(tenant, draft['source_id'])
+    current = store.get_changeset(tenant, draft['id'])
+    if (not source or source['status'] != 'connected' or not source['config'].get('draft_pending')
+            or not current or current['state'] != 'pending' or current['version'] != draft['version']):
+        raise SyncError('change_already_handled')
+    profile = _read(storage, tenant, 'store_info.json')
+    if (not isinstance(profile, dict) or profile.get('website') != source['config']['url']
+            or _read(storage, tenant, 'website_knowledge.json')
+            or revision(_read(storage, tenant, 'catalog.json')) != draft['summary']['catalog_revision']):
+        raise SyncError('draft_changed')
+
+
+def apply_rows(storage, tenant, rows, *, draft=None):
     """Write the included rows atomically per document. Returns (before, after_revisions, outcome)."""
     wanted = [row for row in rows if row.get('include') and row['action'] in {'create', 'update', 'conflict', 'remove'}]
     before, after, outcome = {}, {}, {}
     if not wanted:
+        if draft:
+            raise SyncError('draft_empty')
         return before, after, outcome
     with storage.write_lock(tenant):
+        if draft:
+            _validate_draft(storage, tenant, draft)
         documents = {}
         for row in wanted:
-            filename = {'product': 'catalog.json', 'faq': 'faq.json', 'location': 'branches.json'}[row['kind']]
+            filename = {'product': 'catalog.json', 'faq': 'faq.json', 'location': 'branches.json',
+                        'page': 'website_knowledge.json'}[row['kind']]
             if filename not in documents:
                 original = _read(storage, tenant, filename)
                 if filename == 'catalog.json' and (not isinstance(original, dict) or 'categories' not in original):
                     raise SyncError('legacy_catalogue')
                 documents[filename] = (original, copy.deepcopy(original))
             document = documents[filename][1]
-            if row['kind'] == 'product':
+            if row['kind'] == 'page':
+                if not draft:
+                    raise SyncError('website_permission_required')
+                if not document:
+                    document.update(row['metadata'], pages=[])
+                document['pages'].append(row['record'])
+            elif row['kind'] == 'product':
                 _apply_product(document, row, outcome)
             elif row['kind'] == 'faq':
                 match = next((item for item in document if _key(item.get('q', '')) == _key(row['record']['q'])), None)
@@ -501,11 +529,12 @@ def apply_rows(storage, tenant, rows):
                     document['version'] += 1
             if revision(document) == revision(original):
                 continue
-            storage._validate_json(document, storage._schema_path(SCHEMAS[filename]))
+            if filename != 'website_knowledge.json':
+                storage._validate_json(document, storage._schema_path(SCHEMAS[filename]))
             before[filename] = original
         try:
             for filename in before:
-                storage._write_json(tenant, filename, documents[filename][1], schema=SCHEMAS[filename])
+                storage._write_json(tenant, filename, documents[filename][1], schema=SCHEMAS.get(filename))
                 after[filename] = revision(documents[filename][1])
         except ValueError as exc:
             raise SyncError('location_limit_reached' if str(exc) == 'location_limit_reached' else 'invalid_business_data') from None
@@ -538,20 +567,38 @@ def record_links(tenant, source_id, rows, outcome=None):
         store.save_items(tenant, source_id, saved)
 
 
+def _draft_history(rows):
+    # The website copy lives only in the approved knowledge document, never in change history.
+    return [row if row['kind'] != 'page' else {**row, 'record': {'url': row['external_id']}} for row in rows]
+
+
 def apply_changeset(container, tenant, changeset_id, *, actor, expected_version=None):
     changeset = store.get_changeset(tenant, changeset_id)
     if changeset is None:
         raise SyncError('change_not_found')
     if changeset['state'] != 'pending' or (expected_version is not None and changeset['version'] != expected_version):
         raise SyncError('change_already_handled')
-    before, after, outcome = apply_rows(container.storage, tenant, changeset['changes'])
-    record_links(tenant, changeset['source_id'], changeset['changes'], outcome)
+    draft = changeset['summary'].get('first_draft')
+    if draft and expected_version is None:
+        raise SyncError('change_already_handled')
+    before, after, outcome = apply_rows(container.storage, tenant, changeset['changes'],
+                                        draft=changeset if draft else None)
+    if not draft:
+        record_links(tenant, changeset['source_id'], changeset['changes'], outcome)
     summary = {**changeset['summary'], 'skipped': len(outcome),
                'applied': sum(1 for row in changeset['changes']
                               if row.get('include') and row['action'] in {'create', 'update', 'conflict', 'remove'}
                               and row['n'] not in outcome)}
     result = store.update_changeset(tenant, changeset_id, changeset['version'], state='applied', summary=summary,
+                                    changes=_draft_history(changeset['changes']) if draft else None,
                                     before_docs=before or '', after_revisions=after or '', actor=actor)
+    if draft:
+        source = store.get_source(tenant, changeset['source_id'])
+        config = {k: v for k, v in source['config'].items() if k != 'draft_pending'}
+        if 'website_knowledge.json' in after:
+            store.update_source(tenant, source['id'], config=config, last_success=time.time(), last_attempt=time.time())
+        else:
+            store.update_source(tenant, source['id'], status='disconnected', actor=actor)
     if before:
         container.invalidate_tenant(tenant)
     _audit(tenant, 'sync.apply', changeset_id, actor, {name: {'before': revision(doc), 'after': after[name]}
@@ -565,6 +612,12 @@ def reject_changeset(tenant, changeset_id, *, actor, expected_version=None):
         raise SyncError('change_not_found')
     if changeset['state'] != 'pending' or (expected_version is not None and changeset['version'] != expected_version):
         raise SyncError('change_already_handled')
+    if changeset['summary'].get('first_draft'):
+        result = store.update_changeset(tenant, changeset_id, changeset['version'], state='rejected',
+                                        changes=_draft_history(changeset['changes']), actor=actor)
+        store.update_source(tenant, changeset['source_id'], status='disconnected', actor=actor)
+        _audit(tenant, 'sync.reject', changeset_id, actor, {})
+        return result
     # Declining is remembered, so the same proposal is not raised again each sync.
     record_links(tenant, changeset['source_id'], [{**row, 'include': False} for row in changeset['changes']
                                                   if row['action'] != 'unchanged'])
@@ -585,7 +638,13 @@ def rollback(container, tenant, changeset_id, *, actor):
             if revision(_read(storage, tenant, filename)) != expected:
                 raise SyncError('changed_since_import')
         for filename, document in changeset['before_docs'].items():
-            storage._write_json(tenant, filename, document, schema=SCHEMAS[filename])
+            storage._write_json(tenant, filename, document, schema=SCHEMAS.get(filename))
+        if changeset['summary'].get('first_draft') and 'website_knowledge.json' in changeset['before_docs']:
+            # Undo the one-off permission too. The owner can then prepare a
+            # replacement draft without leaving the previous site connected.
+            store.cancel_jobs(tenant, changeset['source_id'])
+            store.update_source(tenant, changeset['source_id'], status='disconnected', auto_sync=False,
+                                auto_apply=False, next_poll=0, actor=actor)
     container.invalidate_tenant(tenant)
     _audit(tenant, 'sync.undo', changeset_id, actor, {})
     return store.update_changeset(tenant, changeset_id, changeset['version'], state='rolled_back', before_docs='', actor=actor)

@@ -217,6 +217,13 @@ setup is verified.
 | `V7_AI_BUDGET_WORKER` | Durable AI-budget notifications and fee collection | Budget bookkeeping waits for a later enabled pass. |
 | `V7_SYNC_WORKER` | Scheduled WooCommerce, Shopify, custom-feed and website checks | Defaults to `V7_CHANNEL_WORKER` when unset. Connect, Sync Now and signed webhooks still run in the request. |
 
+New email and phone work wakes its queue immediately. When nothing is happening,
+each queue and the application-mail loop check the database every 15 seconds for
+retries and interrupted jobs. `/ready` queries the database unless other work got
+an answer from it in the last 15 seconds, and re-reads the catalogue at most every
+five minutes. A database failure is therefore reported within about 15 seconds. Idle checks count towards the
+database provider's transfer allowance, so keep new loops slow and wake them instead.
+
 WhatsApp replies are generated in the webhook request on the current
 one-worker, eight-thread process (`WEB_THREADS=8` default). Meta processing returns HTTP 200 only after the
 assistant finishes. Twilio returns the reply as TwiML in that same request.

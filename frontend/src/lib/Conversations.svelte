@@ -2,7 +2,7 @@
   import {recordAnchor} from './workspaceSearch';
   import { t } from './i18n';
   import {conversationThreads,type InboxMessage} from './conversationInbox';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
   import LiveReply from './LiveReply.svelte';
   import {author,duration,stateLabel,takeoverClient,withLive,type LiveMessage,type Overview,type ShownMessage} from './takeover';
 
@@ -49,7 +49,29 @@
   let overviewTimer:ReturnType<typeof setTimeout>, ticks=0, disposed=false;
   $: liveReference=currentThread&&['web','whatsapp'].includes(currentThread.channel)&&currentThread.key.startsWith(currentThread.channel+':')?currentThread.key.slice(currentThread.channel.length+1):'';
   $: if(liveKey!==tenant+liveReference){liveKey=tenant+liveReference;live=[];}
-  $: shown=currentThread?(query?currentThread.messages:withLive(currentThread.messages,live)):[];
+  // Search narrows the list, but a person replying still needs the whole live exchange.
+  $: shown=currentThread?withLive(currentThread.messages,live):[];
+  let bubbles:HTMLElement|undefined, lastSeen='', followed='', unseen=false;
+  $: followLive(liveKey,live.at(-1)?.key,threadOpen);
+  function atLatest(node:HTMLElement){
+    return node.scrollHeight-node.scrollTop-node.clientHeight<40;
+  }
+  function jumpToLatest(){
+    if(bubbles)bubbles.scrollTop=bubbles.scrollHeight;
+    unseen=false;
+  }
+  async function followLive(key:string,last:string|undefined,open:boolean){
+    const changed=key!==followed;
+    if(changed){followed=key;lastSeen='';unseen=false;}
+    if(!last||!bubbles||(!bubbles.clientHeight&&!open)||lastSeen===last)return;
+    const first=!lastSeen;
+    const pin=first ? !query&&!location.hash.startsWith('#record-conversations-') : atLatest(bubbles);
+    lastSeen=last;
+    await tick();
+    if(disposed||key!==liveKey||last!==lastSeen||!bubbles)return;
+    if(pin)jumpToLatest();
+    else unseen=!atLatest(bubbles);
+  }
   async function loadOverview(){
     clearTimeout(overviewTimer);
     const company=tenant;
@@ -211,7 +233,9 @@
           {#each threads as thread}<button class="thread" class:selected={currentThread?.key===thread.key} aria-pressed={currentThread?.key===thread.key} on:click={()=>{selectedThread=thread.key;threadOpen=true;}}><span class="thread-top"><strong>{thread.channel}</strong><time datetime={thread.latest.ts_utc}>{new Date(thread.latest.ts_utc).toLocaleDateString()}</time></span><span class="thread-title">{thread.title}</span><span class="thread-preview">{thread.latest.text}</span><span class="thread-count">{thread.messages.length} loaded messages</span>{#if holderOf(overview,thread.key)}<span class="thread-holder">{holderOf(overview,thread.key)}</span>{/if}</button>{:else}<div class="empty"><strong>{query||channel?'No matching conversations':'No messages recorded'}</strong><p>{query||channel?'Try another name, phrase, date or channel.':'Choose a longer time period to find earlier conversations.'}</p></div>{/each}
         </div>
         <div class="thread-content" role="region" aria-label="Selected conversation">
-          {#if currentThread}<div class="thread-heading"><button class="back-to-inbox" on:click={()=>threadOpen=false}>← Conversations</button><div><h3>Customer conversation</h3><p>{currentThread.channel} · Loaded history in the selected period</p></div></div><div class="message-bubbles">{#each shown as message (message.key??message.id)}<article class="bubble" id={message.id>0?recordAnchor('conversations',message.id):undefined} class:staff={message.from_staff} class:agent={message.event_type==='msg_out'} class:activity={message.event_type==='navigation_click'}><div class="message-meta"><strong>{author(message)}</strong><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time>{#if message.state&&currentThread.channel==='whatsapp'}<span class="send-state" class:bad={message.state==='failed'||message.state==='uncertain'}>{stateLabel[message.state]||''}</span>{/if}</div><p>{#each highlight(message.text,query) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>{#if query||channel}<a href={'?'+new URLSearchParams({tenant,view:'messages'}).toString()+'#'+recordAnchor('conversations',message.id)} data-sveltekit-reload>Open message in context</a>{/if}</article>{/each}</div>{#if liveReference&&overview&&(overview.included||overview.chats[liveReference])}{#key tenant+liveReference}<LiveReply {tenant} {csrf} {apiPrefix} {overview} reference={liveReference} channel={currentThread.channel} bind:messages={live} on:changed={loadOverview}/>{/key}{/if}{:else}<div class="thread-placeholder"><strong>Your customer conversations, together</strong><p>Select a conversation to read its available history.</p></div>{/if}
+          {#if currentThread}<div class="thread-heading"><button class="back-to-inbox" on:click={()=>threadOpen=false}>← Conversations</button><div><h3>Customer conversation</h3><p>{currentThread.channel} · {query&&live.length?'Search matches and recent messages':'Loaded history in the selected period'}</p></div></div><div class="message-bubbles" bind:this={bubbles} on:scroll={()=>{if(bubbles&&atLatest(bubbles))unseen=false;}}>{#each shown as message (message.key??message.id)}<article class="bubble" id={message.id>0?recordAnchor('conversations',message.id):undefined} class:staff={message.from_staff} class:agent={message.event_type==='msg_out'} class:activity={message.event_type==='navigation_click'}><div class="message-meta"><strong>{author(message)}</strong><time datetime={message.ts_utc}>{dateLabel(message.ts_utc)}</time>{#if message.state&&currentThread.channel==='whatsapp'}<span class="send-state" class:bad={message.state==='failed'||message.state==='uncertain'}>{stateLabel[message.state]||''}</span>{/if}</div><p>{#each highlight(message.text,query) as part}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}</p>{#if (query||channel)&&message.id>0}<a href={'?'+new URLSearchParams({tenant,view:'messages'}).toString()+'#'+recordAnchor('conversations',message.id)} data-sveltekit-reload>Open message in context</a>{/if}</article>{/each}</div>
+          {#if unseen}<button class="latest" type="button" on:click={jumpToLatest}>Jump to latest message ↓</button>{/if}
+          {#if liveReference&&overview&&(overview.included||overview.chats[liveReference])}{#key tenant+liveReference}<LiveReply {tenant} {csrf} {apiPrefix} {overview} reference={liveReference} channel={currentThread.channel} bind:messages={live} on:changed={loadOverview}/>{/key}{/if}{:else}<div class="thread-placeholder"><strong>Your customer conversations, together</strong><p>Select a conversation to read its available history.</p></div>{/if}
         </div>
       </div>
       {#if nextBefore}<button class="load-older" type="button" disabled={busy} on:click={() => refresh(tenant, view, minutes, nextBefore ?? undefined)}>Load older messages</button>{/if}
@@ -255,6 +279,7 @@
   .all-chats.active { border-color:var(--v7-accent); background:var(--v7-soft,var(--v7-tint)); }
   .all-chats p { flex:1 1 260px; margin:0; line-height:1.6; }
   .plan-note { margin:0 0 20px; }
+  .latest { display:block; margin:8px auto; min-height:44px; padding:8px 16px; border:1px solid var(--v7-control-line); border-radius:var(--v7-radius-control); background:var(--v7-surface); color:var(--v7-link); font:inherit; cursor:pointer; }
   .thread-holder { color:var(--v7-link); font-size:var(--v7-text-xs); font-weight:600; }
   .send-state { color:var(--v7-muted); font-size:var(--v7-text-xs); }
   .send-state.bad { color:var(--v7-danger); font-weight:600; }

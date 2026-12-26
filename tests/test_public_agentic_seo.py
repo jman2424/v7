@@ -4,12 +4,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 import re
+from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree
 
 import pytest
 
 from app.middleware import NON_INDEXABLE_PREFIXES
-from scripts import submit_indexnow
 from service.plan_catalog import PLANS, PUBLIC_AI_TOPUP_PENCE, public_plans
 from service.public_agentic import (
     AI_SEARCH_CRAWLERS,
@@ -152,9 +152,10 @@ def test_security_txt_is_rfc_9116_compliant(agentic_client):
     assert 350 <= delta_days <= 370
 
 
-def test_indexnow_key_route_and_dry_run_script(agentic_client, monkeypatch, capsys):
+def test_indexnow_key_route_requires_exact_configured_key(agentic_client, monkeypatch):
     custom_key = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
-    monkeypatch.setenv("V7_INDEXNOW_KEY", custom_key)
+    monkeypatch.setenv("V7_INDEXNOW_KEY", "legacy-12345")
+    monkeypatch.setenv("INDEXNOW_KEY", custom_key)
 
     resp = agentic_client.get(f"/{custom_key}.txt")
     assert resp.status_code == 200
@@ -164,20 +165,41 @@ def test_indexnow_key_route_and_dry_run_script(agentic_client, monkeypatch, caps
 
     assert agentic_client.get("/wrongkey12345678.txt").status_code == 404
 
-    exit_code = submit_indexnow.main(["--base-url", ORIGIN, "--dry-run"])
-    assert exit_code == 0
-    payload = json.loads(capsys.readouterr().out)
-    assert payload["host"] == "vertex-seven.com"
-    assert payload["key"] == custom_key
-    assert payload["keyLocation"] == f"{ORIGIN}/{custom_key}.txt"
-    assert ORIGIN + "/" in payload["urlList"]
-    assert ORIGIN + "/pricing" in payload["urlList"]
+    assert agentic_client.get("/legacy-12345.txt").status_code == 404
+    assert agentic_client.get("/%C3%A9.txt").status_code == 404
+    assert agentic_client.get(f"/{custom_key.upper()}.txt").status_code == 404
+    assert agentic_client.get(f"/nested/{custom_key}.txt").status_code == 404
+    monkeypatch.setenv("INDEXNOW_KEY", "invalid/")
+    assert agentic_client.get(f"/{custom_key}.txt").status_code == 404
+    monkeypatch.delenv("INDEXNOW_KEY")
+    assert agentic_client.get("/legacy-12345.txt").text == "legacy-12345"
+    monkeypatch.delenv("V7_INDEXNOW_KEY")
+    assert active_indexnow_key(ORIGIN) == ""
+    assert agentic_client.get("/legacy-12345.txt").status_code == 404
 
-    # Deterministic fallback when V7_INDEXNOW_KEY is unset.
-    monkeypatch.delenv("V7_INDEXNOW_KEY", raising=False)
-    fallback_key = active_indexnow_key(ORIGIN)
-    assert re.fullmatch(r"[0-9a-f]{32}", fallback_key)
-    assert agentic_client.get(f"/{fallback_key}.txt").text == fallback_key
+
+def test_optional_webmaster_meta_in_homepage_head(agentic_client, monkeypatch):
+    for name in ("BING_SITE_VERIFICATION", "YANDEX_VERIFICATION"):
+        monkeypatch.delenv(name, raising=False)
+    html = agentic_client.get("/").text.split("</head>", 1)[0]
+    assert "msvalidate.01" not in html and "yandex-verification" not in html
+    monkeypatch.setenv("BING_SITE_VERIFICATION", 'bing"unsafe')
+    monkeypatch.setenv("YANDEX_VERIFICATION", "yandex-id")
+    html = agentic_client.get("/").text.split("</head>", 1)[0]
+    assert '<meta name="msvalidate.01" content="bing&#34;unsafe">' in html
+    assert '<meta name="yandex-verification" content="yandex-id">' in html
+
+
+def test_public_crawlers_use_existing_robots_policy(agentic_client):
+    response = agentic_client.get("/robots.txt")
+    parser = RobotFileParser()
+    parser.parse(response.text.splitlines())
+    for crawler in ("Bingbot", "DuckDuckBot", "YandexBot", "Applebot"):
+        assert parser.can_fetch(crawler, ORIGIN + "/")
+        assert parser.can_fetch(crawler, ORIGIN + "/sitemap.xml")
+    assert "Disallow: /console" in response.text
+    assert parser.site_maps() == [ORIGIN + "/sitemap.xml"]
+    assert agentic_client.get("/sitemap.xml").status_code == 200
 
 
 def test_static_caching_strips_session_cookie_and_sets_immutable_headers(agentic_client):

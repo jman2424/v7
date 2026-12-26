@@ -2,6 +2,8 @@
   import {recordAnchor} from './workspaceSearch';
   import { onMount, onDestroy, tick } from 'svelte';
   import { t } from './i18n';
+  import { base as consoleBase } from './consoleBase';
+  import { sectionHref } from './workspaceArchitecture';
   import { sourceTitle, sourceProblem, agoText, syncingText, reasonText, issueText, importError, changeTitle, permissionText } from './dataSourceText';
   import type { Source, Row, Change, Listing } from './dataSourceText';
 
@@ -15,8 +17,10 @@
   let error = '';
   let status = '';
   let busy = false;
-  let adding: '' | 'woocommerce' | 'shopify' | 'custom_feed' | 'upload' | 'website' = '';
+  let adding: '' | 'woocommerce' | 'shopify' | 'custom_feed' | 'upload' | 'website' | 'draft' = '';
   let authorised = false;
+  let websiteAuthorised = false;
+  let draftApplied = false;
   let form: Record<string, string> = {};
   let automatic = true;
   let autoApply = false;
@@ -60,7 +64,7 @@
 
   let formHeading:HTMLHeadingElement;
   async function begin(kind: typeof adding, sourceId = '') {
-    selection++;automatic=true;autoApply=false;
+    selection++;automatic=true;autoApply=false;websiteAuthorised=false;draftApplied=false;
     adding = kind; authorised = false; form = {}; fileText = ''; fileName = ''; completeList = false;
     refreshSource = sourceId; instant = null; status = ''; error = '';
     await tick();formHeading?.focus();
@@ -85,6 +89,7 @@
   async function chooseFile(event: Event) {
     const file = (event.currentTarget as HTMLInputElement).files?.[0];
     const version=++selection;
+    authorised=false;
     fileText='';fileName='';error='';
     if (!file) return;
     if (!/\.(csv|json)$/i.test(file.name)) { error='Choose a CSV or JSON file.';return; }
@@ -100,9 +105,11 @@
 
   const upload = () => act(async () => {
     const body: Record<string, unknown> = { format: fileFormat, content: fileText, authorised, complete_list: completeList };
-    if (refreshSource) body.source_id = refreshSource;
+    if (adding === 'draft') Object.assign(body, { first_draft: true, website_host: listing?.website, website_authorised: websiteAuthorised });
+    else if (refreshSource) body.source_id = refreshSource;
     else Object.assign(body, { label: form.label || fileName, source_type: form.source_type || 'file', source_ref: form.source_ref || fileName, tool: form.tool || 'none' });
     const data = await call('/imports', 'POST', body);
+    fileText='';fileName='';authorised=false;websiteAuthorised=false;
     adding = '';
     if (data.change) review = data.change; else status = 'Nothing new to import: this information is already up to date.';
   });
@@ -137,6 +144,7 @@
   const decide = (decision: 'apply' | 'reject') => act(async () => {
     if (!review) return;
     await call(`/changes/${review.id}/${decision}`, 'POST', { version: review.version });
+    draftApplied = Boolean(review.summary.first_draft && decision === 'apply');
     review = null;
   }, decision === 'apply' ? 'Changes applied. Your assistant now uses the updated information.' : 'Changes discarded. Nothing was altered.');
   const undo = (id: string) => {
@@ -157,35 +165,76 @@
 
   {#if !listing && !error}<p role="status">{$t('Loading…')}</p>{/if}
   {#if listing}
+    {#if draftApplied && !review}
+      <div class="actions"><a href={sectionHref(consoleBase,'test',tenant)}>{$t('Test your assistant')}</a></div>
+    {/if}
+    {#if manage && !review && (!adding || adding === 'draft') && !listing.sources.some(source => source.kind === 'website')}
+      <section class="connect draft" aria-labelledby="first-draft-title">
+        <div>
+          <h3 id="first-draft-title" tabindex="-1" bind:this={formHeading}>{$t('Start with your website and price list')}</h3>
+          <p class="hint">{$t('Build a first draft in minutes. Review the pages and prices together before your assistant uses them.')}</p>
+        </div>
+        <div class="actions">
+          {#if listing.website}<strong class="site">{listing.website}</strong>{/if}
+          <a href={sectionHref(consoleBase,'profile',tenant)}>{$t(listing.website ? 'Change website' : 'Save your HTTPS website in Business profile first')}</a>
+        </div>
+        {#if listing.website && adding === 'draft'}
+          <form on:submit|preventDefault={upload}>
+            <label>{$t('Price list (CSV or JSON)')}<input type="file" accept=".csv,.json,text/csv,application/json" required disabled={busy} on:change={chooseFile} /></label>
+            <p class="hint">{$t('Use up to 180 products or services and 900 KB. Save Excel as CSV. Include name and price columns. Category is optional.')}</p>
+            <pre>name,price,category{'\n'}Initial consultation,45,Services</pre>
+            <p class="hint">{$t('V7 reads up to six public pages once. Automatic updates stay off. Prices come from your file. Existing items are left unticked.')}</p>
+            <label class="check consent"><input type="checkbox" bind:checked={websiteAuthorised} required disabled={busy} />{listing.website_statement}</label>
+            <label class="check consent"><input type="checkbox" bind:checked={authorised} required disabled={busy} />{listing.authorisation_statement}</label>
+            <div class="actions">
+              <button class="primary" disabled={busy || !authorised || !websiteAuthorised || !fileText}>{$t(busy ? 'Preparing your draft…' : 'Build first draft')}</button>
+              <button type="button" disabled={busy} on:click={() => begin('')}>{$t('Cancel')}</button>
+            </div>
+          </form>
+        {:else if listing.website}
+          <div class="actions"><button type="button" class="primary" disabled={busy} on:click={() => begin('draft')}>{$t('Choose a price list')}</button></div>
+        {/if}
+      </section>
+    {/if}
     {#each listing.reviews as item (item.id)}
+      {#if review?.id !== item.id}
       <div class="attention" role="status">
         <div><strong>{$t('Changes are waiting for your approval')}</strong>
           <span>{item.summary.source_label || ''} · {(item.summary.reasons || []).map(reason => $t(reasonText(reason))).filter(Boolean).join(' ')}</span></div>
         <button type="button" class="primary" disabled={busy} on:click={() => openReview(item.id)}>{$t('Review changes')}</button>
       </div>
+      {/if}
     {/each}
 
     {#if review}
       <div class="review" aria-labelledby="review-title">
-        <h3 id="review-title">{$t('Review changes')}</h3>
+        <h3 id="review-title">{$t(review.summary.first_draft ? 'Review your first draft' : 'Review changes')}</h3>
+        {#if review.summary.first_draft}
+          <p>{$t('Website pages')} · {review.summary.pages} &nbsp; {$t('Price list rows')} · {review.total_rows - (review.summary.pages || 0)}</p>
+          {#if review.summary.skipped_lines}<p class="issue">{$t('Some website text looked like instructions and was left out.')}</p>{/if}
+        {/if}
         <p>{$t('Untick anything that looks wrong. Nothing is changed until you choose Apply.')}</p>
         <div class="table" role="group" aria-label={$t('Proposed changes')}>
           {#each review.rows as row (row.n)}
-            <label class="row" class:off={!row.include}>
-              <input type="checkbox" checked={row.include} disabled={busy || !manage || row.action === 'invalid' || review.state !== 'pending'} on:change={() => toggle(row)} />
+            <div class="row" class:off={!row.include}>
+              <input type="checkbox" aria-label={row.name || $t('Unnamed item')} checked={row.include} disabled={busy || !manage || row.action === 'invalid' || review.state !== 'pending'} on:change={() => toggle(row)} />
               <span class="what"><strong>{row.name || $t('Unnamed item')}</strong>
                 <em>{$t(changeTitle(row))}{#if row.category}{' · '}{row.category}{/if}</em>
                 {#each Object.entries(row.fields || {}) as [field, change]}<span class="change">{$t(field.replace('_', ' '))}: <s>{value(change.from)}</s> → <b>{value(change.to)}</b></span>{/each}
                 {#if row.values?.price !== undefined}<span class="change">{$t('price')}: <b>{row.values.price}</b></span>{/if}
+                {#if row.kind === 'page'}
+                  <span class="hint">{row.values?.url}</span>
+                  {#if row.values?.text}<details><summary>{$t('Read proposed text')}</summary><p class="excerpt">{row.values.text}</p></details>{/if}
+                {/if}
                 {#each row.issues as issue}{#if issueText(issue)}<span class="issue">{$t(issueText(issue))}</span>{/if}{/each}
               </span>
-            </label>
+            </div>
           {/each}
         </div>
         {#if review.total_rows > review.rows.length}<p>{$t('Showing the first')} {review.rows.length} {$t('of')} {review.total_rows}.</p>{/if}
         <div class="actions">
           {#if manage && review.state === 'pending'}
-            <button type="button" class="primary" disabled={busy} on:click={() => decide('apply')}>{$t('Apply selected changes')}</button>
+            <button type="button" class="primary" disabled={busy || (review.summary.first_draft && !review.rows.some(row => row.include))} on:click={() => decide('apply')}>{$t('Apply selected changes')}</button>
             <button type="button" disabled={busy} on:click={() => decide('reject')}>{$t('Discard all')}</button>
           {/if}
           <button type="button" disabled={busy} on:click={() => (review = null)}>{$t('Close')}</button>
@@ -200,7 +249,9 @@
           <p class="state">{$t(sourceTitle(source))}</p>
           {#if sourceProblem(source)}<p class="issue" role="status">{$t(sourceProblem(source))}</p>{/if}
           <dl>
-            {#if source.syncs}
+            {#if source.draft_pending}
+              <div><dt>{$t('Automatic updates')}</dt><dd>{$t('Off')}</dd></div>
+            {:else if source.syncs}
               <div><dt>{$t(source.kind === 'website' ? 'Last read' : 'Last updated')}</dt><dd>{$t(agoText(source.last_success))}</dd></div>
               <div><dt>{$t('Automatic updates')}</dt><dd>{$t(source.auto_sync ? (listing.automatic_updates_running ? 'Enabled' : 'Enabled — starts once your platform operator switches automatic updates on') : 'Off')}</dd></div>
               <div><dt>{$t(source.kind === 'website' ? 'What is read' : 'Synchronising')}</dt><dd>{$t(syncingText(source))}</dd></div>
@@ -212,7 +263,9 @@
         </div>
         {#if manage}
           <div class="actions">
-            {#if source.syncs}
+            {#if source.draft_pending}
+              <span class="hint">{$t('Review or discard the draft above.')}</span>
+            {:else if source.syncs}
               <button type="button" class="primary" disabled={busy || source.status === 'reconnect'} on:click={() => syncNow(source.id)}>{$t(source.kind === 'website' ? 'Read again now' : 'Sync Now')}</button>
               <button type="button" disabled={busy} on:click={() => (settingsFor = settingsFor === source.id ? '' : source.id)}>{$t('Change Settings')}</button>
             {:else}
@@ -266,7 +319,7 @@
       </details>
     {/if}
 
-    {#if adding}
+    {#if adding && adding !== 'draft'}
       <form class="connect" on:submit|preventDefault={adding === 'upload' ? upload : adding === 'website' ? connectWebsite : connect}>
         <h3 tabindex="-1" bind:this={formHeading}>{$t(adding === 'upload' ? (refreshSource ? 'Import an updated file' : 'Upload a file') : adding === 'website' ? 'Let V7 read your website' : 'Connect your store')}</h3>
         {#if adding === 'website'}
@@ -345,6 +398,10 @@
 
 <style>
   .sources{display:grid;gap:var(--v7-space-4,16px);color:var(--v7-ink)}
+  .draft{display:grid;gap:14px;min-inline-size:0;border-inline-start:4px solid var(--v7-accent)}
+  .draft pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+  .excerpt{white-space:pre-wrap;font-size:var(--v7-text-sm);line-height:1.55}
+  .what summary{cursor:pointer;font-weight:600}
   header p,.hint,.empty,dd,.what em{color:var(--v7-muted);font-size:var(--v7-text-sm);line-height:1.6;margin:0}
   h3{margin:0 0 8px;font-size:var(--v7-text-lg,1.1rem)}
   .source,.review,.connect,.add,.history,.instant,.attention{background:var(--v7-surface);border:1px solid var(--v7-line);border-radius:var(--v7-radius-panel);padding:22px;box-shadow:var(--v7-card-shadow)}
