@@ -77,3 +77,15 @@ def test_scope_and_ended_calls(client, line):
     sign_in(client, 'business_staff', permissions=['conversations.read', 'conversations.reply'])
     assert client.post(url, json={'mode': 'number'}).status_code == 403
     assert not updates
+
+
+def test_home_voice_permissions_only_when_configured(client, monkeypatch):
+    monkeypatch.delenv('V7_VOICE_KEYS_JSON', raising=False)
+    before = client.get('/console/')
+    assert 'voice-js' not in before.headers['Content-Security-Policy']
+    assert 'microphone=()' in before.headers['Permissions-Policy']
+    monkeypatch.setenv('V7_VOICE_KEYS_JSON', json.dumps({ACCOUNT: {'sid': 'SK'+'1'*32, 'secret': 'test'*10}}))
+    home = client.get('/console/home')
+    assert 'wss://voice-js.roaming.twilio.com' in home.headers['Content-Security-Policy']
+    assert 'microphone=(self)' in home.headers['Permissions-Policy']
+    assert 'voice-js' not in client.get('/console/profile').headers['Content-Security-Policy']

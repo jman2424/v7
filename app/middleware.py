@@ -146,7 +146,7 @@ def install_request_id(app):
             " https://region1.google-analytics.com"
         ) if analytics_enabled else ""
         voice = request.path in {"/console/", "/console/home", "/console/home/", "/console/home.html"}
-        if voice:
+        if voice and os.getenv("V7_VOICE_KEYS_JSON"):
             analytics_connections += " wss://voice-js.roaming.twilio.com https://eventgw.twilio.com https://eventgw.us1.twilio.com"
             analytics_connections += "; media-src 'self' blob: https://sdk.twilio.com"
         response.headers["Content-Security-Policy"] = (

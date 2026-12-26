@@ -307,8 +307,9 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
         # middleware.protect_response owns nosniff, CSP, HSTS and caching; this
         # hook only adds the two policies that depend on the page being served.
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        speech_page = (request.path.rstrip('/').removesuffix('.html') == '/console/channels' and request.args.get('view', 'overview') in {'overview', 'website', 'phone'}) or request.path in {
-            "/console/", "/console/home", "/console/home/", "/console/home.html",
+        voice_home = bool(os.getenv("V7_VOICE_KEYS_JSON")) and request.path in {
+            "/console/", "/console/home", "/console/home/", "/console/home.html"}
+        speech_page = voice_home or (request.path.rstrip('/').removesuffix('.html') == '/console/channels' and request.args.get('view', 'overview') in {'overview', 'website', 'phone'}) or request.path in {
             "/chat_ui", "/console/test", "/console/test/", "/console/test.html",
             "/console/website", "/console/website/", "/console/website.html",
         }
