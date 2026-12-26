@@ -57,7 +57,7 @@ def test_verified_fee_is_platform_bookkeeping_not_a_balance_deduction(client,car
     process(client,ref)
     charge=next(o for p,o in card['objects'].items() if p.startswith('/v1/charges/'))
     charge['balance_transaction']='txn_budget'
-    card['objects']['/v1/balance_transactions/txn_budget']={'id':'txn_budget','source':charge['id'],'currency':'gbp','amount':500,'fee':28,'net':472,
+    card['objects']['/v1/balance_transactions/txn_budget']={'id':'txn_budget','source':charge['id'],'currency':'gbp','amount':528,'fee':28,'net':500,
         'fee_details':[{'type':'stripe_fee','amount':28,'currency':'gbp','description':'PRIVATE'}]}
     with client.application.app_context():
         assert worker.capture_payment_cost('EXAMPLE')

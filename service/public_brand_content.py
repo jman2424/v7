@@ -1,6 +1,6 @@
 """Public brand facts; no account, tenant or provider-login information."""
 from service.public_site_content import Solution
-from service.plan_catalog import PUBLIC_AI_TOPUP_PENCE, VAT_PERCENT, vat_percent, public_plans
+from service.plan_catalog import VAT_PERCENT, format_gbp, public_ai_credit_prices, vat_percent, public_plans
 
 
 def _plan_prices() -> str:
@@ -19,14 +19,13 @@ def _plan_prices() -> str:
 
 
 def _prepaid_processing() -> str:
-    def values(multiplier=100):
-        amounts = [f'£{pence * multiplier / 10000:.2f}'.removesuffix('.00') for pence in PUBLIC_AI_TOPUP_PENCE]
-        return ', '.join(amounts[:-1]) + ' or ' + amounts[-1]
+    def values():
+        offers = [f"{format_gbp(row['credit_pence'])} of credit for {format_gbp(row['subtotal_pence'])}"
+                  + (f" before VAT ({format_gbp(row['total_pence'])} including {VAT_PERCENT}% VAT, where applicable)"
+                     if row['tax_pence'] else '') for row in public_ai_credit_prices()]
+        return ', '.join(offers[:-1]) + ' or ' + offers[-1]
 
-    if not vat_percent():
-        return f'AI processing credit is purchased separately: pay {values()} for the same amount of credit. No AI credit is included in the monthly subscription.'
-    return (f'AI processing credit is purchased separately: {values()} before VAT '
-            f'({values(100 + VAT_PERCENT)} including {VAT_PERCENT}% VAT, where applicable). '
+    return (f'AI processing credit is purchased separately: {values()}. '
             'No AI credit is included in the monthly subscription.')
 
 

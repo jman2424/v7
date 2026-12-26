@@ -50,9 +50,9 @@ def card(client,monkeypatch):
             charge_id = 'ch_'+identifier[3:]
             common = {'customer':data['customer'],'currency':'gbp','livemode':False}
             intent = {**common,'id':identifier,'metadata':metadata,'status':state['status'],
-                'payment_method':data['payment_method'],'amount':500,'amount_received':500,'latest_charge':charge_id}
+                'payment_method':data['payment_method'],'amount':data['amount'],'amount_received':data['amount'],'latest_charge':charge_id}
             charge = {**common,'id':charge_id,'payment_intent':identifier,'paid':True,'captured':True,'status':'succeeded',
-                'amount':500,'amount_captured':500,'amount_refunded':0,'disputed':False,'receipt_url':'https://pay.stripe.com/receipts/budget'}
+                'amount':data['amount'],'amount_captured':data['amount'],'amount_refunded':0,'disputed':False,'receipt_url':'https://pay.stripe.com/receipts/budget'}
             state['objects'].update({'/v1/payment_intents/'+identifier:intent,'/v1/charges/'+charge_id:charge,
                 '/v1/disputes?charge='+charge_id+'&limit=100':{'data':[],'has_more':False}})
             if state.get('uncertain'):
@@ -116,17 +116,27 @@ def test_canonical_payment_once_and_no_second_event_above_threshold(client,card)
 
 
 def test_cap_is_atomic_and_counts_inflight_not_just_paid(client,card):
-    for _ in range(5):
+    for _ in range(4):
         ref=reserve(client)
         assert process(client,ref)
         held=usage_wallet.reserve_usage('EXAMPLE',500*usage_wallet.NANO_PER_PENNY)
         usage_wallet.settle_usage(held,500*usage_wallet.NANO_PER_PENNY)
     with client.application.app_context():
         assert payments.reserve_recharge('EXAMPLE') is None
-    assert card['creates']==5
+    # The limit counts what the card is charged: a fifth £5.28 payment would pass £25.
+    assert card['creates']==4
     report=client.get('/billing/ai-budget').json
-    assert report['automatic_recharge']['spent_this_month_pence']==2500
+    assert report['automatic_recharge']['spent_this_month_pence']==2112
     assert sum(n['kind']=='recharge_cap' for n in report['notifications'])==1
+
+
+def test_owner_who_agreed_to_five_pounds_is_never_charged_more(client,card):
+    with store.connection('EXAMPLE',write=True) as db:
+        db.execute("UPDATE ai_budget_authorisations SET consent_terms=REPLACE(consent_terms,'£5.28','£5') WHERE tenant='EXAMPLE'")
+    process(client,reserve(client))
+    charge=next(o for p,o in card['objects'].items() if p.startswith('/v1/charges/'))
+    assert charge['amount']==500
+    assert usage_wallet.report('EXAMPLE')['balance_pence']==500
 
 
 def test_concurrent_reservations_and_execution_share_one_intent(client,card):
@@ -221,7 +231,7 @@ def test_canonical_refund_reverses_exact_balance_once(client,card):
     process(client,ref)
     payment=next(o for p,o in card['objects'].items() if p.startswith('/v1/payment_intents/'))
     charge=card['objects']['/v1/charges/'+payment['latest_charge']]
-    charge['amount_refunded']=250
+    charge['amount_refunded']=264
     with client.application.app_context():
         for _ in range(2):
             payments.reconcile_payment('EXAMPLE',ref,payment['id'],event_id='evt_partial_refund')
