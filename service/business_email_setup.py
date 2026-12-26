@@ -24,7 +24,8 @@ def status(container, tenant):
         raw = None
     settings = validate(raw) if raw is not None else DEFAULTS.copy()
     ready = channels.readiness(container, tenant)
-    configured = bool(settings['address'] and settings['address'] in ready['channels']['email']['sending_addresses'])
+    email = ready['channels']['email']
+    configured = bool(settings['address'] and settings['address'] in email['sending_addresses'])
     if configured and settings['provider'] == 'resend_inbox':
         inbox_routes = set(channels.inbox_bindings().values())
         senders = channels.email_senders()
@@ -36,6 +37,10 @@ def status(container, tenant):
     except (RuntimeError, sqlite3.OperationalError):
         counts = None
     return {'settings': settings, 'revision': revision(raw),
+            # Same tenant-scoped sending identities the owner can already see
+            # in business-channels. A suggestion never grants mailbox access.
+            'sending_addresses': email['sending_addresses'],
+            'handling_enabled': email['enabled'], 'in_plan': email['in_plan'],
             'state': 'routing_configured' if configured else 'requested' if settings['address'] else 'not_started',
             'can_enable': configured and ready['channels']['email']['configured']
                           and ready['channels']['email']['granted'] and ready['worker_enabled'] and counts is not None,

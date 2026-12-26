@@ -135,3 +135,44 @@ def test_worker_exposes_only_allowlisted_failure_codes(client, configured, monke
     assert job['state'] == 'needs_review'
     assert job['error_code'] == code
     assert job['reply'] == ''
+
+
+def test_phone_setup_uses_the_configured_signing_origin(client, configured, monkeypatch):
+    from dataclasses import replace
+    owner(client)
+    url = '/admin/api/business-channels?tenant=EXAMPLE'
+    monkeypatch.setattr(configured, 'settings', replace(configured.settings, BASE_URL='https://voice.example.test/'))
+    response = client.get(url)
+    assert response.json['phone_setup'] == {
+        'incoming': 'https://voice.example.test/channels/phone/incoming',
+        'status': 'https://voice.example.test/channels/phone/status',
+    }
+    assert response.headers['Cache-Control'] == 'no-store'
+    assert 'synthetic-phone-token' not in response.text
+    for invalid in ('http://localhost', 'https://synthetic-user@voice.example.test/', 'https://example.test/?key=private'):
+        monkeypatch.setattr(configured, 'settings', replace(configured.settings, BASE_URL=invalid))
+        assert client.get(url).json['phone_setup'] == {}
+
+
+def test_phone_activation_cannot_reverse_a_concurrent_email_change(client, configured):
+    owner(client)
+    url = '/admin/api/business-channels?tenant=EXAMPLE'
+    storage = configured.storage
+    prefs = channels.settings(storage, 'EXAMPLE')
+    prefs['phone']['enabled'] = False
+    storage.write_json('EXAMPLE', channels.FILENAME, prefs)
+    first = client.get(url).json
+    assert first['settings']['email']['enabled']
+    prefs['email']['enabled'] = False
+    second = client.put(url, json={'settings': prefs, 'revision': first['revision']})
+    assert second.status_code == 200
+    assert second.json['revision'] != first['revision']
+    first['settings']['phone']['enabled'] = True
+    stale = client.put(url, json={'settings': first['settings'], 'revision': first['revision']})
+    assert stale.status_code == 409
+    assert stale.json['error'] == 'channel_settings_changed'
+    assert channels.settings(storage, 'EXAMPLE') == prefs
+    prefs['phone']['enabled'] = True
+    current = client.put(url, json={'settings': prefs, 'revision': second.json['revision']})
+    assert current.status_code == 200
+    assert current.json['settings'] == prefs

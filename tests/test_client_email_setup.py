@@ -43,6 +43,10 @@ def test_owner_setup_is_a_scoped_request_not_mailbox_authority(client, configure
     owner(client)
     before=client.get('/admin/api/business-email-setup?tenant=EXAMPLE')
     assert before.status_code==200 and before.json['state']=='not_started'
+    assert before.json['sending_addresses']==['business@example.com']
+    assert before.json['handling_enabled'] is False
+    assert before.json['settings']['address']=='' and not before.json['can_enable']
+    assert 'other@example.com' not in before.get_data(as_text=True)
     payload={'revision':before.json['revision'],'settings':{'address':'help@client.example','provider':'google_workspace','purpose':'support'}}
     saved=client.put('/admin/api/business-email-setup?tenant=EXAMPLE',json=payload)
     assert saved.status_code==200 and saved.json['state']=='requested'
@@ -186,6 +190,8 @@ def test_forwarding_preserves_a_verified_business_sender(client, configured, mon
     monkeypatch.setenv('V7_EMAIL_SENDERS_JSON','{"business@example.com":"support@client.example"}')
     owner(client)
     current=client.get('/admin/api/business-email-setup?tenant=EXAMPLE').json
+    assert current['sending_addresses']==['support@client.example']
+    assert not current['forward_to'] and not current['can_enable']
     saved=client.put('/admin/api/business-email-setup?tenant=EXAMPLE',json={
         'revision':current['revision'],'settings':{'address':'support@client.example','provider':'microsoft_365','purpose':'support'}})
     assert saved.status_code==200 and saved.json['state']=='routing_configured'
