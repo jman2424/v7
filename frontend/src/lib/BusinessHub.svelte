@@ -241,7 +241,9 @@
           {#if next&&step.pane==='billing'}<a class="step-cta" href={billingHref}>See plans</a>{:else if next&&step.pane==='settings'}<button class="go" type="button" on:click={()=>dispatch('open','settings')}>Open settings</button>{/if}</li>{/each}</ol>
       </section>{/if}
       {#if channel==='phone'&&canManage&&ownerSetup&&pane==='setup'}
-        <OwnerConnection {tenant} {csrf} {apiPrefix} channel="phone" disabled={dirty||saving||loading} on:change={()=>load(activityRequested)}/>
+        {#key savedSettings}
+          <OwnerConnection {tenant} {csrf} {apiPrefix} channel="phone" disabled={dirty||saving||loading} on:change={()=>load(activityRequested)}/>
+        {/key}
       {/if}
       {#if !channel||channel==='email'}
         <BusinessEmailSetup {tenant} {csrf} {canManage} {apiPrefix} direct={channel==='email'&&ownerSetup&&pane==='setup'} parentBusy={dirty||saving||loading} on:connected={()=>load(activityRequested)} on:settings={()=>dispatch('open','settings')}/>

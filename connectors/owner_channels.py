@@ -1,7 +1,9 @@
 """Verify customer-owned Twilio routes and Resend domains against fixed provider APIs."""
 from __future__ import annotations
 
+import base64
 import re
+import time
 
 import requests
 
@@ -91,6 +93,8 @@ def resend(recipient, token, endpoint):
     # Reuse this workspace's endpoint on retry. No changes to other webhooks.
     hooks = _api(root + '/webhooks', token=token, params={'limit': 100})
     match = next((h for h in _rows(hooks, 'data') if h.get('endpoint') == endpoint), None)
+    # Leave room for the next request on accounts with a low per-second limit.
+    time.sleep(1)
     if match:
         if not re.fullmatch('[a-fA-F0-9-]{36}', str(match.get('id'))):
             raise SetupError('provider_unavailable')
@@ -103,6 +107,12 @@ def resend(recipient, token, endpoint):
             raise SetupError('provider_page_limit')
         hook = _api(root + '/webhooks', token=token, create={'endpoint': endpoint, 'events': ['email.received']})
     secret = hook.get('signing_secret')
-    if not isinstance(secret, str) or not secret.startswith('whsec_') or len(secret) < 20:
+    if not isinstance(secret, str) or not secret.startswith('whsec_'):
+        raise SetupError('webhook_disabled')
+    try:
+        key = base64.b64decode(secret[6:] + '=' * (-len(secret[6:]) % 4), validate=True)
+    except ValueError:
+        raise SetupError('webhook_disabled') from None
+    if len(key) < 16:
         raise SetupError('webhook_disabled')
     return {'token': token, 'secret': secret}

@@ -72,7 +72,7 @@
       }
       state=data;
       account='';confirmed=false;removing=false;reuse=false;
-      recipient=data.recipient||suggested||'';
+      recipient=data.recipient||suggested||(!email&&data.reuse)||'';
       if(!read){
         notice=action==='connect'?'Provider verified.':'Connection removed from V7.';
         dispatch('change',data.connected);
@@ -98,8 +98,12 @@
     {#if !error}<p role="status">Checking connection…</p>{/if}
   {:else if state.connected}
     <p><strong dir="ltr">{state.recipient}</strong></p>
-    <p>{channel==='whatsapp'?'Send a message from another number to test your assistant.':state.enabled?
-      'Handling is on. Test the connection and check Activity.':'Review privacy and reply settings, then switch on handling when ready.'}</p>
+    {#if state.blocked}
+      <p role="alert">{help[state.blocked]||help.connection_unavailable}</p>
+    {:else}
+      <p>{channel==='whatsapp'?'Send a message from another number to test your assistant.':state.enabled?
+        'Handling is on. Test the connection and check Activity.':'Review privacy and reply settings, then switch on handling when ready.'}</p>
+    {/if}
     {#if state.enabled}
       <p>{help.disable_first}</p>
     {:else if !removing}
@@ -132,7 +136,7 @@
     <form on:submit|preventDefault={()=>request('connect')} autocomplete="off">
       <fieldset disabled={busy||disabled}>
         {#if email}
-          <label>Resend support address<input type="email" required bind:value={recipient} placeholder="support@mail.example.com" maxlength="254" /></label>
+          <label>Resend support address<input type="email" autocomplete="off" required bind:value={recipient} placeholder="support@mail.example.com" maxlength="254" /></label>
         {:else}
           <label>{channel==='phone'?'Twilio voice number':'Twilio WhatsApp number'}<input type="tel" required bind:value={recipient} placeholder="+44 7700 900123" maxlength="32"/></label>
           {#if state.reuse}

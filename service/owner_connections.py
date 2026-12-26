@@ -103,6 +103,12 @@ def summary(container, tenant, channel):
     doc = channel_routes.stored_document(raw)
     ref = doc.get('_owner', {}).get(channel)
     blocked = _blocked(container, tenant, channel)
+    if ref:
+        try:
+            if not credentials(tenant, channel, ref['recipient'], storage=container.storage):
+                blocked = 'connection_changed'
+        except (ValueError, RuntimeError):
+            blocked = 'connection_changed'
     if not ref and _assigned(container, tenant, channel, doc):
         blocked = 'managed_route'
     origin = public_origin(container.settings)
@@ -165,6 +171,10 @@ def change(container, tenant, data):
             raise SetupError('route_in_use')
         identifier = secrets.token_hex(16)
         if channel == 'email':
+            if number in channels.email_senders().values():
+                raise SetupError('route_in_use')
+            # Do not register a webhook if this deployment cannot protect its key.
+            sync_store.seal(tenant, {'preflight': True})
             # A stable endpoint lets an interrupted save recover the same webhook.
             identifier = revision({'owner_email': tenant, 'address': number})[:32]
             details = providers.resend(number, data['token'].strip(), state['endpoint'] + '?link=' + identifier)
@@ -209,9 +219,11 @@ def change(container, tenant, data):
         # Publish a route last, after its private record exists. Removal also
         # revokes the private record first, including for stale worker caches.
         storage._write_json(tenant, VAULT, vault, snapshot=False)
-        if channel == 'email' and action == 'connect':
-            storage._write_json(tenant, business_email_setup.FILENAME,
-                                {**business_email_setup.DEFAULTS, 'address': number})
+        if channel == 'email':
+            mailbox = business_email_setup.DEFAULTS.copy()
+            if action == 'connect':
+                mailbox['address'] = number
+            storage._write_json(tenant, business_email_setup.FILENAME, mailbox)
         storage._write_json(tenant, channel_routes.FILENAME, doc)
         _audit(tenant, channel, action, 'success')
     channel_routes.invalidate()

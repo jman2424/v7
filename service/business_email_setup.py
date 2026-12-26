@@ -22,7 +22,7 @@ def status(container, tenant):
         raw = container.storage.read_json(tenant, FILENAME)
     except FileNotFoundError:
         raw = None
-    settings = validate(raw) if raw is not None else DEFAULTS.copy()
+    settings = DEFAULTS.copy() if raw is None or raw == DEFAULTS else validate(raw)
     ready = channels.readiness(container, tenant)
     from service.owner_connections import indexed
     email = ready['channels']['email']

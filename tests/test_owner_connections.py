@@ -156,6 +156,17 @@ def test_resend_owner_receives_only_matching_domain_signed_for_this_connection(c
     monkeypatch.setattr(channel_worker, '_answer', lambda *args, **kwargs: 'Thank you.')
     channel_worker.process_one(app.container, 'EXAMPLE')
     assert calls == [{'api_key': KEY}]
+    from service import business_operations as operations
+    row = operations.listing('EXAMPLE')[0]
+    if row['state'] == 'needs_review':
+        operations.decide('EXAMPLE', row['id'], row['version'], 'approve', reply='An approved reply.')
+    sent = []
+    def transport(method, url, **kwargs):
+        sent.append((method, url, kwargs.get('api_key'), kwargs['data']['from']))
+        return {'id':'synthetic-sent'}
+    monkeypatch.setattr(business_email, '_request', transport)
+    assert channel_worker.process_one(app.container, 'EXAMPLE')
+    assert sent == [('POST', '/emails', KEY, EMAIL)]
 
 
 def test_restrictions_fail_closed_and_existing_operator_assignments_survive(client, app, provider, monkeypatch):
@@ -188,3 +199,59 @@ def test_provider_preflight_fails_closed_without_changing_routes(client, provide
     assert submit(client, 'phone').json['error'] == 'callback_required'
     assert not status(client, 'phone')['connected']
     assert submit(client, 'phone', recipient='+447700900111').json['error'] == 'number_not_found'
+
+
+def test_account_reuse_revalidates_second_number_and_leaves_the_first_link_intact(client, provider):
+    owner(client)
+    first = connect(client, 'phone')
+    data = {'action':'connect', 'channel':'whatsapp', 'confirmed':True, 'reuse':True,
+            'revision':first['revision'], 'recipient':'+447700900155'}
+    assert client.post(PATH, json=data).json['error'] == 'number_not_found'
+    assert client.post(PATH, json={**data, 'recipient':NUMBER}).json['connected']
+    assert provider[-1][1]['account'] == ACCOUNT
+    assert provider[-1][1]['token'] == TOKEN
+    assert submit(client, 'phone', 'disconnect').status_code == 200
+    assert not status(client, 'phone')['connected']
+    assert status(client, 'whatsapp')['connected']
+    assert status(client, 'whatsapp')['reuse'] == ''
+
+
+def test_disconnect_email_removes_authority_and_old_callback_cannot_enqueue(client, app, provider):
+    owner(client)
+    connect(client, 'email')
+    callback = provider[-1][1]['create']['endpoint'].removeprefix(ROOT)
+    assert submit(client, 'email', 'disconnect').status_code == 200
+    assert client.get('/admin/api/business-email-setup?tenant=EXAMPLE').json['state'] == 'not_started'
+    assert app.container.storage.read_json('EXAMPLE', owner_connections.VAULT) == {}
+    assert client.post(callback, data=b'{}', headers=signature(b'{}')).status_code == 403
+    assert EMAIL not in channels.bindings('email')
+
+
+def test_unverified_number_and_reused_webhook_must_match_exact_target(monkeypatch):
+    endpoint = ROOT+'/channels/email/webhook?link=example'
+    monkeypatch.setattr(providers.time, 'sleep', lambda _: None)
+    def api(url, **kwargs):
+        assert 'create' not in kwargs
+        if url.endswith('/domains'):
+            return {'data':[{'name':'shop.example.test', 'status':'verified',
+                             'capabilities':{'sending':'enabled', 'receiving':'enabled'}}]}
+        if url.endswith('/webhooks'):
+            return {'data':[{'endpoint':endpoint, 'id':EMAIL_ID}]}
+        return {'endpoint':endpoint+'wrong', 'signing_secret': SECRET, 'status':'enabled', 'events':['email.received']}
+    monkeypatch.setattr(providers, '_api', api)
+    with pytest.raises(providers.SetupError, match='webhook_disabled'):
+        providers.resend(EMAIL, KEY, endpoint)
+
+
+def test_secrets_never_sent_to_redirect_or_exposed_in_errors(client, monkeypatch):
+    owner(client)
+    sent = []
+    def redirect(method, url, **options):
+        sent.append((method, url, options['allow_redirects']))
+        return type('Response', (), {'status_code':302, 'content':TOKEN.encode()})()
+    monkeypatch.setattr(providers.requests, 'request', redirect)
+    response = submit(client, 'phone')
+    assert response.json == {'error':'provider_unavailable'}
+    assert sent == [('GET', 'https://api.twilio.com/2010-04-01/Accounts/'+ACCOUNT+'/IncomingPhoneNumbers.json', False)]
+    assert submit(client, 'phone', account='AC../unsafe').json == {'error':'invalid_twilio_details'}
+    assert len(sent) == 1
