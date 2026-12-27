@@ -82,3 +82,28 @@ test('a rejected voice key is not reported as a microphone problem',()=>{
   assert.match(phone.voiceErrorText(31005),/Could not connect/);
   assert.match(phone.voiceErrorText(),/Nothing was changed/);
 });
+
+test('a browser call ends only when Twilio closes it',()=>{
+  const {EventEmitter}=require('node:events');
+  const run=()=>{const call=new EventEmitter(), seen=[];let state='open', clock=1000;call.status=()=>state;
+    phone.followCall(call,{connected:()=>seen.push('connected'),reconnecting:()=>seen.push('reconnecting'),ended:text=>seen.push(text)},()=>clock);
+    return {call,seen,close:()=>{state='closed';},wait:ms=>{clock+=ms;}};};
+  const kept=run();
+  kept.call.emit('accept');kept.wait(1500);kept.call.emit('error',{code:31000});
+  assert.deepEqual(kept.seen,['connected']);
+  kept.call.emit('reconnecting',{code:53405});kept.call.emit('reconnected');kept.wait(500);kept.close();kept.call.emit('disconnect');
+  assert.deepEqual(kept.seen,['connected','reconnecting','connected','Browser call ended after 2 seconds.']);
+  const lost=run();
+  lost.call.emit('accept');lost.wait(2000);lost.close();lost.call.emit('error',{code:53405});lost.call.emit('disconnect');
+  assert.deepEqual(lost.seen,['connected','Browser call ended after 2 seconds. Twilio error 53405.']);
+  const early=run();early.call.emit('cancel');
+  assert.deepEqual(early.seen,['The browser call ended before it connected.']);
+});
+
+test('the call keeps the microphone that was already allowed',async()=>{
+  const track={readyState:'live'}, first={getAudioTracks:()=>[track]};let opened=0;
+  const open=phone.sharedMicrophone(first,async()=>{opened++;return 'again';});
+  assert.equal(await open({audio:true}),first);assert.equal(opened,0);
+  track.readyState='ended';
+  assert.equal(await open({audio:true}),'again');
+});
