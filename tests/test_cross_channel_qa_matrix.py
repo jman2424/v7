@@ -671,3 +671,17 @@ def test_email_parity_probe_subject_line_preserves_exact_owner_faq(qa_env):
     assert "45 minutes" in faq_email["reply"], faq_email
     assert "wider selection" not in faq_email["reply"].lower(), faq_email
     assert faq_email["state"] == "completed", faq_email
+
+
+def test_public_identity_across_all_four_channels(qa_env):
+    question = "Which company do you work for?"
+    tenant = "NORTHSIDE"
+    email = qa_env.email_probe(tenant, subject="", body=question)
+    replies = [qa_env.web_conversation(tenant, [question])[0]["reply"],
+               qa_env.wa_conversation(tenant, [question])[0],
+               qa_env.phone_conversation(tenant, [question])[0],
+               email["sent_text"]]
+    for reply in replies:
+        assert "Northside Plumbing" in reply and "AI" in reply, reply
+    other = qa_env.web_conversation("EXAMPLE", [question])[0]["reply"]
+    assert "Northside Plumbing" not in other

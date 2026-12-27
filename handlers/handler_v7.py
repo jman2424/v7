@@ -284,6 +284,9 @@ class MessageHandlerV7:
         local.business_name = str(local.business_profile.get('name') or '').strip()
         local.sales_context = build_tenant_sales_context(local.business_profile, self.sales_playbook,
                                                         local._catalog_categories())
+        if self.business_core:
+            local.sales_context['business_core'] = self._optional_source(
+                'core_snapshot', self.business_core.public_context, {})
         local.renderer = copy.copy(self.renderer)
         local.renderer.business_name = local.business_name
         local.renderer.business_context = local.sales_context
@@ -341,6 +344,15 @@ class MessageHandlerV7:
                 return self._wrap_reply(request_id=request_id, t0=t0,
                     reply=f"I can answer questions about {self._business_label()}, but I can't carry out unrelated tasks here.",
                     intent='out_of_scope', plan=None, facts={}, entities={}, items=[])
+            # Only answer a whole identity question from the public tenant name.
+            if (re.fullmatch(r"[\w &'.,()-]{1,100}", self.business_name)
+                    and re.fullmatch(r"(?:who (?:are you|do you work for|do you represent)|"
+                                     r"(?:which|what) (?:business|company|shop|store) (?:is this|do you work for|do you represent)|"
+                                     r"who (?:am i (?:speaking|talking) to|have i called))",
+                                     ' '.join(user_text.lower().split()).rstrip('?.!'))):
+                return self._wrap_reply(request_id=request_id, t0=t0,
+                    reply=f"I'm the AI assistant for {self.business_name}.",
+                    intent='store_info', plan=None, facts={'source': 'public_contact_detail'}, entities={}, items=[])
             from service.conversation_turns import reply as conversational_reply
             if channel == 'whatsapp':
                 from service.conversation_turns import whatsapp_reply

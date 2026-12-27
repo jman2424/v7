@@ -996,6 +996,10 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
     from service.grounded_statements import request_facts, statement_catalog, prompt_statements, prompt_knowledge, render_response, direct_size_request, _PROCESS
     allowed_actions = [kind for kind in ('consultation', 'quote', 'callback')
                        if isinstance(allowed_actions, (list, tuple)) and kind in allowed_actions]
+    from service.business_perspective import guidance
+    business = knowledge.get('business')
+    perspective = guidance({**(business if isinstance(business, dict) else {}),
+                            'business_core': knowledge.get('business_core')})
     knowledge = {**knowledge, **request_facts(allowed_actions)}
     remembered = agent_context_rows(agent_context, knowledge)
     focus_context = {**remembered, 'customer_statements': list(dict.fromkeys([
@@ -1029,7 +1033,7 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
              if response_channel in CHANNELS else {})
     if focus_context.get('alternative_ids'):
         focus['lower_priced_candidates'] = [key for key in focus_context['alternative_ids'] if key in knowledge]
-    system_instructions = INSTRUCTIONS + '\nDelivery workflow: ' + workflow['guidance']
+    system_instructions = INSTRUCTIONS + '\n' + perspective + '\nDelivery workflow: ' + workflow['guidance']
     try:
         prompt_started = time.perf_counter()
         completion = dict(

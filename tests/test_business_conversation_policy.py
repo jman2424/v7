@@ -111,6 +111,8 @@ def test_model_receives_new_preferences_as_data_and_only_public_facts(monkeypatc
         "private_staff_notes": "PRIVATE", "business_core": {"offerings": [{"name": "Strategy review", "active": True}],
         "locations": [], "business_rules": [], "work": [{"title": "PRIVATE"}]}}})
     sent = json.loads(calls[0]["messages"][-1]["content"])["business"]
+    assert "procurement" in calls[0]["messages"][0]["content"]
+    assert "Strategy review" not in calls[0]["messages"][0]["content"]
     assert sent["business_model"] == "professional_services"
     assert sent["fulfilment_mode"] == "remote"
     assert sent["customer_type"] == "businesses"

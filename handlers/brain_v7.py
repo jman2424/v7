@@ -199,8 +199,9 @@ class BrainV7:
         }
         payload["business"] = planning_business_context(hints.get("business"), user_text)
 
+        from service.business_perspective import guidance
         messages: List[Dict[str, str]] = [
-            {"role": "system", "content": self.config.system_prompt},
+            {"role": "system", "content": self.config.system_prompt + "\n" + guidance(payload["business"])},
             *history,
             {"role": "user", "content": json.dumps(payload)},
         ]
