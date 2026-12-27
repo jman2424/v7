@@ -34,6 +34,28 @@ export const voiceErrorText=(code?:number)=>(code&&code>=20100&&code<20200
   ?'Twilio rejected the voice key for this phone line. Check V7_VOICE_KEYS_JSON.'
   :'Could not connect this browser to Twilio.')+' Nothing was changed.';
 
+type BrowserCall={on(event:string,listener:(value?:{code?:number})=>void):unknown;status():string};
+type CallWatch={connected():void;reconnecting():void;ended(text:string):void};
+/** Twilio reports some errors on calls that stay up, so only a closed call counts as ended. */
+export function followCall(call:BrowserCall,watch:CallWatch,now=()=>Date.now()):void {
+  let started=0, code:number|undefined, over=false;
+  const end=()=>{
+    if(over)return;over=true;
+    const problem=code?` Twilio error ${code}.`:'';
+    watch.ended(started?`Browser call ended after ${Math.round((now()-started)/1000)} seconds.${problem}`:`The browser call ended before it connected.${problem}`);
+  };
+  call.on('accept',()=>{started=now();watch.connected();});
+  call.on('reconnecting',error=>{code=error?.code;watch.reconnecting();});
+  call.on('reconnected',()=>{code=undefined;watch.connected();});
+  call.on('error',error=>{code=error?.code;if(call.status()==='closed')end();});
+  for(const event of ['disconnect','cancel','reject'])call.on(event,end);
+}
+
+/** One microphone stream for the whole call. Opening it twice can prompt again or switch it off. */
+export function sharedMicrophone(first:MediaStream,open:(constraints:MediaStreamConstraints)=>Promise<MediaStream>) {
+  return (constraints:MediaStreamConstraints)=>first.getAudioTracks().some(track=>track.readyState==='live')?Promise.resolve(first):open(constraints);
+}
+
 /** Words for the live-call strip. It never claims a call was taken over, or that one is certainly open. */
 export function phoneCallState(data:ActiveCalls|undefined,failed:boolean,now=Date.now()):PhoneCallState {
   if(failed)return {live:false,title:'Call status is unavailable',detail:'V7 could not check for phone calls.',refusal:'Call status could not be checked, so there is nothing to take over.'};

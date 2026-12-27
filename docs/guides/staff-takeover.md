@@ -62,6 +62,8 @@ V7 verifies the selected inbound call with Twilio before redirecting it.
   The incoming-only device registers before V7 asks Twilio to switch the call.
   Microphone and Twilio access apply only to a page loaded at Home, so opening the
   choices after moving there from another screen reloads Home once.
+- The microphone opens once and stays on until the call ends. The page says how long
+  the call lasted and any Twilio error code.
 - A refused takeover says why and leaves the call with the AI. The log line is
   `PHONE_TAKEOVER outcome=refused reason=...`.
 - Transfers replace AI playback, can incur provider charges, ring for 20 seconds
