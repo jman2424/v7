@@ -64,3 +64,21 @@ test('Home keeps its review panel and offers the phone shortcut only to people w
   assert.ok(home.indexOf('<PhoneTakeover')<home.indexOf('class="review-panel"'));
   assert.match(home,/Flagged for review/);
 });
+
+test('browser answering needs a document that was loaded at Home',()=>{
+  const loaded=path=>phone.loadedForVoice('https://example.test'+path,'/console');
+  for(const path of ['/console/','/console/home','/console/home?tenant=A&view=overview','/console/home/','/console/home.html','/console/?next=home'])assert.ok(loaded(path),path);
+  for(const path of ['/console/customers?tenant=A','/console/profile','/console/homes'])assert.ok(!loaded(path),path);
+});
+
+test('a refused takeover says why and never claims a change',()=>{
+  assert.match(phone.refusalText('inactive'),/ended or was already passed on.*Nothing was changed/);
+  assert.match(phone.refusalText('unsafe_destination'),/Phone settings/);
+  for(const reason of [undefined,'unavailable','constructor'])assert.equal(phone.refusalText(reason),'V7 could not transfer this call. Nothing was changed.');
+});
+
+test('a rejected voice key is not reported as a microphone problem',()=>{
+  assert.match(phone.voiceErrorText(20101),/rejected the voice key/);
+  assert.match(phone.voiceErrorText(31005),/Could not connect/);
+  assert.match(phone.voiceErrorText(),/Nothing was changed/);
+});

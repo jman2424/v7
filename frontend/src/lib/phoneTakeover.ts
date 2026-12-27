@@ -4,6 +4,36 @@ export type ActiveCall={ref:string|null;started_utc:string;with_team:boolean};
 export type ActiveCalls={phone:'on'|'off';calls:ActiveCall[];takeover:{available:boolean;reason?:string;modes?:string[]};team_number:boolean};
 export type PhoneCallState={live:boolean;title:string;detail:string;refusal:string};
 
+export const TAKEOVER_HASH='#take-over-call';
+const VOICE_PAGES=['','/home'];
+
+/** Microphone and Twilio access come with the first document, not with later in-app navigation. */
+export function loadedForVoice(documentUrl:string,base:string):boolean {
+  try{return VOICE_PAGES.includes(new URL(documentUrl).pathname.replace(/\.html$/,'').replace(/\/$/,'').slice(base.length));}
+  catch{return true;}
+}
+
+const REFUSALS:Record<string,string>={
+  inactive:'This call has ended or was already passed on.',
+  already_transferred:'This call was already passed on.',
+  disabled:'Phone answering is switched off or paused, so V7 cannot transfer this call.',
+  device_unavailable:'Browser answering is not set up for this phone line.',
+  expired_device:'The browser connection took too long. Try again.',
+  wrong_device:'The browser connection did not match this call. Try again.',
+  unsafe_destination:'The team number cannot take this call. Check it in Phone settings.',
+  no_message_capacity:'This call has reached its limit, so it cannot be transferred.',
+  call_turn_limit:'This call has reached its limit, so it cannot be transferred.',
+  channel_daily_limit:'The daily phone limit has been reached, so this call cannot be transferred.',
+  line_changed:'This phone line is no longer connected to this business.',
+};
+/** V7 refused before asking the provider to move the call, so the AI still has it. */
+export const refusalText=(reason:string)=>(Object.hasOwn(REFUSALS,reason)?REFUSALS[reason]:'V7 could not transfer this call.')+' Nothing was changed.';
+
+/** Twilio's 201xx codes mean it rejected the signing key behind the browser's access token. */
+export const voiceErrorText=(code?:number)=>(code&&code>=20100&&code<20200
+  ?'Twilio rejected the voice key for this phone line. Check V7_VOICE_KEYS_JSON.'
+  :'Could not connect this browser to Twilio.')+' Nothing was changed.';
+
 /** Words for the live-call strip. It never claims a call was taken over, or that one is certainly open. */
 export function phoneCallState(data:ActiveCalls|undefined,failed:boolean,now=Date.now()):PhoneCallState {
   if(failed)return {live:false,title:'Call status is unavailable',detail:'V7 could not check for phone calls.',refusal:'Call status could not be checked, so there is nothing to take over.'};
