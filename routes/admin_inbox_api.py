@@ -125,7 +125,9 @@ def register_inbox_routes(bp: Blueprint, *, tenant_fn, int_arg_fn) -> None:
                 return answer(phone_takeover.status(tenant, ref))
             return answer(phone_takeover.takeover(tenant, user['id'], ref, body.get('mode'),
                                                   body.get('ticket', ''), get_container().storage))
-        except ValueError:
-            return answer({'error': 'takeover_unavailable'}, 409)
+        except ValueError as error:
+            reason = str(error) if str(error) in phone_takeover.REASONS else 'unavailable'
+            logger.warning('PHONE_TAKEOVER outcome=refused reason=%s', reason)
+            return answer({'error': 'takeover_unavailable', 'reason': reason}, 409)
         except Exception as error:
             return unavailable(error)

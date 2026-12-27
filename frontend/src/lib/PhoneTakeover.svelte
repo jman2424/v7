@@ -1,7 +1,8 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {base} from './consoleBase';
   import ChannelIcon from './ChannelIcon.svelte';
-  import {phoneCallState,type ActiveCalls} from './phoneTakeover';
+  import {TAKEOVER_HASH,loadedForVoice,phoneCallState,refusalText,voiceErrorText,type ActiveCalls} from './phoneTakeover';
   export let tenant:string;
   export let csrf='';
   let progress='', working=false, muted=false;
@@ -14,11 +15,21 @@
     device=undefined;voice=undefined;muted=false;working=false;
     active?.destroy();
   }
+  class Refused extends Error {}
+  /** Opening the choices reloads Home once when this page was reached without microphone access. */
+  function choose(){
+    if(!asked&&data?.takeover.modes?.includes('browser')&&location.hash!==TAKEOVER_HASH
+      &&!loadedForVoice(performance.getEntriesByType('navigation')[0]?.name||'',base)){
+      history.replaceState(history.state,'',TAKEOVER_HASH);location.reload();return;
+    }
+    asked=!asked;progress='';
+  }
   async function api(ref:string,body?:Record<string,string>){
     const url=apiPrefix+'/admin/api/phone-calls/'+ref+(body?'/takeover':'/status')+'?tenant='+encodeURIComponent(tenant);
     const result=await fetch(url,{credentials:'same-origin',cache:'no-store',
       signal:AbortSignal.any([lifetime.signal,AbortSignal.timeout(12000)]),
       ...(body?{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)}:{})});
+    if(result.status===409)throw new Refused(refusalText((await result.json().catch(()=>({}))).reason));
     if(!result.ok)throw Error();
     return result.json();
   }
@@ -30,7 +41,7 @@
       let ticket='';
       if(mode==='browser'){
         progress='Allow microphone access to answer here.';
-        const mic=await navigator.mediaDevices.getUserMedia({audio:true});
+        const mic=await navigator.mediaDevices.getUserMedia({audio:true}).catch(()=>{throw new Refused('Microphone access is blocked. Allow it for this site in your browser, then try again. Nothing was changed.');});
         mic.getTracks().forEach(track=>track.stop());
         const {Device}=await import('@twilio/voice-sdk');
         const setup=await api(ref,{mode:'prepare'});
@@ -38,6 +49,8 @@
         ticket=setup.ticket;
         const receiver=new Device(setup.token,{closeProtection:true});
         device=receiver;
+        // The call is answered as it arrives, so it needs no ringtone.
+        receiver.audio?.incoming(false);
         receiver.on('incoming',call=>{
           if(!requested||receiver!==device||voice){call.reject();return;}
           voice=call;
@@ -47,7 +60,7 @@
           }
           call.accept();
         });
-        receiver.on('error',()=>{if(receiver===device&&!voice){progress='Browser voice is unavailable.';release();}});
+        receiver.on('error',failure=>{if(receiver===device&&!voice){progress=requested?'The browser lost its connection to Twilio. Check the call before trying again.':voiceErrorText(failure?.code);release();}});
         watch=setTimeout(()=>{if(receiver===device){progress='Browser registration timed out.';release();}},15000);
         await receiver.register();
         if(receiver!==device)return;
@@ -76,9 +89,9 @@
         else{progress='Transfer outcome unconfirmed. Check the call before taking further action.';release();}
       }
       void check(0);
-    }catch{
+    }catch(failure){
       if(voice)return;
-      progress=requested?'Transfer unconfirmed. Check the call before trying again.':'Could not prepare browser audio. Check microphone access and voice setup.';
+      progress=failure instanceof Refused?failure.message:requested?'Transfer unconfirmed. Check the call before trying again.':'Could not connect this browser to Twilio. Nothing was changed.';
       release();
     }
   }
@@ -107,6 +120,7 @@
     if(!lifetime.signal.aborted)timer=setTimeout(load,20000);
   }
   onMount(()=>{
+    if(location.hash===TAKEOVER_HASH){asked=true;history.replaceState(history.state,'',location.pathname+location.search);}
     const wake=()=>{if(!document.hidden)void load();};
     document.addEventListener('visibilitychange',wake);void load();
     return ()=>{lifetime.abort();release();clearTimeout(timer);document.removeEventListener('visibilitychange',wake);};
@@ -144,7 +158,7 @@
       <button type="button" on:click={()=>{muted=!muted;voice?.mute(muted);}}>{muted?'Unmute':'Mute'}</button>
       <button type="button" on:click={()=>voice?.disconnect()}>End call</button>
     {:else if data?.takeover.available&&data.calls.some(c=>c.ref&&!c.with_team)}
-      <button type="button" disabled={working} aria-expanded={asked} on:click={()=>{asked=!asked;progress='';}}>{asked?'Close options':'Take over phone call'}</button>
+      <button type="button" disabled={working} aria-expanded={asked} on:click={choose}>{asked?'Close options':'Take over phone call'}</button>
     {:else}
       <button type="button" class="take" aria-disabled="true" aria-describedby="phone-calls-detail" on:click={()=>{asked=true;}}>Take over phone call</button>
     {/if}

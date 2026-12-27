@@ -60,6 +60,10 @@ V7 verifies the selected inbound call with Twilio before redirecting it.
 - **Answer in browser** needs HTTPS, microphone permission and a server-side
   Voice SDK key. Stay on Home and use Mute or End call. Leaving can disconnect you.
   The incoming-only device registers before V7 asks Twilio to switch the call.
+  Microphone and Twilio access apply only to a page loaded at Home, so opening the
+  choices after moving there from another screen reloads Home once.
+- A refused takeover says why and leaves the call with the AI. The log line is
+  `PHONE_TAKEOVER outcome=refused reason=...`.
 - Transfers replace AI playback, can incur provider charges, ring for 20 seconds
   and have a 15-minute connection limit. If nobody answers, a caller still on
   the line can leave a message. An uncertain redirect is never retried automatically.
