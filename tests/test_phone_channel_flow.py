@@ -100,7 +100,7 @@ def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured, repl
 def test_transcript_that_exceeds_the_queue_limit_gets_a_safe_handoff(client, app, configured):
     gather = _next_path(phone(client, app), 'Gather')
 
-    result = phone(client, app, gather, SpeechResult='é'*3900)
+    result = phone(client, app, gather, SpeechResult='Ã©'*3900)
 
     assert result.status_code == 200
     assert phone_copy('en-GB', 'unavailable') in result.text
@@ -137,6 +137,8 @@ def test_signed_continuations_are_bound_to_the_original_business_number(client, 
 def test_replayed_turn_cannot_reinterpret_a_saved_review_message(client, app, configured):
     gather = _next_path(phone(client, app), 'Gather')
     retry = phone(client, app, gather, SpeechResult='Hard to hear', Confidence='0.2')
+    gather = _next_path(retry, 'Gather')
+    retry = phone(client, app, gather, SpeechResult='Still unclear', Confidence='0.2')
     gather = _next_path(retry, 'Gather')
     first = phone(client, app, gather, SpeechResult='Please call me', Confidence='0.3')
     replay = phone(client, app, gather, SpeechResult='Opening hours?', Confidence='0.9')
@@ -237,18 +239,15 @@ def test_silence_warns_before_a_bounded_normal_close(client, app, configured, mo
 def test_unclear_twice_then_clear_stays_on_the_line(client, app, configured, monkeypatch):
     first = _next_path(phone(client, app), 'Gather')
     retry = phone(client, app, first, SpeechResult='Hard to hear', Confidence='0.3')
-    saved = phone(client, app, _next_path(retry, 'Gather'), SpeechResult='Noise', Confidence='0.4')
-    assert 'saved for the team' in saved.text
-    assert ElementTree.fromstring(saved.data).find('Hangup') is None
-    assert channel_worker.process_one(configured, 'EXAMPLE')
-    unclear, = operations.listing('EXAMPLE')
-    assert unclear['error_code'] == 'call_transcript_unclear'
-    result = phone(client, app, _next_path(saved, 'Gather'), SpeechResult='When do you open?', Confidence='0.96')
+    again = phone(client, app, _next_path(retry, 'Gather'), SpeechResult='Noise', Confidence='0.4')
+    assert 'saved for the team' not in again.text
+    assert not operations.listing('EXAMPLE')
+    result = phone(client, app, _next_path(again, 'Gather'), SpeechResult='When do you open?', Confidence='0.96')
     fake_answer(monkeypatch, configured)
     assert channel_worker.process_one(configured, 'EXAMPLE')
     spoken = phone(client, app, _next_path(result, 'Redirect'))
     assert 'starting price' in spoken.text
-    assert len(operations.listing('EXAMPLE')) == 2
+    assert len(operations.listing('EXAMPLE')) == 1
 
 
 def test_hold_and_connection_check_allow_another_question(client, app, configured):
@@ -349,3 +348,21 @@ def test_spoken_transfer_request_dials_team_immediately(client, app, configured)
     root = ElementTree.fromstring(transfer.data)
     number = root.find('Dial/Number')
     assert number is not None and number.text == '+447700900555'
+
+
+def test_unknown_phone_question_clarifies_once_before_review(client, app, configured, monkeypatch):
+    runtime = configured.for_tenant('EXAMPLE')
+    monkeypatch.setattr(runtime.handler, 'handle', lambda *args, **kwargs: {
+        'intent': 'unknown', 'reply': 'Unverified draft'
+    })
+    response = phone(client, app)
+    for turn in (1, 2):
+        result = phone(client, app, _next_path(response, 'Gather'),
+                       SpeechResult='Is the other option available?', Confidence='0.97')
+        assert channel_worker.process_one(configured, 'EXAMPLE')
+        response = phone(client, app, _next_path(result, 'Redirect'))
+        assert 'Unverified draft' not in response.text
+        assert ('which product or service' in response.text) == (turn == 1)
+        assert ('saved for the team' in response.text) == (turn == 2)
+        jobs = operations.listing('EXAMPLE')
+        assert sum(job['state'] == 'needs_review' for job in jobs) == turn - 1

@@ -683,7 +683,7 @@ def phone_turn():
     if (type(turn) is not int or not 1 <= turn <= channels.MAX_CALL_TURNS or len(text) > 4000 or '\x00' in text
             or type(silence) is not int or not 0 <= silence <= 2 or type(handoff) is not bool
             or type(repairs) is not int or not 0 <= repairs <= 2
-            or type(unclear) is not int or not 0 <= unclear <= 1
+            or type(unclear) is not int or not 0 <= unclear <= 2
             or digits and text):
         abort(400)
     config = g.phone_settings
@@ -748,10 +748,10 @@ def phone_turn():
     goodbye = not handoff and call_mode == 'automatic' and _is_spoken_goodbye(text)
     if goodbye and score is not None and score < 0.8:
         low_confidence = True
-    if low_confidence and unclear == 0:
+    if low_confidence and unclear < (2 if automatic else 1):
         record(call.tenant, 'phone', call.sid + ':unclear:' + str(turn), 'clarification_requested')
-        _gather(response, call, turn, language, phone_copy(language, 'unclear', handover=offer),
-                call_mode=call_mode, handoff=handoff, unclear=1, repairs=repairs, previous=proof.get('previous'))
+        _gather(response, call, turn, language, phone_copy(language, 'try_again' if unclear else 'unclear', handover=offer),
+                call_mode=call_mode, handoff=handoff, unclear=unclear+1, repairs=repairs, previous=proof.get('previous'))
         return _xml(response)
     if not handoff and call_mode == 'automatic' and not low_confidence:
         if goodbye:

@@ -14,23 +14,26 @@ def gather_path(response):
     return ElementTree.fromstring(response.data).find('Gather').attrib['action']
 
 
-def test_unclear_speech_retries_once_then_saves_for_review_without_ai(client, app, configured, monkeypatch):
+def test_unclear_speech_retries_twice_then_saves_for_review_without_ai(client, app, configured, monkeypatch):
     path = gather_path(phone(client, app))
     retry = phone(client, app, path, SpeechResult='Unclear first words', Confidence='0.21')
     assert phone_copy('en-GB', 'unclear') in retry.text
     assert not operations.listing('EXAMPLE')
     path = gather_path(retry)
     response = phone(client, app, path, SpeechResult='Unclear second words', Confidence='0.3')
+    assert not operations.listing('EXAMPLE')
+    path = gather_path(response)
+    response = phone(client, app, path, SpeechResult='Unclear last words', Confidence='0.3')
     assert 'saved for the team' in response.text
     monkeypatch.setattr(channel_worker, '_answer', lambda *_: pytest.fail('Unclear speech must not invoke AI'))
     channel_worker.process_one(configured, 'EXAMPLE')
     job = operations.listing('EXAMPLE')[0]
     assert job['state'] == 'needs_review'
     assert job['error_code'] == 'call_transcript_unclear'
-    assert job['payload']['text'] == 'Unclear second words'
+    assert job['payload']['text'] == 'Unclear last words'
     assert not job['payload'].get('phone_reply_verified')
     # A provider retry is acknowledged without creating a second operation.
-    phone(client, app, path, SpeechResult='Unclear second words', Confidence='0.3')
+    phone(client, app, path, SpeechResult='Unclear last words', Confidence='0.3')
     assert len(operations.listing('EXAMPLE')) == 1
     assert not operations.listing('OTHER')
 
@@ -83,7 +86,7 @@ def test_clear_repeat_can_continue_automatic_conversation(client, app, configure
     assert job['payload']['transcript_needs_review'] is False
 
 
-@pytest.mark.parametrize('unclear', [True, 2, '1'])
+@pytest.mark.parametrize('unclear', [True, 3, '1'])
 def test_invalid_signed_retry_state_cannot_bypass_validation(client, app, configured, unclear):
     from routes.business_channel_routes import _phone_signer
     from tests.test_business_channel_providers import CALL

@@ -200,6 +200,8 @@ def _answer(container, job, text, *, phone_preview=False):
     metadata = {'request_id': rid, 'source': 'console_test' if preview else 'business_channel',
                 'preview_channel': channel if preview else None}
     if channel == 'phone' and not preview and 'created' in job:
+        if (job.get('payload') or {}).get('clarifying_price'):
+            metadata['clarifying_price'] = True
         metadata['phone_created'] = job['created']
         metadata['phone_prior'] = (job.get('payload') or {}).get('phone_prior', {})
     result = runtime.handler.handle(text, tenant=tenant, session_id=job['conversation_id'],
@@ -251,6 +253,18 @@ def _answer(container, job, text, *, phone_preview=False):
             r"(?:book|reserve|change|update|switch|pay) (?:me|us|it|my|our|the|a|an|that|this)|"
             r"(?:am i|are we) (?:paying|charged)|(?:do i|do we) (?:pay|owe))\b",
             text, re.I))
+        # Only a fixed public prompt may replace an unverified answer.
+        # Keep explicit staff requests and protected actions on their normal path.
+        agent = result.get('agent') or {}
+        unknown = result.get('intent') in ('unknown', 'out_of_scope')
+        if (not preview and 'created' in job and isinstance(result.get('intent'), str)
+                and not sensitive and not result.get('_phone_needs_human')
+                and (unknown or (not routine and not needs_team(result)))
+                and not agent.get('requested_action') and agent.get('next_action') != 'request_handoff'
+                and not result.get('actions') and not re.search(
+                    r'\b(?:human|person|staff|team|agent|operator|manager|callback|call me|complaint|emergency)\b',
+                    text, re.I)):
+            job['can_clarify'] = True
         return answer, (routine and not sensitive and not result.get('_phone_needs_human')
                         and len(answer) <= 1400 and not needs_team(result))
     if job.get('payload', {}).get('inbox_id'):
@@ -444,6 +458,16 @@ def process_one(container, tenant, *, lane='all'):
         # change must take effect before a reply is sent or spoken.
         enabled = channels.active(container.storage, tenant, channel)
         latest = channels.settings(container.storage, tenant)[channel]
+        if (channel == 'phone' and job.get('can_clarify')
+                and not payload.get('already_asked') and latest['language'].startswith('en')
+                and 0 < payload.get('turn', 0) < latest['turn_limit']):
+            if re.search(r'\b(?:price|pricing|cost|charge|how much|free|fee|fees)\b', text, re.I):
+                payload['asked_price'] = True
+                answer = "I can't verify that price. Which service or option should I check?"
+            else:
+                answer = "Could you say which product or service you mean and what you'd like to know?"
+            payload['asked_for_detail'] = True
+            routine = True
         automatic = (enabled and current['mode'] == latest['mode'] == payload.get('mode_at_intake') == 'automatic'
                      and routine and channels.bindings(channel).get(payload['recipient']) == tenant)
         if channel == 'email':

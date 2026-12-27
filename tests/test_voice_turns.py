@@ -98,13 +98,15 @@ def test_interruptible_answer_duplicate_and_stale_poll(client, app, configured, 
     assert 'Please say' in gather(leave).findtext('Say/prosody')
 
 
-def test_noise_clarifies_once_and_review_first_never_quotes(client, app, configured, monkeypatch):
+def test_noise_clarifies_twice_and_review_first_never_quotes(client, app, configured, monkeypatch):
     from tests.test_phone_channel_flow import _change_mode
     monkeypatch.setattr(subscriptions, 'internal_business', lambda tenant: True)
     first = gather(phone(client, app))
     assert first.get('language') == 'en-GB' and 'per month' in first.get('hints')
     retry = phone(client, app, first.get('action'), SpeechResult='Ayesha Khan monthly pricing', Confidence='0.58')
     assert 'say it again' in retry.text and not operations.listing('EXAMPLE')
+    retry = phone(client, app, gather(retry).get('action'), SpeechResult='Monthly pricing', Confidence='0.58')
+    assert 'Starter' not in retry.text and not operations.listing('EXAMPLE')
     held = phone(client, app, gather(retry).get('action'), SpeechResult='Monthly pricing', Confidence='0.58')
     assert 'saved for the team' in held.text and 'Starter' not in held.text
     _change_mode(configured, 'review')
