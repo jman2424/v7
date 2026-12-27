@@ -20,7 +20,7 @@ import logging
 import re
 from dataclasses import dataclass, replace
 from contextlib import nullcontext
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from handlers.handler_v5 import MessageHandlerV5
 from handlers.handler_v6 import MessageHandlerV6
@@ -46,7 +46,6 @@ _NEAREST_BRANCH_PAT = re.compile(
 )
 
 _POSTCODE_FULL_IN_TEXT = re.compile(r"\b([A-Z]{1,2}\d{1,2}[A-Z]?)\s*(\d[A-Z]{2})\b", re.I)
-_POSTCODE_OUTWARD_STANDALONE = re.compile(r"^\s*([A-Z]{1,2}\d{1,2}[A-Z]?)\s*$", re.I)
 
 _FULL_LIST_PAT = re.compile(
     r"\b(full|all|everything|entire|whole)\b.*\b(products?|items?|list|catalog|catalogue|range)\b",
@@ -68,22 +67,6 @@ _GREETINGS = {
 def _collapse_spaces(s: str) -> str:
     return _RE_MULTI_SPACE.sub(" ", (s or "")).strip()
 
-
-def _extract_postcode_anywhere(text: str) -> Optional[str]:
-    if not text:
-        return None
-    s = text.strip().upper()
-
-    m = _POSTCODE_FULL_IN_TEXT.search(s)
-    if m:
-        return f"{m.group(1)} {m.group(2)}"
-
-    m2 = _POSTCODE_OUTWARD_STANDALONE.match(s)
-    if m2:
-        return m2.group(1)
-
-    compact = re.sub(r"[^A-Z0-9]", "", s)
-    return normalize_postcode(compact)
 
 
 def _maybe_normalize_postcode_for_dispatch(user_text: str) -> str:
@@ -132,17 +115,6 @@ def _looks_like_noise(text: str) -> bool:
         return True
 
     return False
-
-
-def _safe_list_strings(values: Any, limit: int = 12) -> List[str]:
-    out: List[str] = []
-    if not isinstance(values, list):
-        return out
-    for v in values[:limit]:
-        s = str(v).strip()
-        if s:
-            out.append(s)
-    return out
 
 
 @dataclass

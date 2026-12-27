@@ -24,7 +24,6 @@ ignore = ["E501", "E701", "E702", "E731", "E741", "F401", "F841"]
 "scripts/*.py" = ["E402"]
 "tests/conftest.py" = ["E402"]
 "service/mcp_tools.py" = ["E402"]
-"connectors/billing.py" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -5,7 +5,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from service.sales_playbook import offering_terms
-from service.tenant_sales_context import discovery_question
+from service.tenant_sales_context import conversation_scope, discovery_question
 from service.reply_formatting import catalogue_reply_items, readable_reply
 
 
@@ -126,15 +126,7 @@ class RendererV7:
         return self._polish(base, facts)
 
     def _business_scope(self) -> str:
-        focus = str(self.business_context.get("business_focus") or "").strip()
-        if focus:
-            return focus
-        categories = self.business_context.get("categories") or []
-        if isinstance(categories, list):
-            labels = [str(category).strip() for category in categories[:3] if str(category).strip()]
-            if labels:
-                return ", ".join(labels)
-        return self.offering_plural
+        return conversation_scope(self.business_context, self.offering_plural)
 
     def _discovery_question(self) -> str:
         return discovery_question(self.business_context, self.offering_singular, self.offering_plural)

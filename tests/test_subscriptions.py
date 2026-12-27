@@ -404,3 +404,15 @@ def test_complimentary_grant_can_be_revoked_without_touching_invoices(client):
     assert subscriptions.complimentary_plan('EXAMPLE') is None
     with subscriptions.connection('EXAMPLE') as db:
         assert db.execute("SELECT COUNT(*) n FROM billing_invoices WHERE tenant=?",('EXAMPLE',)).fetchone()['n'] == 0
+
+
+@pytest.mark.parametrize("provider", ["paddle", "unknown"])
+def test_unsupported_billing_never_uses_stripe(monkeypatch, provider):
+    monkeypatch.setenv("BILLING_PROVIDER", provider)
+    monkeypatch.setenv("STRIPE_API_KEY", "offline")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "offline")
+    client = BillingClient.from_env()
+    assert not client.api_key and not client.webhook_secret
+    assert not client.verify_webhook({}, b"{}")
+    with pytest.raises(ValueError, match="stripe_not_configured"):
+        client.stripe_request("GET", "/v1/customers")

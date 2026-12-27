@@ -247,7 +247,7 @@ Adapters for external providers.
 
 | Module | Purpose |
 |---|---|
-| `connectors/billing.py` | Billing connector (Stripe / Paddle). |
+| `connectors/billing.py` | Stripe requests and signed webhook verification. |
 | `connectors/business_email.py` | Bounded Resend transport; no redirects, attachments or caller-chosen hosts. |
 | `connectors/owner_channels.py` | Verify customer-owned Twilio routes and Resend domains against fixed provider APIs. |
 | `connectors/phone_draco.py` | Optional Cloudflare Aura-2 speech with short-lived Twilio media clips. |
