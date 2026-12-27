@@ -516,6 +516,8 @@ class MessageHandlerV7:
                 if channel == 'phone':
                     from service.phone_general_question import owner_turn
                     spoken_answer, details, service = owner_turn(self, user_text, sess)
+                    if not spoken_answer and not service and (getattr(ctx, 'metadata', None) or {}).get('clarifying_price'):
+                        service = priced_service(self, 'price of ' + user_text, None)
                     if spoken_answer:
                         return self._wrap_reply(request_id=request_id, t0=t0, reply=spoken_answer,
                             intent='faq', plan=None, facts={'source': 'phone_public_info', **details}, entities={}, items=[])

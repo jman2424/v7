@@ -95,17 +95,22 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
         from service import subscriptions
         from service.phone_general_question import instant_turn
         previous = {}
-        if payload.get('turn', 1) > 1 and subscriptions.internal_business(tenant):
+        if payload.get('turn', 1) > 1:
             prior = hashlib.sha256(f"phone\0{payload['call']}:{payload['turn']-1}".encode()).hexdigest()
             with connection(tenant) as db:
-                row = db.execute("SELECT payload FROM business_operations WHERE tenant=? AND channel='phone' "
+                row = db.execute("SELECT payload,reply FROM business_operations WHERE tenant=? AND channel='phone' "
                                  "AND event_key=? AND conversation_id=? AND source_address=? "
                                  "AND state='completed' AND error_code=''",
                                  (tenant, prior, conversation_id, source_address)).fetchone()
             if row:
                 saved = json.loads(row['payload'])
                 if saved.get('phone_reply_verified') is True and saved.get('recipient') == payload.get('recipient'):
-                    previous = saved
+                    if subscriptions.internal_business(tenant):
+                        previous = saved
+                    if saved.get('asked_for_detail') or (row['reply'] or '').rstrip().endswith('?'):
+                        payload = {**payload, 'already_asked': True}
+                        if saved.get('asked_price'):
+                            payload['clarifying_price'] = True
         reply, payload = instant_turn(tenant, payload, previous, load_faq=load_faq)
     encoded = json.dumps(payload, allow_nan=False, separators=(',', ':'))
     if len(encoded.encode()) > 20000:

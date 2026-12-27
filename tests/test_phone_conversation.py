@@ -171,7 +171,8 @@ def test_spoken_service_list_and_unknown_service(calls, service_owner):
     assert 'Annual Inspection' in ask('What do you offer?')
     assert '72' in ask('Annual inspection')
     assert '105' in ask('How much do you charge for a filter replacement?')
-    ask('How much do you charge for a roof survey?', review=True)
+    assert 'verify that price' in ask('How much do you charge for a roof survey?')
+    assert '72' in ask('Annual inspection')
 
 
 def test_public_faq_paraphrases_do_not_authorise_private_actions(calls, service_owner):
@@ -220,7 +221,7 @@ def test_safe_policy_topics_remain_distinct_and_public(calls, service_owner):
     assert 'weekdays' in ask('Do you provide mobile fitting?')
     assert 'Quotations are free' in ask('Are your quotes free?')
     assert 'fee' in ask('Do you do estimates?')
-    ask('Are estimates free?', review=True)
+    assert 'verify that price' in ask('Are estimates free?')
     ask('Do you offer refunds?', review=True)
     ask('Give me a quote for my car', review=True)
 

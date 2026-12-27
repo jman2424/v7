@@ -262,7 +262,7 @@ def test_phone_opening_barge_in_pricing_and_non_hangup_fallback_with_trace_corre
         unclear_xml = ET.fromstring(unclear_resp.data)
         assert unclear_xml.find("Gather") is not None
 
-        # 4. Worker fallback holds for review and keeps caller in Gather (no unexpected hangup).
+        # 4. Worker fallback asks for detail and keeps caller in Gather (no unexpected hangup).
         turn_resp = phone(client, app, price_xml.find("Gather").get("action"), SpeechResult="Can you build a custom enterprise ERP?", Confidence="0.95")
         turn_rid = turn_resp.headers["X-Request-ID"]
         poll_url = ET.fromstring(turn_resp.data).findtext("Redirect")
@@ -272,7 +272,7 @@ def test_phone_opening_barge_in_pricing_and_non_hangup_fallback_with_trace_corre
         assert fallback_resp.status_code == 200
         fb_xml = ET.fromstring(fallback_resp.data)
         assert fb_xml.find("Gather") is not None
-        assert "saved for the team" in fallback_resp.text
+        assert "which product or service" in fallback_resp.text and "saved for the team" not in fallback_resp.text
 
     traces = _parse_traces(caplog)
     # Worker trace must correlate back to the originating HTTP turn request_id.
