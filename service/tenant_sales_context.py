@@ -114,18 +114,17 @@ def planning_business_context(context: Any, message: str) -> Dict[str, Any]:
     return result
 
 
-def conversation_scope(context: Dict[str, Any], plural: str) -> str:
-    """Choose the most useful configured description without inventing claims."""
-    focus = _text(context.get("business_focus"), 240)
+def conversation_scope(context: Dict[str, Any], fallback: str) -> str:
+    """Prefer the configured focus, then the first three category labels."""
+    focus = str(context.get("business_focus") or "").strip()
     if focus:
         return focus
-    about = _text(context.get("about"), 320)
-    if about:
-        return about
-    categories = _string_list(context.get("categories"), limit=3, item_maximum=80)
-    if categories:
-        return f"{', '.join(categories)} and other {plural}"
-    return plural
+    categories = context.get("categories")
+    if isinstance(categories, list):
+        labels = [str(item).strip() for item in categories[:3] if str(item).strip()]
+        if labels:
+            return ", ".join(labels)
+    return fallback
 
 
 def discovery_question(context: Dict[str, Any], singular: str, plural: str) -> str:

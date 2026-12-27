@@ -7,7 +7,6 @@ READ = re.compile(r"""(?:getenv|environ\.get|_get|_env_int|_env_float|_env)\(\s*
 # Set by the host, by the app itself, or deliberately unsupported in deployments.
 INTERNAL = {
     "RENDER", "RENDER_EXTERNAL_HOSTNAME", "V7_PRELOAD_MASTER_PID", "GITHUB_WORKSPACE", "FLASK_DEBUG",
-    "PADDLE_API_KEY", "PADDLE_API_BASE", "PADDLE_WEBHOOK_SECRET",
 }
 
 

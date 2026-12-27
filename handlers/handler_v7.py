@@ -18,7 +18,7 @@ from handlers.v7_catalog_helpers import (
     post_filter_items as _post_filter_items_helper,
     public_product_facts as _public_product_facts,
 )
-from service.tenant_sales_context import build_tenant_sales_context, discovery_question
+from service.tenant_sales_context import conversation_scope, build_tenant_sales_context, discovery_question
 from service.validators import normalize_phone
 
 logger = logging.getLogger("handler_v7")
@@ -1486,19 +1486,11 @@ class MessageHandlerV7:
         return "sales assistant for this business"
 
     def _business_scope(self) -> str:
-        focus = str(self.sales_context.get("business_focus") or "").strip()
-        if focus:
-            return focus
-        categories = self.sales_context.get("categories") or []
-        if isinstance(categories, list):
-            labels = [str(category).strip() for category in categories[:3] if str(category).strip()]
-            if labels:
-                return ", ".join(labels)
-        if self.offering_singular == "product":
-            return "products, pricing, delivery, and branch details"
-        if self.offering_singular == "service":
-            return "services, availability, and business details"
-        return "offerings, availability, and business details"
+        fallback = {
+            "product": "products, pricing, delivery, and branch details",
+            "service": "services, availability, and business details",
+        }.get(self.offering_singular, "offerings, availability, and business details")
+        return conversation_scope(self.sales_context, fallback)
 
     def _opening_question(self) -> str:
         goal = str(self.sales_playbook.get("primary_goal") or "drive_sales")
@@ -2784,15 +2776,6 @@ class MessageHandlerV7:
                 self.logger.info("%s | %s | %s", rid, msg, self._compact(fields))
             else:
                 logger.info("%s | %s | %s", rid, msg, self._compact(fields))
-        except Exception:
-            pass
-
-    def _debug(self, rid: str, msg: str, **fields: Any) -> None:
-        try:
-            if self.logger:
-                self.logger.debug("%s | %s | %s", rid, msg, self._compact(fields))
-            else:
-                logger.debug("%s | %s | %s", rid, msg, self._compact(fields))
         except Exception:
             pass
 

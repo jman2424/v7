@@ -62,8 +62,7 @@ Verified against the code in December 2026. Remove an entry when it is resolved.
   account that already exists and has linked the provider. A new user registers with
   email first. This is deliberate: it prevents takeover through a matching email and
   keeps manual business approval in the path.
-- **Stripe is the only supported billing provider.** `connectors/billing.py` contains
-  an untested Paddle branch.
+- **Stripe is the only supported billing provider.**
 - **Legacy `halal_certified` profile field.** Still accepted for existing tenants;
   new certifications belong in `certifications`.
 

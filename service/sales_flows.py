@@ -122,23 +122,6 @@ class SalesFlows:
             # Never break chatbot flow if something goes wrong
             return []
 
-    def basket_upsell(
-        self,
-        basket_skus: List[str],
-        *,
-        limit: int = 4,
-    ) -> List[Dict[str, Any]]:
-        """
-        Very naive upsell: just call related_products with no extra info for now.
-        You can later:
-        - Look at basket_skus and infer matching tags.
-        - Exclude SKUs already in basket.
-        """
-        try:
-            return self.related_products(limit=limit)
-        except Exception:
-            return []
-
     # --- Internal helpers ---
 
     def _to_dict(self, item: Any) -> Dict[str, Any]:
