@@ -2,18 +2,20 @@
   import {onMount} from 'svelte';
   import {base} from './consoleBase';
   import ChannelIcon from './ChannelIcon.svelte';
-  import {TAKEOVER_HASH,loadedForVoice,phoneCallState,refusalText,voiceErrorText,type ActiveCalls} from './phoneTakeover';
+  import {TAKEOVER_HASH,followCall,sharedMicrophone,loadedForVoice,phoneCallState,refusalText,voiceErrorText,type ActiveCalls} from './phoneTakeover';
   export let tenant:string;
   export let csrf='';
   let progress='', working=false, muted=false;
   let device:import('@twilio/voice-sdk').Device|undefined;
   let voice:import('@twilio/voice-sdk').Call|undefined;
   let watch:ReturnType<typeof setTimeout>;
+  let microphone:MediaStream|undefined;
   function release(){
     clearTimeout(watch);
     const active=device;
     device=undefined;voice=undefined;muted=false;working=false;
     active?.destroy();
+    microphone?.getTracks().forEach(track=>track.stop());microphone=undefined;
   }
   class Refused extends Error {}
   /** Opening the choices reloads Home once when this page was reached without microphone access. */
@@ -42,22 +44,25 @@
       if(mode==='browser'){
         progress='Allow microphone access to answer here.';
         const mic=await navigator.mediaDevices.getUserMedia({audio:true}).catch(()=>{throw new Refused('Microphone access is blocked. Allow it for this site in your browser, then try again. Nothing was changed.');});
-        mic.getTracks().forEach(track=>track.stop());
+        if(lifetime.signal.aborted){mic.getTracks().forEach(track=>track.stop());return;}
+        microphone=mic;
         const {Device}=await import('@twilio/voice-sdk');
         const setup=await api(ref,{mode:'prepare'});
         if(lifetime.signal.aborted)return;
         ticket=setup.ticket;
-        const receiver=new Device(setup.token,{closeProtection:true});
+        const receiver=new Device(setup.token,{closeProtection:true,
+          getUserMedia:sharedMicrophone(mic,constraints=>navigator.mediaDevices.getUserMedia(constraints))} as import('@twilio/voice-sdk').Device.Options);
         device=receiver;
         // The call is answered as it arrives, so it needs no ringtone.
         receiver.audio?.incoming(false);
         receiver.on('incoming',call=>{
           if(!requested||receiver!==device||voice){call.reject();return;}
           voice=call;
-          call.on('accept',()=>{clearTimeout(watch);progress='Connected in this browser. Stay on Home.';});
-          for(const event of ['disconnect','cancel','error','reject']){
-            call.on(event,()=>{if(receiver===device){progress='Browser call ended.';release();}});
-          }
+          followCall(call,{
+            connected:()=>{clearTimeout(watch);progress='Connected in this browser. Stay on Home.';},
+            reconnecting:()=>{progress='The connection dropped. Reconnecting…';},
+            ended:text=>{if(receiver===device){progress=text;release();}},
+          });
           call.accept();
         });
         receiver.on('error',failure=>{if(receiver===device&&!voice){progress=requested?'The browser lost its connection to Twilio. Check the call before trying again.':voiceErrorText(failure?.code);release();}});
@@ -152,7 +157,7 @@
   </div>
   <div class="actions">
     {#if failed}<button type="button" class="plain" disabled={busy} on:click={load}>{busy?'Checking…':'Check again'}</button>
-    {:else if call}<a class="plain" href={messagesHref+'#thread-'+call.ref}>Open the call</a>
+    {:else if call}<a class="plain" target={voice?'_blank':undefined} href={messagesHref+'#thread-'+call.ref}>Open the call</a>
     {:else if data?.phone==='off'&&phoneHref}<a class="plain" href={phoneHref}>Phone settings</a>{/if}
     {#if voice}
       <button type="button" on:click={()=>{muted=!muted;voice?.mute(muted);}}>{muted?'Unmute':'Mute'}</button>
