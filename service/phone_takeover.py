@@ -16,6 +16,11 @@ from service.conversation_views import conversation_ref
 from service.phone_quality import _client
 
 
+# Safe to show: none of these carries caller, account or provider detail.
+REASONS = {'inactive', 'disabled', 'device_unavailable', 'expired_device', 'wrong_device', 'unsafe_destination',
+           'no_message_capacity', 'already_transferred', 'line_changed', 'call_turn_limit', 'channel_daily_limit'}
+
+
 def credentials(tenant, number):
     if channels.bindings('phone').get(number) != tenant:
         raise ValueError('line_changed')
@@ -53,7 +58,8 @@ def _selected(tenant, ref):
     from service.analytics_db import _norm_tenant
     secret = current_app.secret_key
     scoped = _norm_tenant(tenant)
-    if not any(c['ref'] == ref and not c['with_team'] for c in inbox.active_calls(tenant, secret)):
+    live = {c['ref'] for c in inbox.active_calls(tenant, secret) if not c['with_team']}
+    if not live:
         raise ValueError('inactive')
     for number, owner in channels.bindings('phone').items():
         if owner != tenant:
@@ -64,8 +70,11 @@ def _selected(tenant, ref):
             if (leg.account_sid != account or leg.to != number or leg.direction != 'inbound'
                     or leg.status != 'in-progress' or leg.parent_call_sid):
                 continue
-            if ref in (conversation_ref(scoped, 'phone', 'phone:' + leg.sid, secret),
-                       conversation_ref(scoped, 'call', key(tenant, 'phone', leg.sid), secret)):
+            # A call is listed under a new reference once its first words are saved,
+            # so the one chosen moments ago may no longer be the one that is live.
+            names = {conversation_ref(scoped, 'phone', 'phone:' + leg.sid, secret),
+                     conversation_ref(scoped, 'call', key(tenant, 'phone', leg.sid), secret)}
+            if ref in names and names & live:
                 return client, leg
     raise ValueError('inactive')
 

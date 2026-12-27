@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 import pytest
 from twilio.rest.api.v2010.account.call import CallInstance
 
-from service import business_channels, phone_takeover
+from service import business_channels, business_operations, phone_takeover
 from tests.test_business_channel_providers import ACCOUNT, CALL, phone, configured as _configured
 from tests.test_inbox import active
 from tests.test_owner_console import sign_in
@@ -89,3 +89,31 @@ def test_home_voice_permissions_only_when_configured(client, monkeypatch):
     assert 'wss://voice-js.roaming.twilio.com' in home.headers['Content-Security-Policy']
     assert 'microphone=(self)' in home.headers['Permissions-Policy']
     assert 'voice-js' not in client.get('/console/profile').headers['Content-Security-Policy']
+
+
+def _caller_speaks():
+    """The first saved words turn a wordless call into a conversation with its own reference."""
+    business_operations.enqueue('EXAMPLE', 'phone', CALL + ':1', 'phone:' + CALL, '+447700900002',
+                                {'recipient': '+447700900001', 'call': CALL, 'turn': 1, 'text': 'Hello'}, daily_limit=100)
+
+
+def test_takeover_survives_the_caller_speaking_after_the_call_was_listed(client, line):
+    url, leg, updates = line
+    before = active(client)['calls'][0]['ref']
+    ticket = client.post(url, json={'mode': 'prepare'}).json['ticket']
+    _caller_speaks()
+    assert active(client)['calls'][0]['ref'] != before
+    result = client.post(url, json={'mode': 'browser', 'ticket': ticket})
+    assert result.status_code == 200 and len(updates) == 1
+
+
+def test_refusals_name_a_safe_reason(client, line):
+    url, leg, updates = line
+    leg.status = 'completed'
+    refused = client.post(url, json={'mode': 'number'})
+    assert refused.status_code == 409 and refused.json == {'error': 'takeover_unavailable', 'reason': 'inactive'}
+    leg.status = 'in-progress'
+    assert client.post(url, json={'mode': 'browser', 'ticket': 'bad'}).json['reason'] == 'expired_device'
+    assert client.post(url, json={'mode': 'number'}).status_code == 200
+    assert client.post(url, json={'mode': 'number'}).json['reason'] in ('inactive', 'already_transferred')
+    assert len(updates) == 1
