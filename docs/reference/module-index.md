@@ -113,6 +113,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/business_imports.py` | Read an uploaded CSV file or JSON bundle into plain rows; validation happens later. |
 | `service/business_management.py` | Reusable catalogue and offer operations; no MCP or HTTP business logic. |
 | `service/business_operations.py` | Durable tenant-scoped inbox, draft approval and confirmed action outcomes. |
+| `service/business_perspective.py` | Tenant-specific interpretation hints. Never an authority for facts or actions. |
 | `service/business_read_cache.py` | Version-checked public business snapshots, never authentication/billing state. |
 | `service/business_retention.py` | Thirty days of kept data after a subscription ends, then a platform review; nothing is deleted automatically. |
 | `service/business_sync.py` | Plan, review, apply and undo business-information changes from imports and connected sources. |

@@ -135,6 +135,10 @@ def discovery_question(context: Dict[str, Any], singular: str, plural: str) -> s
         choices = ", ".join(categories)
         return f"What are you looking for - {choices}, or something else?"
 
+    from service.business_perspective import opening
+    question = opening(context)
+    if question:
+        return question
     ideal_customer = _text(context.get("ideal_customer"), 160)
     if ideal_customer:
         return f"What would you like help achieving with this {singular}?"

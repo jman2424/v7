@@ -264,7 +264,9 @@ def _answer(container, job, text, *, phone_preview=False):
                 and not result.get('actions') and not re.search(
                     r'\b(?:human|person|staff|team|agent|operator|manager|callback|call me|complaint|emergency)\b',
                     text, re.I)):
-            job['can_clarify'] = True
+            from service.business_perspective import opening
+            job['clarification'] = opening(getattr(public_runtime(), 'sales_context', None)) or (
+                "Could you say which product or service you mean and what you'd like to know?")
         return answer, (routine and not sensitive and not result.get('_phone_needs_human')
                         and len(answer) <= 1400 and not needs_team(result))
     if job.get('payload', {}).get('inbox_id'):
@@ -458,7 +460,7 @@ def process_one(container, tenant, *, lane='all'):
         # change must take effect before a reply is sent or spoken.
         enabled = channels.active(container.storage, tenant, channel)
         latest = channels.settings(container.storage, tenant)[channel]
-        if (channel == 'phone' and job.get('can_clarify')
+        if (channel == 'phone' and job.get('clarification')
                 and not payload.get('already_asked') and latest['language'].startswith('en')
                 and 0 < payload.get('turn', 0) < latest['turn_limit']):
             if re.search(r'\b(?:price|pricing|cost|charge|how much|free|fee|fees)\b', text, re.I):
@@ -467,7 +469,7 @@ def process_one(container, tenant, *, lane='all'):
             elif re.search(r"\b(?:do you|can you|are you) (?:service|offer|install|repair|provide)\b", text, re.I):
                 answer = "I can't confirm availability. Is there a specific service name I can check?"
             else:
-                answer = "Could you say which product or service you mean and what you'd like to know?"
+                answer = job['clarification']
             payload['asked_for_detail'] = True
             routine = True
         automatic = (enabled and current['mode'] == latest['mode'] == payload.get('mode_at_intake') == 'automatic'
