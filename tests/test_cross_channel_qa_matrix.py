@@ -545,8 +545,9 @@ def test_missing_fact_offer_verb_not_misclassified_as_promotions(qa_env):
     wa_reply = qa_env.wa_conversation("NORTHSIDE", [question], sender="447700910401")[0]
     phone_reply = qa_env.phone_conversation("NORTHSIDE", [question])[0]
 
-    # Phone safely defers to team review without fabricating Sunday/oil-boiler availability.
-    assert "saved for the team" in phone_reply.lower()
+    # Phone asks for detail without fabricating Sunday/oil-boiler availability.
+    assert "confirm availability" in phone_reply.lower() and "?" in phone_reply
+    assert "saved for the team" not in phone_reply.lower()
     assert "oil" not in phone_reply.lower() and "sunday" not in phone_reply.lower()
 
     # Widget and WhatsApp must not treat the verb 'offer' as a discounts/promotions query.
@@ -563,7 +564,8 @@ def test_missing_fact_unlisted_service_does_not_pitch_unrelated_catalog(qa_env):
     wa_reply = qa_env.wa_conversation("NORTHSIDE", [question], sender="447700910411")[0]
     phone_reply = qa_env.phone_conversation("NORTHSIDE", [question])[0]
 
-    assert "saved for the team" in phone_reply.lower()
+    assert "confirm availability" in phone_reply.lower() and "?" in phone_reply
+    assert "saved for the team" not in phone_reply.lower()
     for label, reply in (("widget", web_reply), ("whatsapp", wa_reply)):
         lower = reply.lower()
         assert "wider selection from across the store" not in lower, (label, reply)

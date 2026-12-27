@@ -100,7 +100,7 @@ def test_legacy_poll_uses_the_saved_automatic_mode(client, app, configured, repl
 def test_transcript_that_exceeds_the_queue_limit_gets_a_safe_handoff(client, app, configured):
     gather = _next_path(phone(client, app), 'Gather')
 
-    result = phone(client, app, gather, SpeechResult='Ã©'*3900)
+    result = phone(client, app, gather, SpeechResult='é'*3900)
 
     assert result.status_code == 200
     assert phone_copy('en-GB', 'unavailable') in result.text

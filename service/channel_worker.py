@@ -464,6 +464,8 @@ def process_one(container, tenant, *, lane='all'):
             if re.search(r'\b(?:price|pricing|cost|charge|how much|free|fee|fees)\b', text, re.I):
                 payload['asked_price'] = True
                 answer = "I can't verify that price. Which service or option should I check?"
+            elif re.search(r"\b(?:do you|can you|are you) (?:service|offer|install|repair|provide)\b", text, re.I):
+                answer = "I can't confirm availability. Is there a specific service name I can check?"
             else:
                 answer = "Could you say which product or service you mean and what you'd like to know?"
             payload['asked_for_detail'] = True
