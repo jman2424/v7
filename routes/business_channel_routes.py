@@ -57,15 +57,23 @@ def _phone_inline_wait_seconds() -> float:
     return clamped / 1000.0
 
 
+def _wake_phone(tenant):
+    """Prioritize the active calling tenant while tolerating zero-arg test stubs."""
+    try:
+        channel_worker.wake(tenant=tenant, lane='phone')
+    except TypeError:
+        channel_worker.wake()
+
+
 def _wait_for_reply(call, job, seconds):
     """Hold this callback until the reply is ready. Returns (latest job, whether it waited)."""
     if seconds <= 0 or job['state'] not in {'queued', 'processing'} or not _WAIT_SLOTS.acquire(blocking=False):
-        channel_worker.wake(tenant=call.tenant, lane='phone')
+        _wake_phone(call.tenant)
         return job, False
     waiter = None
     try:
         waiter = channel_worker.register_job_waiter(job['id'])
-        channel_worker.wake(tenant=call.tenant, lane='phone')
+        _wake_phone(call.tenant)
         if waiter is None:
             return job, False
         # Re-read once after registering so a job that completed before
@@ -915,7 +923,7 @@ def _hand_over(response, call, turn, config, call_mode, *, after_question=False,
         raise
     if not created and handover['payload'].get('dashboard'):
         return Response(status=204)
-    channel_worker.wake(tenant=call.tenant, lane='phone')
+    _wake_phone(call.tenant)
     record(call.tenant,'phone',handover['id'],'verified','routed','handoff',account=call.recipient)
     _ring_dashboard(
         call,
