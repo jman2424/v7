@@ -189,8 +189,19 @@ def _matches_public_phone_faq(result, text, public_runtime):
                for row in safe_public_faqs(faq_rows()))
 
 
+def _is_current_platform_plan_answer(result):
+    """Accept only the deterministic live plan-catalogue answer as verified for phone."""
+    return (isinstance(result, dict) and result.get('intent') == 'faq'
+            and isinstance(result.get('facts'), dict)
+            and result['facts'].get('source') == 'current_platform_plans'
+            and not result.get('_phone_needs_human')
+            and not (result.get('agent') or {}).get('requested_action'))
+
+
 def _is_verified_local_phone_answer(result):
     """Promote deterministic local-business answers built strictly from saved tenant facts."""
+    if _is_current_platform_plan_answer(result):
+        return True
     if (not isinstance(result, dict) or result.get('_phone_needs_human')
             or result.get('_validated_channel_answer') is True
             or (result.get('agent') or {}).get('requested_action')):
