@@ -191,6 +191,8 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/leads/<string:lead_id>` | DELETE | `routes/admin_api_routes.py` · `api_lead_erase` |
 | `/admin/api/leads/<string:lead_id>` | PUT | `routes/admin_api_routes.py` · `api_lead_status_put` |
 | `/admin/api/leads/<string:lead_id>/export` | GET | `routes/admin_api_routes.py` · `api_lead_export` |
+| `/admin/api/live-ring` | GET | `routes/admin_channels_api.py` · `api_live_ring_get` |
+| `/admin/api/live-ring/<alert_id>/ack` | POST | `routes/admin_channels_api.py` · `api_live_ring_ack` |
 | `/admin/api/message-limits` | GET | `routes/admin_platform_api.py` · `api_message_limits_get` |
 | `/admin/api/message-limits` | PUT | `routes/admin_platform_api.py` · `api_message_limits_put` |
 | `/admin/api/mode` | POST | `routes/admin_api_routes.py` · `api_mode_set` |

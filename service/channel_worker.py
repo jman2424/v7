@@ -6,6 +6,7 @@ interrupted generation/send goes to review instead of silently repeating spend.
 from __future__ import annotations
 
 import atexit
+from collections import deque
 from functools import lru_cache, partial
 import os
 import secrets
@@ -33,6 +34,7 @@ _threads = {}
 _retention_thread = None
 _pid = None
 _tenant_offsets = {'all': 0, 'phone': 0, 'background': 0}
+_priority_tenants: dict[str, deque[str]] = {'all': deque(maxlen=64), 'phone': deque(maxlen=64), 'background': deque(maxlen=64)}
 _job_waiters: dict[str, set[Event]] = {}
 _MAX_JOB_WAITERS = 256
 
@@ -65,9 +67,18 @@ def release_job_waiter(job_id: str, signal: Event) -> None:
                 del _job_waiters[job_id]
 
 
-def wake():
-    for signal in _wake_events.values():
-        signal.set()
+def wake(tenant: str | None = None, lane: str | None = None):
+    if tenant:
+        targets = (lane,) if lane in _priority_tenants else tuple(_priority_tenants)
+        with _lock:
+            for key in targets:
+                if tenant not in _priority_tenants[key]:
+                    _priority_tenants[key].append(tenant)
+    if lane in _wake_events:
+        _wake_events[lane].set()
+    else:
+        for signal in _wake_events.values():
+            signal.set()
 
 
 def _wait_for_work(lane, signal):
@@ -179,11 +190,65 @@ def _matches_public_phone_faq(result, text, public_runtime):
 
 
 def _is_current_platform_plan_answer(result):
-    """A deterministic reply built from the live plan catalogue, not model text or a catalogue search."""
-    facts = result.get('facts') if isinstance(result, dict) else None
-    return (isinstance(facts, dict) and facts.get('source') == 'current_platform_plans'
-            and result.get('intent') == 'faq' and not result.get('_phone_needs_human')
+    """Accept only the deterministic live plan-catalogue answer as verified for phone."""
+    return (isinstance(result, dict) and result.get('intent') == 'faq'
+            and isinstance(result.get('facts'), dict)
+            and result['facts'].get('source') == 'current_platform_plans'
+            and not result.get('_phone_needs_human')
             and not (result.get('agent') or {}).get('requested_action'))
+
+
+def _is_verified_local_phone_answer(result):
+    """Promote deterministic local-business answers built strictly from saved tenant facts."""
+    if _is_current_platform_plan_answer(result):
+        return True
+    if (not isinstance(result, dict) or result.get('_phone_needs_human')
+            or result.get('_validated_channel_answer') is True
+            or (result.get('agent') or {}).get('requested_action')):
+        return False
+    reply = result.get('reply')
+    if not isinstance(reply, str) or not reply.strip():
+        return False
+    facts = result.get('facts') if isinstance(result.get('facts'), dict) else {}
+    source = facts.get('source') if isinstance(facts, dict) else None
+    if source in {'owner_faq', 'phone_public_info', 'phone_service_price', 'channel_catalogue_price',
+                  'current_platform_plans', 'tenant_public_reply', 'approved_navigation',
+                  'vehicle_model_question'}:
+        return True
+    if (result.get('intent') in {'store_info', 'price_check', 'check_delivery', 'browse_category', 'search_product'}
+            and not result.get('agent') and source != 'unconfirmed_service'):
+        return True
+    return False
+
+
+def _is_private_account_request(text: str, *, public_direction: bool = False) -> bool:
+    """True only for account-specific actions/records, never general how-to or policy questions."""
+    from service.phone_general_question import is_general_policy_question
+
+    if is_general_policy_question(text):
+        return False
+    low = ' '.join(text.casefold().replace('’', "'").split())
+    # General how-to / capability / policy questions are safe to answer from saved facts.
+    if re.match(r"^(?:how (?:do|can|would) (?:i|we)|can (?:i|we)|is it possible to|"
+                r"what(?:'s| is) (?:the|your) (?:process|policy|way) (?:for|to))\s+"
+                r"(?:book|schedule|arrange|request|get|pay|cancel|upgrade|downgrade|sign up|subscribe)\b", low):
+        if not re.search(r"\b(?:my (?:last|existing|current|monthly|annual)|for me|for us|"
+                         r"(?:book|schedule|reserve) (?:it|that|this)|card details|payment details|invoice)\b", low):
+            return False
+    bespoke_quote = (not public_direction and re.search(r'\bquotes?\b', low)
+                     and bool(re.search(r'\b(?:give me|send me|bespoke|custom|for my|exact quote|prepare a quote)\b', low)))
+    return bool(bespoke_quote or re.search(
+        r"\b(?:refund(?:s| me| my)?|chargebacks?|invoices?|bespoke|payment details|card details|"
+        r"(?:my|our) (?:(?:existing|current|last|monthly|annual|yearly|next) )*"
+        r"(?:charges?|bill|billing|pricing|price|subscription|plan|payments?|account|order)|"
+        r"(?:cancel|upgrade|downgrade|switch) (?:my|our|the|this|it)|"
+        r"i want to (?:cancel|refund|upgrade|downgrade)|"
+        r"sign (?:me|us) up|subscribe (?:me|us)|"
+        r"(?:book|reserve|schedule) (?:it|that|this|one|now|me|us|my|our|an appointment|for me|for us)\b|"
+        r"(?:change|update|switch|pay) (?:me|us|my|our)\b|"
+        r"(?:am i|are we) (?:paying|charged)|(?:do i|do we) (?:pay|owe))\b",
+        low,
+    ))
 
 
 def _answer(container, job, text, *, phone_preview=False):
@@ -219,9 +284,10 @@ def _answer(container, job, text, *, phone_preview=False):
 
     if channel == 'phone' and _matches_public_phone_faq(result, text, public_runtime):
         result = {**result, '_validated_channel_answer': True}
-    elif channel == 'phone' and _is_current_platform_plan_answer(result):
+    elif channel == 'phone' and _is_verified_local_phone_answer(result):
         result = {**result, '_validated_channel_answer': True}
-        if 'phone_prior' in metadata and 'payload' in job:
+        if ((result.get('facts') or {}).get('source') == 'current_platform_plans'
+                and 'phone_prior' in metadata and 'payload' in job):
             from service.phone_general_question import plan_scope
             # Only process_one's completed, verified reply commits this context.
             job['payload']['phone_scope'] = plan_scope(result['reply'], metadata['phone_prior'])
@@ -243,16 +309,7 @@ def _answer(container, job, text, *, phone_preview=False):
     answer, routine = render_queued_reply(result, channel, targets, phone_page_prompt=prompt, language=language)
     if channel == 'phone':
         # A verified generic FAQ is not authority to discuss an individual account.
-        from service.phone_general_question import is_general_policy_question
-        # Only the quote keyword can denote a verified page instead of a bespoke request.
-        quote_request = not public_direction and re.search(r'\bquotes?\b', text, re.I)
-        sensitive = not is_general_policy_question(text) and (quote_request or re.search(
-            r"\b(?:refunds?|chargebacks?|invoices?|bespoke|payment details|card details|"
-            r"(?:my|our) (?:monthly )?(?:plan|price|pricing|charges?|bill|billing|subscription|payments?|account)|"
-            r"cancel|upgrade|downgrade|sign (?:me|us) up|subscribe (?:me|us)|"
-            r"(?:book|reserve|change|update|switch|pay) (?:me|us|it|my|our|the|a|an|that|this)|"
-            r"(?:am i|are we) (?:paying|charged)|(?:do i|do we) (?:pay|owe))\b",
-            text, re.I))
+        sensitive = _is_private_account_request(text, public_direction=public_direction)
         # Only a fixed public prompt may replace an unverified answer.
         # Keep explicit staff requests and protected actions on their normal path.
         agent = result.get('agent') or {}
@@ -529,9 +586,17 @@ def run_pending(container, limit=20, *, tenants=None, lane='all'):
     if not tenants:
         return 0
     process = process_one if lane == 'all' else partial(process_one, lane=lane)
+    prioritized: list[str] = []
+    with _lock:
+        queue = _priority_tenants.get(lane)
+        while queue:
+            item = queue.popleft()
+            if item in tenants and item not in prioritized:
+                prioritized.append(item)
     start = _tenant_offsets[lane] % len(tenants)
-    for index in range(len(tenants)):
-        tenant = tenants[(start+index) % len(tenants)]
+    rotated = [tenants[(start + index) % len(tenants)] for index in range(len(tenants))]
+    ordered = prioritized + [t for t in rotated if t not in prioritized]
+    for tenant in ordered:
         try:
             for _ in range(2):
                 if count >= limit or not process(container, tenant):
@@ -540,9 +605,9 @@ def run_pending(container, limit=20, *, tenants=None, lane='all'):
         except Exception as exc:
             from service.chat_diagnostics import emit
             emit('chat_optional_failure', phase='business_channel_tenant', error_type=type(exc).__name__)
-        _tenant_offsets[lane] = (start+index+1) % len(tenants)
         if count >= limit:
             break
+    _tenant_offsets[lane] = (start + 1) % len(tenants)
     return count
 
 

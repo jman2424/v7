@@ -223,6 +223,21 @@ def _reply(c, event, source, ticket=None) -> _Draft | str | None:
     if needs_team(result):
         from service.channel_activity import record
         record(tenant, 'whatsapp', mid, 'handoff')
+        if (result.get('intent') in {'human_handoff', 'handoff', 'complaint'}
+                or (isinstance(result.get('agent'), dict) and result['agent'].get('next_action') == 'request_handoff')):
+            try:
+                from service import live_ring
+                live_ring.ring(
+                    tenant,
+                    channel='whatsapp',
+                    caller=sid or '',
+                    summary=(text or '')[:160],
+                    dial_state='dashboard_only',
+                    action_section='conversations',
+                    reference=sid or mid,
+                )
+            except Exception:
+                pass
     reply = whatsapp_text(result, c.storage, tenant, question=text)
     drafted_at = time.monotonic()
     audit = dict(intent=str(result.get("intent", "unknown")),

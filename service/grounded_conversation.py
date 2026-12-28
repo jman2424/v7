@@ -181,7 +181,12 @@ Select the fewest sufficient sources. Keep conditions that affect the answer.
 For response_channel phone, the answer is spoken: keep ordinary replies to a few
 short sentences; describe the approved page by name rather than referring to a
 visible button. Preserve complete material prices/terms and honest limits. A
-phone caller is not an authenticated account holder. For email, write a concise
+phone caller is not an authenticated account holder. Answer every business
+question you can from all supplied knowledge, FAQs, website pages, catalogue,
+branches, delivery rules and policies—treat handing off to the team
+(request_handoff) as an absolute last resort reserved for explicit requests to
+speak to a real person, private account/billing actions, complaints, or facts
+genuinely absent from every supplied source. For email, write a concise
 plain-text reply; the server adds selected approved page links. Neither channel
 grants private customer/order access, account changes or transaction authority.
 This is a customer-facing business agent, not a general-purpose assistant. Decline
@@ -1033,12 +1038,22 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
              if response_channel in CHANNELS else {})
     if focus_context.get('alternative_ids'):
         focus['lower_priced_candidates'] = [key for key in focus_context['alternative_ids'] if key in knowledge]
+    from service.model_settings import capabilities as model_capabilities
+    is_phone = response_channel == 'phone'
+    phone_options = {}
+    if is_phone:
+        phone_options['max_tokens'] = 360
+        if 'none' in model_capabilities(model).get('reasoning_efforts', []):
+            phone_options['reasoning_effort'] = 'none'
+    recent_rows = history_rows(history, memory_settings)
+    if is_phone and len(recent_rows) > 6:
+        recent_rows = recent_rows[-6:]
     system_instructions = INSTRUCTIONS + '\n' + perspective + '\nDelivery workflow: ' + workflow['guidance']
     try:
         prompt_started = time.perf_counter()
         completion = dict(
             purpose="conversation_answer", model=model, temperature=0.2,
-            timeout=30, response_format=response_format(knowledge, destinations, allowed_actions,
+            timeout=12 if is_phone else 30, **phone_options, response_format=response_format(knowledge, destinations, allowed_actions,
                 intents=AGENT_INTENTS, stages=AGENT_STAGES, actions=AGENT_ACTIONS, statements=statements),
             messages=[{"role": "system", "content": system_instructions},
                       {"role": "user", "content": json.dumps({
@@ -1051,7 +1066,7 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
                               context.get('selected_offering_id'), *context.get('offering_ids', [])]),
                           "approved_statements": prompt_statements(knowledge, statements),
                           "approved_destinations": destinations,
-                          "recent_conversation": history_rows(history, memory_settings),
+                          "recent_conversation": recent_rows,
                           "agent_context": context,
                           "continue_selected_offering": selected_next_step,
                           "response_focus": response_focus(question, focus_context),

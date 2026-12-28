@@ -20,6 +20,7 @@
   import {hasUnsavedDrafts} from './draftNavigation';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import ApplicationsAlert from './ApplicationsAlert.svelte';
+  import LiveRingBanner from './LiveRingBanner.svelte';
   import {workspaces,platformWorkspace,workspaceDefinitions,legacyLocation,resolveWorkspace,workspaceAllowed,workspaceHref,sectionHref,type Workspace} from './workspaceArchitecture';
   import { initialiseLanguage, t } from './i18n';
   let cookiePreferences: CookiePreferences | undefined;
@@ -1939,6 +1940,16 @@
       {/if}
 
       {#if isPlatform && section !== 'applications'}<ApplicationsAlert href={workspaceHref(base,'platform','applications',tenant)} apiPrefix={import.meta.env.DEV ? '/api' : ''}/>{/if}
+      {#if activeWorkspace !== 'platform' && (user.permissions?.includes('conversations.read') || user.permissions?.includes('business_settings.read'))}
+        <LiveRingBanner
+          {tenant}
+          {csrf}
+          {base}
+          apiPrefix={import.meta.env.DEV ? '/api' : ''}
+          canRead={Boolean(user.permissions?.includes('conversations.read') || user.permissions?.includes('business_settings.read'))}
+          canAck={Boolean(user.permissions?.includes('conversations.read') || user.permissions?.includes('business_settings.write'))}
+        />
+      {/if}
 
       {#if tenantDirectoryError}
         <div class="workspace-retry notice error"><p role="alert">{tenantDirectoryError}</p><button class="secondary" type="button" disabled={tenantDirectoryBusy} on:click={retryTenantDirectory}>{$t(tenantDirectoryBusy ? 'Please wait…' : 'Retry company list')}</button></div>

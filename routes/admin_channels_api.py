@@ -360,3 +360,34 @@ def register_channel_routes(
             return jsonify(error='action_outcome_unknown'), 503
         _call_audit_operation(tenant, operation_id, 'business.operation.action', outcome['status'])
         return jsonify(ok=True, outcome=outcome, operation=operations.get(tenant, job['id']))
+
+    @bp.get('/live-ring')
+    def api_live_ring_get():
+        from service.security import has_permission, management_user
+        from service import live_ring
+        user = management_user()
+        if not (has_permission(user, 'conversations.read') or has_permission(user, 'business_settings.read')):
+            abort(403)
+        response = jsonify(alerts=live_ring.active(tenant_fn()))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+
+    @bp.post('/live-ring/<alert_id>/ack')
+    def api_live_ring_ack(alert_id):
+        from service.security import has_permission, management_user
+        from service import live_ring
+        user = management_user()
+        if not (has_permission(user, 'conversations.read') or has_permission(user, 'business_settings.write')):
+            abort(403)
+        if not re.fullmatch(r'[a-f0-9]{32}', alert_id):
+            return jsonify(error='invalid_alert_id'), 400
+        data = request.get_json(silent=True)
+        if (not isinstance(data, dict) or set(data) != {'status'}
+                or data.get('status') not in {'answered', 'dismissed'}):
+            return jsonify(error='invalid_ring_ack'), 400
+        updated = live_ring.acknowledge(tenant_fn(), alert_id, data['status'])
+        if updated is None:
+            abort(404)
+        response = jsonify(ok=True, alert=updated)
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
