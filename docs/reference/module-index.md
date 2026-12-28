@@ -146,6 +146,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/inbox.py` | One tenant-scoped inbox over saved website, WhatsApp, phone and email conversations. Read only. |
 | `service/incident_response.py` | Emergency access revocation: sign out a business (or every business) everywhere at once. |
 | `service/knowledge_review.py` | On-demand, deterministic review of configured public business knowledge. |
+| `service/live_ring.py` | Tenant-scoped live ringing notifications when a customer wants a real person. |
 | `service/login_discovery.py` | Private account routing only; callers still verify credentials and MFA. |
 | `service/login_limiter.py` | Shared account attempt bounds without storing email addresses or IPs. |
 | `service/mcp_auth.py` | Small, first-party OAuth authorization-code service for owner MCP access. |

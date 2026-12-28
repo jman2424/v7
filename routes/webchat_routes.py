@@ -1301,6 +1301,24 @@ def chat_api():
         actions = _web_team_actions(c.storage, tenant, result, actions)
         actions = _sign_navigation_actions(actions, tenant=tenant, session_id=session_id, message_id=out_message_id)
     from service.channel_intelligence import needs_team
+    wants_human = not is_error and needs_team(result) and (
+        result.get('intent') in {'human_handoff', 'handoff', 'complaint'}
+        or (isinstance(result.get('agent'), dict) and result['agent'].get('next_action') == 'request_handoff')
+    )
+    if wants_human:
+        try:
+            from service import live_ring
+            live_ring.ring(
+                tenant,
+                channel='web',
+                caller='Website visitor',
+                summary=(text or '')[:160],
+                dial_state='dashboard_only',
+                action_section='conversations',
+                reference=session_id or message_id,
+            )
+        except Exception:
+            pass
     stages = ['failed'] if is_error else ['drafted', 'handoff' if needs_team(result) else 'response_returned']
     record(tenant, 'web', message_id, 'received','origin_checked','routed',*stages,account=tenant,
            reason='generation_failed' if is_error else '', started=started)

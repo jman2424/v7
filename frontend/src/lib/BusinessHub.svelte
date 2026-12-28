@@ -319,9 +319,9 @@
               <label>Your team’s number<input type="tel" bind:value={settings.phone.handover_number} placeholder="+447700900123" maxlength="16" disabled={!canManage}/></label>
               <label>Backup number (optional)<input type="tel" bind:value={settings.phone.backup_number} placeholder="+447700900124" maxlength="16" disabled={!canManage}/></label>
             </div>
-            <p class="hint">Callers hear that it is an AI and can press 0 to ring your team. If nobody answers in 20 seconds, they can leave a message.</p>
+            <p class="hint">Callers can press 0 or ask for a person at any time. V7 rings your main team number first, automatically tries your backup number if nobody picks up, and rings your live dashboard so your team can jump in.</p>
             <label>Questions per call<input type="number" min="2" max="30" bind:value={settings.phone.turn_limit} disabled={!canManage} required/></label>
-            <label class="check"><input type="checkbox" bind:checked={settings.phone.auto_transfer} disabled={!canManage}/>Also ring my team when the AI cannot answer</label>
+            <label class="check"><input type="checkbox" bind:checked={settings.phone.auto_transfer} disabled={!canManage}/>Also ring my team (and backup number) when the AI cannot answer</label>
           {/if}
 
           <label class="check"><input type="checkbox" bind:checked={settings[channel].privacy_confirmed} disabled={!canManage}/><span>My <a href={'/privacy?tenant='+encodeURIComponent(tenant)+(channel==='phone'?'#phone-calls':'')} target="_blank" rel="noopener noreferrer">privacy notice</a> covers {channel==='phone'?'calls and saved messages':'email and saved messages'}.</span></label>

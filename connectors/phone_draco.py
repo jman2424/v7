@@ -36,6 +36,8 @@ _POOL = ThreadPoolExecutor(max_workers=9, thread_name_prefix="draco")
 _PREPARE_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="draco-ready")
 _CLAIM_LOCK = threading.Lock()
 _PREPARE_SLOTS = threading.BoundedSemaphore(2)
+_THREAD_HTTP = threading.local()
+_ORIGINAL_REQUESTS_POST = requests.post
 _paused_until = 0.0
 _failures = 0
 _LOG = logging.getLogger(__name__)
@@ -194,16 +196,27 @@ class _Rejected(Exception):
         self.reason, self.status = reason, status
 
 
+def _post_audio(url: str, **kwargs):
+    """Reuse keep-alive TLS connections in production while honouring test monkeypatches."""
+    if requests.post is not _ORIGINAL_REQUESTS_POST:
+        return requests.post(url, **kwargs)
+    session = getattr(_THREAD_HTTP, "session", None)
+    if session is None:
+        session = requests.Session()
+        _THREAD_HTTP.session = session
+    return session.post(url, **kwargs)
+
+
 def _synthesise(text: str, account: str, token: str, deadline: float) -> bytes:
     url = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/@cf/deepgram/aura-2-en"
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise _Rejected("total_timeout")
     try:
-        with requests.post(url, headers={"Authorization": f"Bearer {token}", "Accept": "audio/mpeg"},
-                           json={"text": text, "speaker": "draco", "encoding": "mp3"},
-                           timeout=(min(_CONNECT_SECONDS, remaining), min(_READ_SECONDS, remaining)),
-                           allow_redirects=False, stream=True) as response:
+        with _post_audio(url, headers={"Authorization": f"Bearer {token}", "Accept": "audio/mpeg"},
+                         json={"text": text, "speaker": "draco", "encoding": "mp3"},
+                         timeout=(min(_CONNECT_SECONDS, remaining), min(_READ_SECONDS, remaining)),
+                         allow_redirects=False, stream=True) as response:
             status = response.status_code
             if status != 200:
                 raise _Rejected("provider_http_error", status)
@@ -313,7 +326,7 @@ def _job_audio(operation, text, language, tenant, standard, *, prepare=False, de
                     if deadline is not None:
                         raise AudioPending(key)
                     return None
-                time.sleep(0.05)
+                time.sleep(0.025)
     except (sqlite3.Error, OSError, ValueError):
         _LOG.warning("draco_fallback reason=preparation_failed")
     return None

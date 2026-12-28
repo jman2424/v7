@@ -27,9 +27,9 @@ from service.ai_disclosure import draco_text, phone_copy, phone_pronunciation, p
 bp = Blueprint('business_channels', __name__, url_prefix='/channels')
 _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
 _MAX_CALL_POLLS = 20
-_MAX_INLINE_WAIT_MS = 2500
+_MAX_INLINE_WAIT_MS = 4500
 _POLL_WAIT_SECONDS = 5.0
-_ACK_AFTER_SECONDS = 1.5
+_ACK_AFTER_SECONDS = 2.6
 # Stay inside Twilio's 15-second response limit even after a held model poll.
 _WEBHOOK_AUDIO_SECONDS = 10.5
 _AUDIO_WAIT_SECONDS = 3.0
@@ -41,12 +41,13 @@ _WAIT_SLOTS = BoundedSemaphore(max(1, int(os.getenv('WEB_THREADS', '8')) // 2))
 def _phone_inline_wait_seconds() -> float:
     """Bounded in-request wait before Twilio <Pause><Redirect> polling.
 
-    Defaults to 1800ms in production to skip the 1-second poll penalty on fast
-    turns, and 0ms during unit tests unless V7_PHONE_INLINE_WAIT_MS is set.
+    Defaults to 3600ms in production so fast grounded turns answer in a single
+    webhook without filler speech or a redirect round-trip, and 0ms during unit
+    tests unless V7_PHONE_INLINE_WAIT_MS is set.
     """
     raw = os.getenv('V7_PHONE_INLINE_WAIT_MS')
     if raw is None:
-        default_ms = 0 if current_app.testing else 1800
+        default_ms = 0 if current_app.testing else 3600
     else:
         try:
             default_ms = int(raw.strip())
@@ -59,27 +60,28 @@ def _phone_inline_wait_seconds() -> float:
 def _wait_for_reply(call, job, seconds):
     """Hold this callback until the reply is ready. Returns (latest job, whether it waited)."""
     if seconds <= 0 or job['state'] not in {'queued', 'processing'} or not _WAIT_SLOTS.acquire(blocking=False):
-        channel_worker.wake()
+        channel_worker.wake(tenant=call.tenant, lane='phone')
         return job, False
     waiter = None
     try:
         waiter = channel_worker.register_job_waiter(job['id'])
-        channel_worker.wake()
+        channel_worker.wake(tenant=call.tenant, lane='phone')
         if waiter is None:
             return job, False
         # Re-read once after registering so a job that completed before
-        # register_job_waiter never pays a 500ms lost-wakeup timeout.
+        # register_job_waiter never pays a lost-wakeup timeout.
         job = operations.get(call.tenant, job['id']) or job
         if job['state'] not in {'queued', 'processing'}:
             return job, True
         deadline = monotonic() + seconds
         while True:
             left = deadline - monotonic()
-            signalled = waiter.wait(timeout=max(0, min(0.5, left)))
+            slice_seconds = max(0.0, min(0.12, left))
+            signalled = waiter.wait(timeout=slice_seconds)
             # A worker in another process cannot signal our local event, so the
             # durable result is checked on every slice.
             job = operations.get(call.tenant, job['id']) or job
-            if signalled or job['state'] not in {'queued', 'processing'} or left <= 0.5:
+            if signalled or job['state'] not in {'queued', 'processing'} or left <= 0.12:
                 return job, True
     finally:
         if waiter is not None:
@@ -129,6 +131,30 @@ _SPOKEN_HANDOVER = re.compile(
     r"representative|operator|manager|customer service|customer support)(?:,? please)?[.?!]*",
     re.I,
 )
+_SPOKEN_HANDOVER_NEGATED = re.compile(
+    r"\b(?:don'?t|do not|no need|not|rather not|without)\b.{0,24}\b(?:human|person|someone|somebody|team|staff|manager|transfer)\b",
+    re.I,
+)
+_SPOKEN_HANDOVER_DIRECT = re.compile(
+    r"\b(?:(?:speak|talk|connect(?: me)?|put me through|transfer(?: me)?)\s+(?:to|with)\s+"
+    r"(?:a |an |the |your )?(?:human(?: agent)?|real person|live person|person|someone|somebody|"
+    r"team|manager|staff|operator|representative|reception(?:ist)?|office|desk|owner|advisor))\b",
+    re.I,
+)
+_SPOKEN_HANDOVER_CAPABILITY = re.compile(
+    r"^(?:do you|does (?:it|v7|this)|can (?:a |an |your )?(?:human|person|staff|team|receptionist))\b",
+    re.I,
+)
+
+
+def _wants_real_person(text: str) -> bool:
+    """True when the caller is explicitly asking to speak with a real person now."""
+    clean = ' '.join((text or '').strip().split())
+    if not clean or _SPOKEN_HANDOVER_NEGATED.search(clean) or _SPOKEN_HANDOVER_CAPABILITY.search(clean):
+        return False
+    if _SPOKEN_HANDOVER.fullmatch(clean):
+        return True
+    return len(clean.split()) <= 16 and bool(_SPOKEN_HANDOVER_DIRECT.search(clean))
 _ASK_TO_WAIT = re.compile(
     r"(?:please )?(?:(?:hold on|hang on|wait)(?: (?:a|one) (?:second|moment|minute))?|"
     r"(?:(?:give me|just) )?(?:a|one) (?:second|moment|minute)|let me think)(?: please)?"
@@ -488,7 +514,7 @@ def phone_incoming():
     response = VoiceResponse()
     language = config['language']
     prompt = phone_copy(language, 'message' if config['mode'] == 'review' else 'question',
-                        handover=bool(config['handover_number']))
+                        handover=bool(_primary_transfer_number(config, call)[0]))
     _gather(response, call, 1, language, prompt, call_mode=config['mode'],
             disclosure=phone_copy(language, config['mode']))
     return _xml(response)
@@ -697,11 +723,13 @@ def phone_turn():
         return _end_call(response, language, 'end', reason='turn_limit')
     if digits == '9':
         return _end_call(response, language, 'goodbye')
-    offer = bool(config['handover_number']) and not handoff
+    offer = bool(_primary_transfer_number(config, call)[0]) and not handoff
     automatic = not handoff and call_mode == config['mode'] == 'automatic'
     if digits == '0' and offer:
         return _hand_over(response, call, turn, config, call_mode)
     if digits == '0' and not handoff:
+        _ring_dashboard(call, summary='Caller pressed 0 to speak with a real person.', dial_state='dashboard_only',
+                        reference=call.sid)
         _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
         return _xml(response)
     if automatic and language == 'en-GB' and not digits and text:
@@ -773,8 +801,12 @@ def phone_turn():
                         unclear=unclear, hold=hold, previous=proof.get('previous'))
                 return _xml(response)
         # A support question or a negated phrase must not trigger a transfer.
-        if offer and (score is None or score >= 0.8) and _SPOKEN_HANDOVER.fullmatch(text):
-            return _hand_over(response, call, turn, config, call_mode)
+        if (score is None or score >= 0.8) and _wants_real_person(text):
+            if offer:
+                return _hand_over(response, call, turn, config, call_mode, caller_note=text)
+            _ring_dashboard(call, summary=text[:160], dial_state='dashboard_only', reference=call.sid)
+            _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
+            return _xml(response)
     def public_faq():
         try:
             return container.for_tenant(call.tenant).handler.h_v7.request_copy()._optional_faq_rows()
@@ -827,21 +859,53 @@ def phone_turn():
     return _reply_to_phone_job(response, call, job, turn, config, waited=waited)
 
 
+def _valid_transfer_number(number, call, *, exclude=()):
+    return bool(number and number not in (call.source, call.recipient, *exclude)
+                and number not in channels.bindings('phone'))
+
+
+def _primary_transfer_number(config, call):
+    """Return (phone_number, is_backup) picking handover_number first, then backup_number."""
+    primary = config.get('handover_number', '')
+    if _valid_transfer_number(primary, call):
+        return primary, False
+    backup = config.get('backup_number', '')
+    if _valid_transfer_number(backup, call):
+        return backup, True
+    return '', False
+
+
+def _ring_dashboard(call, *, summary='', dial_state='dashboard_only', reference=''):
+    try:
+        from service import live_ring
+        live_ring.ring(
+            call.tenant,
+            channel='phone',
+            caller=call.source,
+            summary=summary or 'Caller asked to speak with a real person.',
+            dial_state=dial_state,
+            action_section='phone_review',
+            reference=reference or call.sid,
+        )
+    except Exception:
+        pass
+
+
 def _automatic_transfer(config, call):
-    return (config['mode'] == 'automatic' and config.get('auto_transfer')
-            and config['handover_number'] not in (call.source, call.recipient)
-            and config['handover_number'] not in channels.bindings('phone'))
+    return config['mode'] == 'automatic' and bool(config.get('auto_transfer')) and bool(_primary_transfer_number(config, call)[0])
 
 
-def _hand_over(response, call, turn, config, call_mode, *, after_question=False):
-    """Pass the caller to the business's own number; a missed call falls back to a message."""
+def _hand_over(response, call, turn, config, call_mode, *, after_question=False, caller_note=''):
+    """Pass the caller to the business's own number (or backup); ring the dashboard immediately."""
     language = config['language']
+    target_number, is_backup = _primary_transfer_number(config, call)
     try:
         # Recorded like any call turn, so the daily and per-call limits apply
         # and the owner sees that a caller asked for a person.
         handover, created = operations.enqueue(call.tenant, 'phone', call.sid+':handover', 'phone:'+call.sid, call.source,
-            {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': '', 'language': language,
-             'mode_at_intake': 'review', 'handover': True}, daily_limit=config['daily_limit'], turn_limit=config['turn_limit'])
+            {'recipient': call.recipient, 'call': call.sid, 'turn': turn, 'text': '',
+             'language': language, 'mode_at_intake': 'review', 'handover': True},
+            daily_limit=config['daily_limit'], turn_limit=config['turn_limit'])
     except ValueError as exc:
         code = str(exc)
         if code in {'channel_daily_limit', 'channel_sender_limit', 'call_turn_limit'}:
@@ -851,13 +915,22 @@ def _hand_over(response, call, turn, config, call_mode, *, after_question=False)
         raise
     if not created and handover['payload'].get('dashboard'):
         return Response(status=204)
-    channel_worker.wake()
+    channel_worker.wake(tenant=call.tenant, lane='phone')
     record(call.tenant,'phone',handover['id'],'verified','routed','handoff',account=call.recipient)
+    _ring_dashboard(
+        call,
+        summary=(caller_note[:160] if caller_note else 'Caller asked to speak with a real person.'),
+        dial_state='ringing_backup' if is_backup else ('ringing_team' if target_number else 'dashboard_only'),
+        reference=handover['id'],
+    )
+    if not target_number:
+        _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
+        return _xml(response)
     _say(response, phone_copy(language, 'connecting', handover=True), language)
     # A failed automatic transfer needs a fresh message key. The original question
     # already owns this turn, and replay protection would discard the message.
     message_turn = min(turn + 1, config['turn_limit']) if after_question else turn
-    return _dial_team(response, call, message_turn, call_mode, config['handover_number'], operation=handover['id'])
+    return _dial_team(response, call, message_turn, call_mode, target_number, backup=is_backup, operation=handover['id'])
 
 
 def _dial_team(response, call, turn, call_mode, number, *, backup=False, operation=None):
@@ -872,7 +945,7 @@ def _dial_team(response, call, turn, call_mode, number, *, backup=False, operati
 
 @bp.post('/phone/handover')
 def phone_handover():
-    """Signed result of a transfer: end a completed call, otherwise take a message."""
+    """Signed result of a transfer: end a completed call, try backup number, otherwise take a message."""
     container, call = _phone_context()
     proof = _proof(call)
     turn, call_mode = proof.get('turn'), proof.get('call_mode', 'review')
@@ -883,20 +956,39 @@ def phone_handover():
     language = config['language']
     response = VoiceResponse()
     operation = proof.get('operation')
+    dial_status = request.form.get('DialCallStatus', '')
     if operation:
-        status = request.form.get('DialCallStatus')
-        outcome = 'connected' if status == 'completed' else 'unanswered'
+        outcome = 'connected' if dial_status == 'completed' else 'unanswered'
         record(call.tenant, 'phone', operation, ('backup_' if proof.get('backup') else 'team_') + outcome)
-    if request.form.get('DialCallStatus', '') == 'completed':
+    if dial_status == 'completed':
+        if operation:
+            try:
+                from service import live_ring
+                live_ring.update_dial_state(call.tenant, operation, 'connected', status='answered')
+            except Exception:
+                pass
         _record_end('transfer_completed')
         response.hangup()
         return _xml(response)
-    backup = config.get('backup_number')
-    if (request.form.get('DialCallStatus') in {'busy', 'no-answer', 'failed'} and not proof.get('backup')
-            and proof.get('dialed') == hashlib.sha256(config['handover_number'].encode()).hexdigest() and backup
-            and backup not in (call.source, call.recipient, config['handover_number'])
-            and backup not in channels.bindings('phone')):
+    backup = config.get('backup_number', '')
+    if (dial_status in {'busy', 'no-answer', 'failed', 'canceled'} and not proof.get('backup')
+            and proof.get('dialed') == hashlib.sha256(config['handover_number'].encode()).hexdigest()
+            and _valid_transfer_number(backup, call, exclude=(config['handover_number'],))):
+        if operation:
+            try:
+                from service import live_ring
+                live_ring.update_dial_state(call.tenant, operation, 'ringing_backup')
+            except Exception:
+                pass
+        if language.startswith('en'):
+            _say(response, 'No answer on the main line. Trying our backup number now.', language)
         return _dial_team(response, call, turn, call_mode, backup, backup=True, operation=operation)
+    if operation:
+        try:
+            from service import live_ring
+            live_ring.update_dial_state(call.tenant, operation, 'missed')
+        except Exception:
+            pass
     _say(response, phone_copy(language, 'no_answer', handover=True), language)
     _gather(response, call, turn, language, phone_copy(language, 'message'), call_mode=call_mode, handoff=True)
     return _xml(response)

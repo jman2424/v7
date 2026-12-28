@@ -23,7 +23,9 @@ def response_profile(channel: str) -> dict[str, str]:
                   'email or account detail is unavailable. Important requests need team review.'),
         'phone': ('spoken business conversation',
                   sales_guidance('phone') +
-                  ' Lead with the answer in one short spoken sentence. For a simple question, stop there. '
+                  ' Lead with the direct, complete answer in one or two short spoken sentences. '
+                  'Answer every question you can from the business’s saved facts, FAQs, website pages, '
+                  'catalogue, branches and policies—treat handing off to the team as an absolute last resort. '
                   'For a follow-up, resolve references from the call and give just the new information. '
                   'Ask one focused question at a time and use already stated requirements. '
                   'Avoid Markdown, visual lists, URLs and references to buttons. Name an approved page '
@@ -134,9 +136,10 @@ def render_queued_reply(result, channel, load_targets, *, phone_page_prompt=None
         local_conversation = answer in {"You're welcome!", "Glad to hear it. What can I help you with?",
                                         "No problem. I'm here if you need anything else.",
                                         "Got it. Let me know what else you would like to know.", "Take care!"}
+    blocked_next = {'request_handoff'} if channel == 'phone' else {'open_request_form', 'request_handoff'}
     routine = ((verified or local_conversation) and agent.get('intent') not in _REVIEW_INTENTS
                and not agent.get('requested_action')
-               and agent.get('next_action') not in {'open_request_form', 'request_handoff'})
+               and agent.get('next_action') not in blocked_next)
     return answer, routine
 
 
