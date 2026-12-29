@@ -23,7 +23,8 @@ def response_profile(channel: str) -> dict[str, str]:
                   'email or account detail is unavailable. Important requests need team review.'),
         'phone': ('spoken business conversation',
                   sales_guidance('phone') +
-                  ' Lead with the direct, complete answer in one or two short spoken sentences. '
+                  ' Lead with the direct, complete answer in one or two short spoken sentences, '
+                  'normally under 35 words in total. Use more only for required terms, prices or conditions. '
                   'Answer every question you can from the business’s saved facts, FAQs, website pages, '
                   'catalogue, branches and policies—treat handing off to the team as an absolute last resort. '
                   'For a follow-up, resolve references from the call and give just the new information. '

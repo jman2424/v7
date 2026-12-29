@@ -1030,7 +1030,7 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
     selected_next_step = bool(context.get('selected_offering_id') and re.search(
         r'\b(?:get started|next steps?|how (?:do|can) I (?:book|proceed)|book (?:it|that|this))\b',question,re.I)
         and not re.search(r'\b(?:compar\w*|options?|alternatives?|prices?|pricing|costs?|how much|instead)\b',question,re.I))
-    from service.agent_response_schema import response_format
+    from service.agent_response_schema import known_identifiers_only, response_format
     from service.channel_intelligence import response_profile
     from service.channel_sales import CHANNELS, sales_focus
     workflow = response_profile(response_channel)
@@ -1049,12 +1049,15 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
     if is_phone and len(recent_rows) > 6:
         recent_rows = recent_rows[-6:]
     system_instructions = INSTRUCTIONS + '\n' + perspective + '\nDelivery workflow: ' + workflow['guidance']
+    if is_phone:
+        phone_options['reusable_prefix'] = system_instructions
     try:
         prompt_started = time.perf_counter()
         completion = dict(
             purpose="conversation_answer", model=model, temperature=0.2,
             timeout=12 if is_phone else 30, **phone_options, response_format=response_format(knowledge, destinations, allowed_actions,
-                intents=AGENT_INTENTS, stages=AGENT_STAGES, actions=AGENT_ACTIONS, statements=statements),
+                intents=AGENT_INTENTS, stages=AGENT_STAGES, actions=AGENT_ACTIONS, statements=statements,
+                unchanging=is_phone),
             messages=[{"role": "system", "content": system_instructions},
                       {"role": "user", "content": json.dumps({
                           "tone": tone,
@@ -1087,6 +1090,8 @@ def answer(client, model, question, knowledge, history, tone, *, destinations=No
                 pause_ai_for_turn()
                 finish('output_contract')
                 return None
+            if is_phone:
+                payload = known_identifiers_only(payload, knowledge, destinations, statements)
             text, sources, kind = payload.get('answer'), payload.get('sources'), payload.get('kind')
             invalid_contract = (not isinstance(text,str) or not text.strip() or len(text)>4000
                 or kind not in {'answer','greeting','clarification','refusal','conversation'}
