@@ -205,7 +205,8 @@ def _play(target, clips):
         target.play(f'{base}/channels/phone/audio?clip={clip}')
 
 
-def _voice_clips(text, language, *, operation=None, disclosure=None, event='prompt', can_poll=False, waiting_for=None):
+def _voice_clips(text, language, *, operation=None, disclosure=None, event='prompt', can_poll=False, waiting_for=None,
+                 reusable=False):
     tenant = g.get('phone_tenant')
     if not phone_draco.enabled(tenant, language) or g.get('phone_speech_failed'):
         return None
@@ -216,7 +217,7 @@ def _voice_clips(text, language, *, operation=None, disclosure=None, event='prom
     clips = None
     try:
         clips = phone_draco.playback(operation, text, language, tenant, standard_phone_sentences(language),
-                                     deadline=deadline, disclosure=disclosure)
+                                     deadline=deadline, disclosure=disclosure, reusable=reusable)
     except phone_draco.AudioPending:
         if can_poll:
             raise
@@ -234,9 +235,9 @@ def _voice_clips(text, language, *, operation=None, disclosure=None, event='prom
     return clips
 
 
-def _say(target, text, language, *, operation=None, can_poll=False, event='notice', waiting_for=None):
+def _say(target, text, language, *, operation=None, can_poll=False, event='notice', waiting_for=None, reusable=False):
     clips = _voice_clips(draco_text(text, language), language, operation=operation, can_poll=can_poll,
-                         event=event, waiting_for=waiting_for)
+                         event=event, waiting_for=waiting_for, reusable=reusable)
     if clips is not None:
         _play(target, clips)
     else:
@@ -462,7 +463,8 @@ def _xml(response):
 
 
 def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0,
-            callback=None, repairs=0, hold=False, previous=None, playback=None, disclosure=None, can_poll=False):
+            callback=None, repairs=0, hold=False, previous=None, playback=None, disclosure=None, can_poll=False,
+            reusable=False):
     proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear,
                        repairs=repairs,
                        **({'previous': previous} if previous else {}),
@@ -480,7 +482,7 @@ def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, han
              else {'speech_model': 'phone_call', 'enhanced': True})
     spoken = draco_text(prompt, language) if previous else phone_pronunciation(prompt, language)
     clips = _voice_clips(spoken, language, operation=playback, disclosure=disclosure,
-                         event='prompt:' + str(turn), can_poll=can_poll)
+                         event='prompt:' + str(turn), can_poll=can_poll, reusable=reusable)
     if disclosure:
         # The notice must finish before interruptible playback starts.
         if clips and len(clips) == 2:
@@ -617,13 +619,15 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
             # second full wait for speech before the caller hears anything.
             age = max(0, operations.PHONE_REPLY_WINDOW - remaining)
             g.phone_ack_due = monotonic() + max(0.20, _ACK_AFTER_SECONDS - age)
+        # Only wording the business already publishes may keep its speech for the next caller.
+        reusable = payload.get('phone_public_reply') is True
         try:
             if turn < config['turn_limit']:
                 prompt = phone_prompt(job['reply'], turn, config)
                 _gather(response, call, turn+1, language, prompt, call_mode='automatic',
-                        previous=job['id'], playback=job['id'], can_poll=can_poll)
+                        previous=job['id'], playback=job['id'], can_poll=can_poll, reusable=reusable)
             else:
-                _say(response, job['reply'], language, operation=job['id'], can_poll=can_poll)
+                _say(response, job['reply'], language, operation=job['id'], can_poll=can_poll, reusable=reusable)
         except phone_draco.AudioPending as pending_audio:
             # Do not mark this as played or re-run inference. The signed poll
             # rechecks current mode and supersession before serving the clip.

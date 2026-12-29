@@ -113,10 +113,14 @@ def internal_business(tenant):
     return activation(tenant)['status'] == 'platform_internal'
 
 
+def _complimentary(db, tenant):
+    row = db.execute("SELECT kind FROM billing_contracts WHERE tenant=? AND kind='complimentary_scale' AND status='active'", (tenant,)).fetchone()
+    return 'scale' if row else None
+
+
 def complimentary_plan(tenant):
     with connection(tenant) as db:
-        row = db.execute("SELECT kind FROM billing_contracts WHERE tenant=? AND kind='complimentary_scale' AND status='active'", (tenant,)).fetchone()
-    return 'scale' if row else None
+        return _complimentary(db, tenant)
 
 
 def grant_complimentary_scale(tenant, *, enabled=True):
@@ -183,11 +187,11 @@ def billing_interval(tenant):
 def configured_plan(tenant):
     if internal_business(tenant):
         return None
-    grant = complimentary_plan(tenant)
+    with connection(tenant) as db:
+        grant = _complimentary(db, tenant)
+        state = None if grant else db.execute('SELECT selected_plan,active_plan FROM billing_plan_state WHERE tenant=?', (tenant,)).fetchone()
     if grant:
         return get_plan(grant)
-    with connection(tenant) as db:
-        state = db.execute('SELECT selected_plan,active_plan FROM billing_plan_state WHERE tenant=?', (tenant,)).fetchone()
     return get_plan(state['active_plan'] or state['selected_plan']) if state else None
 
 

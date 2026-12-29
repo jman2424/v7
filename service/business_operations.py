@@ -144,7 +144,10 @@ def enqueue(tenant, channel, event_key, conversation_id, source_address, payload
             raise ValueError('call_turn_limit')
         db.execute('INSERT INTO business_operations(id,tenant,channel,event_key,conversation_id,source_address,payload,state,reply,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                    (identifier, tenant, channel, event_key, conversation_id, source_address, encoded, 'completed' if reply else 'queued', reply, now, now))
-    return get(tenant, identifier), True
+        # Read the saved row here: a second transaction only made the caller wait.
+        saved = _decode(db.execute('SELECT * FROM business_operations WHERE tenant=? AND id=?',
+                                   (tenant, identifier)).fetchone())
+    return saved, True
 
 
 def phone_turn_superseded(tenant, job):

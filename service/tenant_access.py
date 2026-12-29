@@ -1,4 +1,6 @@
 """Server-owned business ownership and payment activation state."""
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 
 from service import session_store
@@ -76,10 +78,26 @@ def owned_tenants(user):
 _CUSTOMER_CACHE_PREFIXES = ('/chat_api', '/chat_ui', '/widget.js', '/whatsapp/', '/channels/')
 
 
+_decision_cache: ContextVar[dict | None] = ContextVar('v7_activation_decision', default=None)
+
+
+@contextmanager
+def one_decision():
+    """Let one access check read activation once. The next check always reads it again."""
+    token = _decision_cache.set({})
+    try:
+        yield
+    finally:
+        _decision_cache.reset(token)
+
+
 def activation(tenant):
     from flask import g, has_request_context, request
-    cache = None
-    if has_request_context() and request.path.startswith(_CUSTOMER_CACHE_PREFIXES):
+    cache = _decision_cache.get()
+    if cache is not None:
+        if tenant in cache:
+            return dict(cache[tenant])
+    elif has_request_context() and request.path.startswith(_CUSTOMER_CACHE_PREFIXES):
         cache = g.get('_v7_activation_cache')
         if cache is None:
             cache = {}
