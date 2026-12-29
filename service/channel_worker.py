@@ -284,8 +284,12 @@ def _answer(container, job, text, *, phone_preview=False):
 
     if channel == 'phone' and _matches_public_phone_faq(result, text, public_runtime):
         result = {**result, '_validated_channel_answer': True}
+        if 'payload' in job:
+            job['payload']['phone_public_reply'] = True  # The owner's published wording, exactly.
     elif channel == 'phone' and _is_verified_local_phone_answer(result):
         result = {**result, '_validated_channel_answer': True}
+        if _is_current_platform_plan_answer(result) and 'payload' in job:
+            job['payload']['phone_public_reply'] = True
         if ((result.get('facts') or {}).get('source') == 'current_platform_plans'
                 and 'phone_prior' in metadata and 'payload' in job):
             from service.phone_general_question import plan_scope
@@ -394,7 +398,8 @@ def process_one(container, tenant, *, lane='all'):
                         and phone_draco.enabled(workspace, language)):
                     prompt = phone_prompt(kwargs['reply'], turn, latest)
                     phone_draco.prepare(operation, draco_text(prompt, language), language, workspace,
-                                        standard_phone_sentences(language))
+                                        standard_phone_sentences(language),
+                                        kwargs['payload'].get('phone_public_reply') is True)
             stages = list(timings)
             if kwargs.get('provider_id'):
                 stages.append('receipt_accepted' if kwargs.get('error_code') == 'email_receipt_sent' else 'accepted')
@@ -528,6 +533,7 @@ def process_one(container, tenant, *, lane='all'):
             else:
                 answer = job['clarification']
             payload['asked_for_detail'] = True
+            payload.pop('phone_public_reply', None)
             routine = True
         automatic = (enabled and current['mode'] == latest['mode'] == payload.get('mode_at_intake') == 'automatic'
                      and routine and channels.bindings(channel).get(payload['recipient']) == tenant)
@@ -635,6 +641,27 @@ def run_retention(container, *, tenants=None, provider_cleanup=True):
     return count
 
 
+def _warm_phone_voice(container):
+    """Prepare the opening and common phrases once, so the first caller does not wait for them."""
+    from connectors import phone_draco
+    tenant = os.getenv('V7_DRACO_TENANT', '').strip()
+    try:
+        if not tenant or tenant not in channels.bindings('phone').values() or not channels.active(
+                container.storage, tenant, 'phone'):
+            return
+        config = channels.settings(container.storage, tenant)['phone']
+        language = config['language']
+        handover = bool(config.get('handover_number') or config.get('backup_number'))
+        opening = 'message' if config['mode'] == 'review' else 'question'
+        phone_draco.warm([phone_copy(language, config['mode']), phone_copy(language, opening, handover=handover),
+                          *(phone_copy(language, name) for name in ('checking', 'anything_else', 'goodbye')),
+                          *(phone_copy(language, name, handover=handover) for name in ('retry', 'unclear'))],
+                         language, tenant)
+    except Exception as exc:
+        from service.chat_diagnostics import emit
+        emit('chat_optional_failure', phase='phone_voice_warm', error_type=type(exc).__name__)
+
+
 def start(app):
     global _retention_thread, _pid
     if os.getenv('V7_CHANNEL_WORKER', 'false') != 'true' or app.testing:
@@ -670,6 +697,8 @@ def start(app):
                                         name=f'v7-channel-{lane}-{index}', daemon=True)
                 _threads[slot].start()
         def retention_loop():
+            with app.app_context():
+                _warm_phone_voice(app.container)
             while not _stop.is_set():
                 try:
                     with app.app_context():

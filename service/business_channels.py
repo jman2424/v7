@@ -149,6 +149,15 @@ def operator_bindings(channel):
 
 
 def active(storage, tenant, channel, *, current=None):
+    from flask import has_request_context
+    from service.tenant_access import one_decision
+    if has_request_context():  # Customer requests already share one reading.
+        return _active(storage, tenant, channel, current)
+    with one_decision():
+        return _active(storage, tenant, channel, current)
+
+
+def _active(storage, tenant, channel, current):
     from service.tenant_access import activation
     from service.agent_modules import decisions
     from service.channel_controls import enabled

@@ -88,7 +88,7 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
         answer = exact_routine_answer(value, load_faq)
         if answer and re.fullmatch(r"[A-Za-z0-9 .,:'’–-]{1,200}", answer) and not re.search(
                 r"\d{5}|\b(?:account|payment|password|booked|refund|invoice|confirmed|private|card|code)\b", answer, re.I):
-            return answer, {**payload, 'phone_reply_verified': True}
+            return answer, {**payload, 'phone_reply_verified': True, 'phone_public_reply': True}
     from service import subscriptions
     if (prior.get('discovery') or 'calls' in value) and subscriptions.internal_business(tenant):
         from service.phone_discovery import discovery
@@ -113,7 +113,8 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
             return usage, {**payload, 'phone_reply_verified': True, 'clarify_send': usage == CLARIFY_SEND}
         direct = _direct_plan_answer(value, prior)
         if direct:
-            return direct, {**payload, 'phone_reply_verified': True, 'public_plan_context': True,
+            return direct, {**payload, 'phone_reply_verified': True, 'phone_public_reply': True,
+                            'public_plan_context': True,
                             'phone_scope': plan_scope(direct, prior)}
     dependent = re.search(r'\b(?:it|that|this)\b', question, re.I) and re.search(
         r'\b(?:cost|much|price)\b', question, re.I)
@@ -127,7 +128,7 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
             if reply.startswith('AI credit is separate.'):
                 # A side question about included credit doesn't change which plan was selected.
                 scope = prior
-            return reply, {**payload, 'phone_reply_verified': True,
+            return reply, {**payload, 'phone_reply_verified': True, 'phone_public_reply': True,
                            'public_plan_context': bool(scope), 'phone_scope': scope}
     return '', {**payload, 'phone_prior': prior} if prior else payload
 

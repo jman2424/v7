@@ -2,7 +2,10 @@
 import hashlib
 import hmac
 import logging
+import os
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from flask import current_app, has_app_context
 
@@ -18,6 +21,16 @@ workspace_unavailable channel_not_entitled customer_daily_limit workspace_messag
 opt_out opted_in reply_suppressed delivery_window_closed delivery_layout_invalid retry_scheduled provider_unknown
 provider_send origin_rejected invalid_session allowance_paused generation_failed
 """.split())
+
+
+# One writer keeps milestones in order. Its thread starts on first use, after any fork,
+# and the interpreter finishes queued writes before it exits.
+_WRITER = ThreadPoolExecutor(max_workers=1, thread_name_prefix='v7-activity')
+_WAITING = threading.BoundedSemaphore(200)
+
+
+def _in_background():
+    return os.getenv('V7_ASYNC_TELEMETRY', 'true' if os.getenv('RENDER') == 'true' else 'false') == 'true'
 
 
 def key(tenant, channel, value):
@@ -53,18 +66,38 @@ def record(tenant, channel, identifier, *stages, timings=None, account='', provi
         if channel == 'phone' and call_milestone:
             sid, milestone = call_milestone
             rows.extend((tenant, key(tenant, channel, sid), channel, '', 'call.' + milestone, '', '', stamp, None))
-        with connection(tenant, write=bool(provider)) as db:
-            db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
-            db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
-                       + ','.join(['(?,?,?,?,?,?,?,?,?)']*(len(rows) // 9))+' ON CONFLICT DO NOTHING', tuple(rows))
-            if provider and ('accepted' in stages or 'receipt_accepted' in stages):
-                token = key(tenant, channel, provider)
-                for event in db.execute("""SELECT status,stamp FROM channel_feedback
-                        WHERE tenant=? AND channel=? AND receipt=? AND stamp>=? AND status<>'bound'""",
-                        (tenant, channel, token, stamp-WINDOW)).fetchall():
-                    _apply_receipt(db, tenant, channel, token, event['status'], event['stamp'])
+        if channel == 'phone' and not provider and _in_background() and _WAITING.acquire(blocking=False):
+            # A caller must not wait in silence for bookkeeping. Every row already has its own time.
+            try:
+                _WRITER.submit(_write_waiting, tenant, channel, stages, provider, rows, stamp)
+                return
+            except RuntimeError:
+                _WAITING.release()  # Shutting down: save it now instead.
+        _write(tenant, channel, stages, provider, rows, stamp)
     except Exception:
         logging.getLogger(__name__).warning('channel_activity_write_unavailable')
+
+
+def _write_waiting(*args):
+    try:
+        _write(*args)
+    except Exception:
+        logging.getLogger(__name__).warning('channel_activity_write_unavailable')
+    finally:
+        _WAITING.release()
+
+
+def _write(tenant, channel, stages, provider, rows, stamp):
+    with connection(tenant, write=bool(provider)) as db:
+        db.execute('DELETE FROM channel_activity WHERE tenant=? AND stamp<?', (tenant, stamp-WINDOW))
+        db.execute('INSERT INTO channel_activity(tenant,trace,channel,account,stage,reason,receipt,stamp,elapsed) VALUES '
+                   + ','.join(['(?,?,?,?,?,?,?,?,?)']*(len(rows) // 9))+' ON CONFLICT DO NOTHING', tuple(rows))
+        if provider and ('accepted' in stages or 'receipt_accepted' in stages):
+            token = key(tenant, channel, provider)
+            for event in db.execute("""SELECT status,stamp FROM channel_feedback
+                    WHERE tenant=? AND channel=? AND receipt=? AND stamp>=? AND status<>'bound'""",
+                    (tenant, channel, token, stamp-WINDOW)).fetchall():
+                _apply_receipt(db, tenant, channel, token, event['status'], event['stamp'])
 
 
 def purge(tenant):
