@@ -195,6 +195,8 @@ def _is_spoken_goodbye(text):
 
 def _voice_for(language, style='standard'):
     low = language.strip().lower() if isinstance(language, str) and language else 'en-gb'
+    if low == 'en-gb' and style in channels.LOW_COST_VOICES:
+        return channels.LOW_COST_VOICES[style]
     for voices in (_NATURAL_VOICES, _NEURAL_VOICES) if style == 'natural' else (_NEURAL_VOICES,):
         voice = voices.get(low) or voices.get(low.split('-', 1)[0])
         if voice:
@@ -251,10 +253,10 @@ def _fallback_say(target, text, language, *, disclosure=False):
     text = phone_pronunciation(text, language)
     style = g.get('phone_voice', 'standard')
     voice = _voice_for(language, style)
-    if style != 'natural' and language.startswith('en'):
+    if voice.startswith('Polly.') and style != 'natural' and language.startswith('en'):
         target.say(language=language, voice=voice).prosody(text, rate='110%' if disclosure else '120%')
     else:
-        # Generative voices pace themselves. Speeding them up makes them sound robotic.
+        # Generative and Google voices keep their own pace. Speeding up generative ones sounds robotic.
         target.say(text, language=language, voice=voice)
 
 
