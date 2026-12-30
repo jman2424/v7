@@ -394,6 +394,7 @@ def process_one(container, tenant, *, lane='all'):
                 from service.ai_disclosure import draco_text, phone_prompt, standard_phone_sentences
                 turn = kwargs['payload'].get('turn')
                 language = latest['language']
+                phone_draco.choose(workspace, latest['draco'])
                 if (type(turn) is int and turn < latest['turn_limit']
                         and phone_draco.enabled(workspace, language)):
                     prompt = phone_prompt(kwargs['reply'], turn, latest)
@@ -644,18 +645,32 @@ def run_retention(container, *, tenants=None, provider_cleanup=True):
 def _warm_phone_voice(container):
     """Prepare the opening and common phrases once, so the first caller does not wait for them."""
     from connectors import phone_draco
-    tenant = os.getenv('V7_DRACO_TENANT', '').strip()
     try:
-        if not tenant or tenant not in channels.bindings('phone').values() or not channels.active(
-                container.storage, tenant, 'phone'):
+        if not phone_draco.available():
             return
+        for tenant in sorted(set(channels.bindings('phone').values())):
+            _warm_tenant_voice(container, tenant)
+    except Exception as exc:
+        from service.chat_diagnostics import emit
+        emit('chat_optional_failure', phase='phone_voice_warm', error_type=type(exc).__name__)
+
+
+def _warm_tenant_voice(container, tenant):
+    from connectors import phone_draco
+    from service.ai_disclosure import PHONE_COURTESY
+    try:
         config = channels.settings(container.storage, tenant)['phone']
+        if not phone_draco.selected(tenant, config['draco']) or not channels.active(container.storage, tenant, 'phone'):
+            return
+        phone_draco.choose(tenant, config['draco'])
         language = config['language']
         handover = bool(config.get('handover_number') or config.get('backup_number'))
         opening = 'message' if config['mode'] == 'review' else 'question'
         phone_draco.warm([phone_copy(language, config['mode']), phone_copy(language, opening, handover=handover),
                           *(phone_copy(language, name) for name in ('checking', 'anything_else', 'goodbye')),
-                          *(phone_copy(language, name, handover=handover) for name in ('retry', 'unclear'))],
+                          *(phone_copy(language, name, handover=handover) for name in ('retry', 'unclear')),
+                          *(PHONE_COURTESY[name] for name in ('welcome', 'no_problem', 'okay')
+                            if language.startswith('en'))],
                          language, tenant)
     except Exception as exc:
         from service.chat_diagnostics import emit

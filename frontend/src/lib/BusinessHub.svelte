@@ -30,15 +30,23 @@
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
-  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;turn_limit?:number;voice?:'natural'|'standard';provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
+  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;turn_limit?:number;voice?:'natural'|'standard';draco?:boolean|null;provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
   type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
   let savedSettings='',savedDrafts='',settingsRevision='';
   let confirmation:ConfirmDialog;
   $: dirty=Boolean(savedSettings&&savedSettings!==JSON.stringify(settings))||Boolean(savedDrafts&&savedDrafts!==JSON.stringify(drafts))||Boolean(actionFor);
   let settings: Record<Channel,Preferences>|null = null;
+  // Draco sits on top of the ordinary voice, which stays saved as its backup.
+  // Until an owner picks, the platform's original choice applies.
+  $: dracoChosen=settings?.phone.draco??readiness.phone.draco_default??false;
+  $: phoneVoice=dracoChosen&&settings?.phone.language==='en-GB'?'draco':settings?.phone.voice??'natural';
+  function pickVoice(choice:'draco'|'natural'|'standard'){
+    if(!settings)return;
+    settings={...settings,phone:{...settings.phone,draco:choice==='draco',...(choice==='draco'?{}:{voice:choice})}};
+  }
   let grants: Record<Channel,boolean> = {email:false,phone:false};
   let delivery: Record<string,string> = {};
-  let readiness: Record<Channel,{configured:boolean;recipients:string[];in_plan?:boolean;checks?:Record<string,boolean>;provider_cleanup_available?:boolean}> = {email:{configured:false,recipients:[]},phone:{configured:false,recipients:[]}};
+  let readiness: Record<Channel,{configured:boolean;recipients:string[];in_plan?:boolean;checks?:Record<string,boolean>;provider_cleanup_available?:boolean;draco_available?:boolean;draco_default?:boolean}> = {email:{configured:false,recipients:[]},phone:{configured:false,recipients:[]}};
   let emailNotice='';
   const operationReasons:Record<string,string>={email_receipt_sent:'V7 automatically acknowledged this email. Review the enquiry and send the customer a substantive reply.',email_human_followup:'A person needs to take over this conversation. Check the customer’s question and the draft before replying.',email_thread_limit:'This thread reached the automatic reply limit. A person needs to check the conversation.',reply_review_required:'Review this draft and check its business details before approving it.',call_followup_required:'The assistant could not complete the request. Review the caller’s message and follow up.',call_reply_timed_out:'The live call ended before a verified reply was ready. Follow up with the caller.',channel_processing_failed:'The enquiry could not be processed safely. Check the connection and prepare a reply manually.',call_transcript_unclear:'The caller was difficult to understand twice. Check the transcript with them before acting.',call_message_received:'A caller left a message for your team. No automatic action was taken.',call_handed_over:'A caller asked to speak to a person and the call was passed to your hand-over number. If nobody answered, a separate message from the caller may follow.',channel_disabled:'Handling was disabled. Review this enquiry manually.',channel_route_changed:'The provider route changed. Ask the operator to check it before sending.',channel_sender_changed:'The verified sender changed. Check the email connection.',channel_invalid_answer:'The reply did not pass validation. Prepare a checked reply manually.',channel_unapproved_link:'An unapproved link was blocked. Use only your verified business links.',send_window_expired:'The safe sending window expired. Check the provider before replying manually.'};
   let workerEnabled = false;
@@ -263,7 +271,7 @@
           <section class="settings quick-phone">
             <h3>Start taking calls</h3>
             <p class="hint">{settings.phone.mode==='review'?'Your assistant will take messages for your team.':'Your assistant will answer routine questions automatically.'}
-              {settings.phone.voice==='natural'?' Natural voice can cost more.':''} Provider charges apply.</p>
+              {phoneVoice==='natural'?' Natural voice can cost more.':''} Provider charges apply.</p>
             <label class="check"><input type="checkbox" bind:checked={quickConsent} disabled={saving}/>
               <span>My <a href={'/privacy?tenant='+encodeURIComponent(tenant)+'#phone-calls'} target="_blank" rel="noopener noreferrer">privacy notice</a> covers calls and saved messages.</span>
             </label>
@@ -311,9 +319,13 @@
 
           {#if channel==='phone'}
             <fieldset class="choices"><legend>Voice</legend>
-              <label class:on={settings.phone.voice==='natural'}><input type="radio" name="voice" value="natural" bind:group={settings.phone.voice} disabled={!canManage}/><span><strong>Natural</strong><small>Most lifelike. Twilio charges more for it.</small></span></label>
-              <label class:on={settings.phone.voice==='standard'}><input type="radio" name="voice" value="standard" bind:group={settings.phone.voice} disabled={!canManage}/><span><strong>Standard</strong><small>Clear and cheaper to run.</small></span></label>
+              {#if readiness.phone.draco_available||dracoChosen}
+                <label class:on={phoneVoice==='draco'}><input type="radio" name="voice" value="draco" checked={phoneVoice==='draco'} on:change={()=>pickVoice('draco')} disabled={!canManage||settings.phone.language!=='en-GB'}/><span><strong>Draco</strong><small>{settings.phone.language==='en-GB'?'An AI voice for UK English calls.':'Only for calls in English (UK).'}</small></span></label>
+              {/if}
+              <label class:on={phoneVoice==='natural'}><input type="radio" name="voice" value="natural" checked={phoneVoice==='natural'} on:change={()=>pickVoice('natural')} disabled={!canManage}/><span><strong>Natural (default)</strong><small>Lifelike. Twilio charges more for it.</small></span></label>
+              <label class:on={phoneVoice==='standard'}><input type="radio" name="voice" value="standard" checked={phoneVoice==='standard'} on:change={()=>pickVoice('standard')} disabled={!canManage}/><span><strong>Standard</strong><small>Clear and cheaper to run.</small></span></label>
             </fieldset>
+            {#if phoneVoice==='draco'}<p class="hint">Draco has a daily limit. If it runs out or is unavailable, callers hear the {settings.phone.voice==='standard'?'Standard':'Natural'} voice instead.</p>{/if}
             <div class="fields">
               <label>Call language<select bind:value={settings.phone.language} disabled={!canManage}><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option></select></label>
               <label>Your team’s number<input type="tel" bind:value={settings.phone.handover_number} placeholder="+447700900123" maxlength="16" disabled={!canManage}/></label>

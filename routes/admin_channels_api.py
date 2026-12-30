@@ -126,6 +126,8 @@ def register_channel_routes(
                 return jsonify(error='channel_settings_changed'), 409
             # A connection outage must not prevent an owner from switching handling off.
             previous = ready['settings']
+            if value['phone']['draco'] is None:  # An older page does not know this setting.
+                value['phone']['draco'] = previous['phone']['draco']
             disabling_only = any(previous[key]['enabled'] and not row['enabled'] for key, row in value.items()) and all(
                 row == previous[key] or row == {**previous[key], 'enabled': False} for key, row in value.items()
             )

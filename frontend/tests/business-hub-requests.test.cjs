@@ -21,7 +21,7 @@ function harness(channel=''){
     let settings=null,grants={},readiness={},workerEnabled=false,emailNotice='',operations=[],drafts={},status='',error=false,loading=false,saving=false,busyId='',disposed=false,generation=0;
     let actionFor='',actionType='callback',actionName='',actionContact='',actionDetails='',actionSlot='',actionConsent=false;
     const controllers=new Set();${constants}${functions}
-    globalThis.subject={load,loadActivity,edit(value){settings=value;dirty=true;},decide,performAction,prepareAction,startPhone,
+    globalThis.subject={load,loadActivity,edit(value){settings=value;dirty=true;},decide,performAction,prepareAction,startPhone,pickVoice,
       phoneConsent(){quickConsent=true;},
       dispose(){disposed=true;generation++;for(const controller of controllers)controller.abort();},
       draft(id,text){drafts[id]=text;},consent(value){actionConsent=value;},
@@ -151,4 +151,13 @@ test('opening activity keeps unsaved settings and only reads the review queue',a
   assert.equal(subject.state().settings.marker,'unsaved');
   assert.equal(subject.state().operations[0].id,'job');
   assert.equal(subject.state().loading,false);
+});
+
+test('picking a voice switches Draco and keeps the ordinary voice as its backup',()=>{
+  const {subject}=harness('phone');
+  subject.edit({phone:{voice:'standard',draco:false,language:'en-GB'}});
+  subject.pickVoice('draco');
+  assert.equal(JSON.stringify(subject.state().settings.phone),JSON.stringify({voice:'standard',draco:true,language:'en-GB'}));
+  subject.pickVoice('natural');
+  assert.equal(JSON.stringify(subject.state().settings.phone),JSON.stringify({voice:'natural',draco:false,language:'en-GB'}));
 });

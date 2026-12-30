@@ -22,7 +22,8 @@ from service.channel_activity import key as activity_trace_key, record, record_c
 from service.request_trace import current_request_id, trace_event
 from routes import get_container
 from service import business_channels as channels, business_operations as operations, channel_worker
-from service.ai_disclosure import draco_text, phone_copy, phone_pronunciation, phone_prompt, standard_phone_sentences
+from service.phone_courtesy import courtesy, response as courtesy_response
+from service.ai_disclosure import PHONE_COURTESY, draco_text, phone_copy, phone_pronunciation, phone_prompt, standard_phone_sentences
 
 bp = Blueprint('business_channels', __name__, url_prefix='/channels')
 _SID = re.compile(r'CA[a-fA-F0-9]{32}\Z')
@@ -124,10 +125,12 @@ _NEURAL_VOICES = {
 _SPOKEN_SEPARATORS = re.compile(r'[\s,!.]+')
 _GOODBYE_LEAD_INS = frozenset({
     'ok', 'okay', 'no', 'nope', 'nah', 'all good', 'thank', 'thanks', 'thank you', 'thanks you',
+    'cheers', 'great', 'perfect', 'lovely', 'brilliant', 'alright', 'right',
 })
 _GOODBYE_MAX_WORDS = 6
 _SPOKEN_GOODBYE = re.compile(
-    r"(?:good ?bye|bye(?: bye)?|that'?s (?:all|everything)|nothing else|"
+    r"(?:good ?bye|bye(?: bye| now| for now)?|see you(?: later| soon)?|take care|have a (?:good|nice|great|lovely) (?:day|evening|one)|"
+    r"that'?s (?:all|everything)|nothing else|"
     r"no more questions|end (?:the )?call|hang up|au revoir|adi[oó]s|auf wiederh[oö]ren)"
     r"(?: ?(?:thanks?(?: you)?|bye))?",
     re.I,
@@ -454,6 +457,7 @@ def _phone_context():
         abort(503)
     g.phone_settings = config
     g.phone_voice = g.phone_settings['voice']
+    phone_draco.choose(tenant, config['draco'])
     g.phone_sid, g.phone_tenant = call, tenant
     return container, _PhoneCall(tenant, called, call, source)
 
@@ -463,11 +467,12 @@ def _xml(response):
 
 
 def _gather(response, call, turn, language, prompt, *, call_mode, silence=0, handoff=False, unclear=0,
-            callback=None, repairs=0, hold=False, previous=None, playback=None, disclosure=None, can_poll=False,
+            callback=None, repairs=0, thanked=False, hold=False, previous=None, playback=None, disclosure=None, can_poll=False,
             reusable=False):
     proof = call.proof(turn=turn, call_mode=call_mode, silence=silence, handoff=handoff, unclear=unclear,
                        repairs=repairs,
                        **({'previous': previous} if previous else {}),
+                       **({'thanked': True} if thanked else {}),
                        **({'callback':callback} if callback else {}))
     hints = None
     if language == 'en-GB' and call_mode == 'automatic' and not handoff:
@@ -592,7 +597,7 @@ def _reply_to_phone_job(response, call, job, turn, config, *, polls=0, waited=Fa
         if automatic_intake and mode == 'automatic' and turn < config['turn_limit']:
             next_step = phone_copy(language, 'anything_else')
             if language == 'en-GB' and _offers_callback(get_container(), call):
-                next_step = 'To request a callback, say call me back. Or ask another question.'
+                next_step = PHONE_COURTESY['callback_offer']
             _gather(response, call, turn+1, language, phone_copy(language, 'followup')+' '+next_step,
                     call_mode='automatic')
             return _xml(response)
@@ -799,18 +804,31 @@ def phone_turn():
         if automatic and language.startswith('en') and repairs < 2:
             words = _SPOKEN_SEPARATORS.sub(' ', text.casefold().rstrip('?')).strip()
             hold = bool(_ASK_TO_WAIT.fullmatch(words))
-            prompt = None
+            prompt, thanked = None, proof.get('thanked') is True
+            kind = courtesy(text)
             if hold:
-                prompt = "Take your time. I'm here when you're ready."
+                prompt = PHONE_COURTESY['hold']
             elif _CHECK_LINE.fullmatch(words) and (words != 'hello' or turn > 1 or repairs):
-                prompt = "I'm here. Go ahead."
-            elif _REPEAT.fullmatch(words):
+                prompt = PHONE_COURTESY['present']
+            elif kind == 'repeat' or _REPEAT.fullmatch(words):
                 prompt = _repeat_reply(call, turn, language, proof.get('previous'))
                 if not prompt:
-                    prompt = "I don't have an answer to repeat. What would you like to know?"
+                    prompt = PHONE_COURTESY['nothing_to_repeat']
+            elif kind:
+                last = _repeat_reply(call, turn, language, proof.get('previous'))
+                line = courtesy_response(
+                    kind, asks=not thanked and bool(last and last.rstrip().endswith('?')), thanked=thanked,
+                    # V7 asks "Anything else?" after its first answer and after every fixed notice.
+                    asked=turn > 1 and (thanked or not last or turn == 2 or turn == config['turn_limit']))
+                if line == 'goodbye':
+                    if score is None or score >= 0.8:
+                        return _end_call(response, language, 'goodbye')
+                    line = 'no_problem'  # Never hang up on a guess.
+                if line:
+                    prompt, thanked = PHONE_COURTESY[line], True
             if prompt:
                 _gather(response, call, turn, language, prompt, call_mode=call_mode, repairs=repairs+1,
-                        unclear=unclear, hold=hold, previous=proof.get('previous'))
+                        unclear=unclear, hold=hold, thanked=thanked, previous=proof.get('previous'))
                 return _xml(response)
         # A support question or a negated phrase must not trigger a transfer.
         if (score is None or score >= 0.8) and _wants_real_person(text):
@@ -993,7 +1011,7 @@ def phone_handover():
             except Exception:
                 pass
         if language.startswith('en'):
-            _say(response, 'No answer on the main line. Trying our backup number now.', language)
+            _say(response, PHONE_COURTESY['backup_line'], language)
         return _dial_team(response, call, turn, call_mode, backup, backup=True, operation=operation)
     if operation:
         try:
