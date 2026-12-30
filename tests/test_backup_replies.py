@@ -95,7 +95,7 @@ def test_short_answers_are_read_during_a_conversation(message):
 
 
 @pytest.mark.parametrize('a,b,match', [('thing', 'in', False), ('07700900123', '1', False), ('chick', 'chicken', True),
-                                       ('tv', 'tvs', True)])
+                                       ('tv', 'tvs', True), ('me', 'medium', False)])
 def test_word_scraps_do_not_match_products(a, b, match):
     assert _partial_match(a, b) is match
 
