@@ -453,7 +453,9 @@ class MessageHandler:
             t.isascii() and len(t) <= 5 and _RE_HAS_ALPHA.search(t) and digits == 0 and " " not in t and not _RE_WORD3.search(t)
         )
 
-        if looks_like_short_code or looks_like_gibberish:
+        # "ok", "no", "XL" and "10mm" are ordinary answers once a conversation is under way.
+        answering = bool(sess.get('conversation_history')) or tl.rstrip('!.?') in {'ok', 'no', 'ya', 'ty', 'tv', 'pc'}
+        if (looks_like_short_code or looks_like_gibberish) and not answering:
             return {
                 "reply": (
                     "I didn't catch that.\n\n"

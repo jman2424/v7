@@ -70,6 +70,7 @@ The three response strategies and the V7 planner and renderer.
 | `handlers/handler_v5.py` | V5 strategy: fully deterministic replies from tenant data, with no model call. |
 | `handlers/handler_v6.py` | V6 strategy: deterministic answer followed by an optional model rewrite. |
 | `handlers/handler_v7.py` | V7 strategy (default): grounded conversation, tools over tenant stores, planning and rendering. |
+| `handlers/plain_requests.py` | Recognise everyday customer wording that needs a direct answer rather than a product search. |
 | `handlers/renderer_v7.py` | V7 rendering: turns validated facts and a plan into the customer-facing reply. |
 | `handlers/v7_catalog_helpers.py` | Pure catalog projection, filtering, query-building, and alternative-ranking helpers for V7. |
 
@@ -108,6 +109,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/business_applications.py` | Manual commercial eligibility, distinct from account and staff-join approval. |
 | `service/business_channels.py` | Business-owned channel preferences beneath explicit platform grants. |
 | `service/business_core.py` | Generic tenant facts with read-through compatibility for retail documents. |
+| `service/business_day.py` | Today's date where V7's businesses trade, so dated offers and notices change at local midnight. |
 | `service/business_email_retention.py` | Owner-opted cleanup of handled mail, never model-selected mailbox actions. |
 | `service/business_email_setup.py` | Client-owned setup requests; mailbox authority stays with verified routing. |
 | `service/business_imports.py` | Read an uploaded CSV file or JSON bundle into plain rows; validation happens later. |

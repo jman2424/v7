@@ -70,6 +70,12 @@ def _tokenize(text: str) -> List[str]:
     return out
 
 
+def _partial_match(a: str, b: str) -> bool:
+    """Match part of a word, ignoring scraps such as the "in" of "thing" or the "1" of a phone number."""
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    return len(short) >= 3 and short in long or len(short) == 2 and long.startswith(short) and short.isalpha()
+
+
 def _similar(a: str, b: str) -> float:
     return difflib.SequenceMatcher(None, a, b).ratio()
 
@@ -454,7 +460,7 @@ class CatalogStore:
                 continue
 
             # partial token match
-            if any(q in tok or tok in q for tok in all_tokens):
+            if any(_partial_match(q, tok) for tok in all_tokens):
                 score += 2
                 continue
 
@@ -476,7 +482,7 @@ class CatalogStore:
             if (
                 q in name_tokens
                 or q in all_tokens
-                or any(q in tok or tok in q for tok in all_tokens)
+                or any(_partial_match(q, tok) for tok in all_tokens)
             ):
                 matched_count += 1
         score += matched_count
