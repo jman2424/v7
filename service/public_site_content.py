@@ -48,6 +48,8 @@ SOLUTIONS: dict[str, Solution] = {
             {"heading": "Give your team a useful next step", "paragraphs": [
                 "Configure approved product, checkout, booking and support destinations so the assistant can offer relevant links. The visitor opens the link and completes the relevant website workflow. Where enabled, chat can open a quote, callback or consultation request form; opening a form does not submit it or confirm an appointment.",
                 "Set a primary conversation goal and the contact information your business can fulfil. Review retained conversations and leads in the company workspace. That context helps your people continue an enquiry rather than asking the customer to start again, but follow-up still needs a responsible team member.",
+                "UK retailers can keep delivery areas, collection rules, branch hours and current offers in the workspace. The assistant uses those records when a visitor asks whether delivery covers their postcode, which branch is open, or what promotion is running. Offers describe the saved deal; they do not change checkout prices or complete a purchase.",
+                "On Business and Scale, the owner and staff they allow can take over a website chat, reply in that same chat and hand it back to the AI. WhatsApp takeover is available on those same plans once WhatsApp is connected.",
             ]},
         ],
         "steps": [
@@ -93,7 +95,7 @@ SOLUTIONS: dict[str, Solution] = {
         "audience": "For product sellers and service businesses with different sales journeys.",
         "sections": [
             {"heading": "Start with the customer and the offering", "paragraphs": [
-                "Configure whether your business offers products, services or both. Describe your business focus, customer type and ideal customer so the assistant has context for the enquiry. Your catalogue supplies the details behind product guidance; the playbook supplies qualification questions and value propositions. Those inputs let a sales chatbot ask a relevant next question instead of applying the same pitch to every visitor.",
+                "Configure whether your business offers products, services or both. Describe your business focus, customer type and ideal customer so the assistant has context for the enquiry. Your catalogue supplies the details behind product guidance; the playbook supplies qualification questions and value propositions. Saved offers can describe a current promotion without changing checkout prices. Those inputs let a sales chatbot ask a relevant next question instead of applying the same pitch to every visitor.",
                 "During a conversation, the model-powered agent can keep track of the visitor's shortlisted options and stated requirements, including a corrected budget or changed choice. Questions about support or cancellation should use your supplied policies without restarting the sales pitch. Test those follow-ups with your own business facts; AI can misunderstand a choice or requirement.",
             ]},
             {"heading": "Choose a goal that matches your sales process", "paragraphs": [
@@ -128,6 +130,7 @@ SOLUTIONS: dict[str, Solution] = {
             ]},
             {"heading": "Recognise when support needs a person", "paragraphs": [
                 "Provide contact details and a handoff message for complaints, unusual requests or missing information. Your team can review retained conversations and customer requests in the company workspace. Chat should not imply that it has checked a private order or processed a refund unless a real configured integration provides that capability. For account-specific matters, direct the customer to the support process your business already uses.",
+                "On Business and Scale, a person can take over the website or WhatsApp chat, reply there and hand it back to the AI. Delivery areas, branch hours and saved offers stay in the same workspace records the assistant already uses for everyday questions.",
             ]},
         ],
         "steps": [
@@ -180,6 +183,7 @@ SOLUTIONS: dict[str, Solution] = {
             ]},
             {"heading": "Connect the channels your deployment supports", "paragraphs": [
                 "Website chat can be embedded on approved business websites. The website agent is included in Starter, Business and Scale; Business adds email and WhatsApp; Scale adds experimental phone calling. Paid AI processing uses a separate prepaid GBP balance across enabled channels. No AI credit is included in the subscription, and automatic recharge is off unless explicitly authorised and available; WhatsApp is not capped by a fixed number of messages. WhatsApp and phone require a configured Meta or Twilio connection and an eligible business phone number. Phone numbers are not included; number rental and provider charges are separate from V7 and prepaid AI credit. Website chat works independently of that connection. Model availability, API usage and integration settings also depend on the deployment. Start with the customer channel you can support well, then test additional connections before offering them publicly.",
+                "On Business and Scale, owners and chosen staff can take over website and WhatsApp chats. On Scale, experimental phone calling can transfer a live call to a saved team number, or the owner can answer in the browser when that option is configured. Retail workspaces can also keep delivery areas, branches and current offers beside the catalogue.",
             ]},
         ],
         "steps": [
@@ -232,6 +236,7 @@ SOLUTIONS: dict[str, Solution] = {
             ]},
             {"heading": "Connect product discovery to the next step", "paragraphs": [
                 "A product conversation may also need delivery details, collection information or help from a person. Configure your company's policies and contact paths so the assistant can explain those next steps. Larger orders or requirements the catalogue does not cover can move to a team handoff. Your workspace provides retained conversation and lead context for review, but a recommendation does not itself complete a purchase or reserve stock.",
+                "Keep UK delivery areas, collection rules, branch information and current offers in the same workspace as the catalogue. The assistant can then answer whether an item can be delivered, collected from a named branch, or bought under a saved promotion, without treating an offer as a completed checkout discount.",
             ]},
         ],
         "steps": [

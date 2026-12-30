@@ -1,6 +1,6 @@
 """Public brand facts; no account, tenant or provider-login information."""
 from service.public_site_content import Solution
-from service.plan_catalog import VAT_PERCENT, format_gbp, public_ai_credit_prices, vat_percent, public_plans
+from service.plan_catalog import VAT_PERCENT, vat_percent, public_plans
 
 
 def _plan_prices() -> str:
@@ -19,14 +19,10 @@ def _plan_prices() -> str:
 
 
 def _prepaid_processing() -> str:
-    def values():
-        offers = [f"{format_gbp(row['credit_pence'])} of credit for {format_gbp(row['subtotal_pence'])}"
-                  + (f" before VAT ({format_gbp(row['total_pence'])} including {VAT_PERCENT}% VAT, where applicable)"
-                     if row['tax_pence'] else '') for row in public_ai_credit_prices()]
-        return ', '.join(offers[:-1]) + ' or ' + offers[-1]
-
-    return (f'AI processing credit is purchased separately: {values()}. '
-            'No AI credit is included in the monthly subscription.')
+    from service.plan_catalog import public_ai_credit_price_explanation
+    return ('AI processing credit is purchased separately. '
+            + public_ai_credit_price_explanation()
+            + ' No AI credit is included in the monthly subscription.')
 
 
 SETUP_GUIDE: Solution = {

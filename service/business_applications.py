@@ -25,6 +25,7 @@ STATES = ('PENDING_REVIEW', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'EXPIRE
 DEFAULT_POLICY = (
     'Vertex Seven reviews applications according to the business activities and the intended use of its services. '
     'Businesses primarily offering alcohol sales, gambling or sexually explicit adult content or services are outside the proposed service policy. '
+    'Accountants and accountancy firms are not eligible. Estate agents are reviewed before any approval. '
     'Mixed activities are reviewed individually. Approval of a business does not authorise every agent action: '
     'separate permissions, consent and approval requirements still apply. '
     'Decisions must not be based on an owner’s protected personal characteristics. '
@@ -36,8 +37,9 @@ DEFAULT_SETTINGS = {
     'guidance': 'Apply once. Eligible standard businesses can be approved automatically when auto-screening is enabled; flagged or mixed activities are reviewed manually. No payment is taken with your application.',
     'policy': DEFAULT_POLICY, 'policy_version': 'draft-2', 'legal_review_completed': False,
     'categories': {'general': ['Retail and professional services'],
-                   'closer_review': ['Mixed activities; review individually'],
-                   'excluded': ['Primary alcohol sales', 'Gambling', 'Sexually explicit adult content or services']},
+                   'closer_review': ['Mixed activities; review individually', 'Estate agents'],
+                   'excluded': ['Primary alcohol sales', 'Gambling', 'Sexually explicit adult content or services',
+                                'Accountants and accountancy firms']},
     'owner_email_enabled': False, 'owner_email': '', 'retention_days': 180,
 }
 
@@ -152,6 +154,16 @@ _SCREENING_RULES = (
     ('weapons_harmful', re.compile(
         r'\b(?:firearms?\s+(?:dealer|shop|store)|gun\s+(?:shop|store|dealer)|ammunition\s+(?:shop|store)|'
         r'spyware|stalkerware|fake\s+id\w*|essay\s+mill|pyramid\s+scheme)\b',
+        re.I,
+    )),
+    ('accountancy', re.compile(
+        r'\b(?:chartered\s+accountants?|certified\s+accountants?|accountants?|'
+        r'accountancy(?:\s+(?:firm|practice|services?))?|'
+        r'accounting\s+(?:firm|practice|services?))\b',
+        re.I,
+    )),
+    ('estate_agents', re.compile(
+        r'\b(?:estate\s+agen(?:t|ts|cy|cies)|letting\s+agents?|lettings?\s+agenc(?:y|ies)|realtors?)\b',
         re.I,
     )),
 )

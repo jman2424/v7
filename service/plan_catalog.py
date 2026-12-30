@@ -62,6 +62,41 @@ def public_ai_credit_prices():
 def format_gbp(pence):
     return f'£{pence / 100:.2f}'.removesuffix('.00')
 
+
+def _join_gbp(amounts):
+    labels = [format_gbp(amount) for amount in amounts]
+    if len(labels) == 1:
+        return labels[0]
+    return ', '.join(labels[:-1]) + ' or ' + labels[-1]
+
+
+def public_ai_credit_offer_lines():
+    """Credit received and the all-in amount paid for each public pack."""
+    lines = []
+    for pack in public_ai_credit_prices():
+        line = f"{format_gbp(pack['credit_pence'])} of credit for {format_gbp(pack['total_pence'])}"
+        if pack['tax_pence']:
+            line += f" including {pack['vat_percent']}% VAT"
+        lines.append(line)
+    return lines
+
+
+def public_ai_credit_price_explanation():
+    """Why the listed AI credit price is above the credit received."""
+    offers = public_ai_credit_offer_lines()
+    listed = ', '.join(offers[:-1]) + ' and ' + offers[-1]
+    recharge_credit = format_gbp(RECHARGE_CREDIT_PENCE)
+    recharge_price = format_gbp(ai_recharge_price_pence())
+    scheduled = _join_gbp(pack['credit_pence'] for pack in public_ai_credit_prices())
+    return (
+        f'You receive the full credit amount: {listed}. '
+        f'The optional {recharge_credit} automatic recharge adds {recharge_credit} of credit for {recharge_price}. '
+        'Each listed price is higher than the credit you receive because it is the complete charge for that pack, '
+        'including the cost of taking the payment. Every customer pays the same price whichever card they use, '
+        'and nothing extra is added at checkout. '
+        f'Monthly scheduled AI credit adds {scheduled} of credit each month at those same pack prices.'
+    )
+
 PLANS = {
     'starter': {
         'id': 'starter', 'name': 'Starter', 'audience': 'Small businesses',
