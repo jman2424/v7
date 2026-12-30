@@ -19,7 +19,7 @@ def _money(pence: int) -> str:
 
 
 def _pack_prices(packs: list[dict[str, Any]], joiner: str = 'and') -> str:
-    offers = [f"{_money(pack['credit_pence'])} of credit for {_money(pack['subtotal_pence'])}" for pack in packs]
+    offers = [f"{_money(pack['credit_pence'])} of credit for {_money(pack.get('total_pence', pack['subtotal_pence']))}" for pack in packs]
     return ', '.join(offers[:-1]) + f' {joiner} ' + offers[-1]
 
 
@@ -255,8 +255,8 @@ def public_plan_context(tenant):
                   for plan in plans],
         'channel_availability': _public_channel_summary(plans),
         'credit_pack_values': [_money(pack['credit_pence']) for pack in customer_pack_options()],
-        'credit_pack_prices': _pack_prices(customer_pack_options()) + ' before applicable tax. These are the full prices; no card fee is added.',
-        'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off £10, £25 or £50 packs or set up a monthly scheduled AI credit payment (£10, £25 or £50/month) in AI Budget. There is no fixed message allowance. Usage depends on the selected model and tokens.',
+        'credit_pack_prices': _pack_prices(customer_pack_options()) + ' before applicable tax. These are the full prices. Each listed price is higher than the credit received because it is the complete charge for that pack, including the cost of taking the payment. Every customer pays the same price whichever card they use, and nothing extra is added at checkout.',
+        'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off packs of £10, £25 or £50 of credit, or set up a monthly scheduled AI credit payment that adds £10, £25 or £50 of credit each month, in AI Budget. You receive the credit amount and pay the listed pack price. There is no fixed message allowance. Usage depends on the selected model and tokens.',
         'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
         'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp, staff takeover of web and WhatsApp chats, plus more locations and staff. Scale adds experimental phone calling and higher limits.',
         'application_vs_payment': 'Only plans marked purchasable are available. Applying submits your business details for approval with no payment taken; after approval you choose a plan and pay in Subscription.',
@@ -264,7 +264,7 @@ def public_plan_context(tenant):
         'quote_capture': 'Once quote requests are enabled in your workspace, website chat checks saved services and coverage areas, collects the customer name, contact details and job details in the built-in quote form, and saves the request to Sales & Customers for team follow-up. Nothing is booked or charged automatically.',
         'keeping_number': 'Businesses keep and bring their own business phone number (or rent one from a provider) for WhatsApp via Meta or Twilio, and for experimental phone calling on Scale via call forwarding or Twilio/Meta; number rental and provider charges are separate.',
         'no_credit_behavior': 'When prepaid AI credit cannot cover the next paid reply, paid AI pauses automatically with no automatic overage charges; saved business knowledge stays available and the workspace administrator is alerted.',
-        'spending_control': 'Leave automatic recharge off (it is off by default), set up a monthly scheduled AI credit pack (£10, £25 or £50/month) or buy one-off top-ups, pick a lower-cost model in AI Budget and keep instructions concise. Paid AI stops when balance runs out with no automatic overage.',
+        'spending_control': 'Leave automatic recharge off (it is off by default), set up a monthly scheduled AI credit pack (£10, £25 or £50 of credit each month) or buy one-off top-ups, pick a lower-cost model in AI Budget and keep instructions concise. Paid AI stops when balance runs out with no automatic overage.',
         'website_updates': 'A public website import does not update automatically when your site changes; trigger a manual refresh in your workspace or update prices directly in Catalogue / Services. Scheduled automatic sync is only for supported store or feed connections under Data Sources & Sync.',
         'fixing_answers': 'Fix a wrong price or answer yourself in your workspace: update the saved price in Catalogue / Services, remove or update older conflicting text in FAQs or imported pages, and retest in Test your assistant.',
         'cancellation_and_unused_credit': 'Cancel renewal anytime in Subscription via Stripe controls; your plan and chat widget keep working until the end of the current paid billing period unless suspended earlier for a policy breach or disputed charge. Unused prepaid AI credit carries forward while active, is non-transferable and is not refunded at discretion on cancellation (statutory rights and billing-error corrections remain unaffected).',
@@ -1397,7 +1397,12 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if credit or first:
         lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '
                      + _pack_prices(packs)
-                     + ' before applicable tax, available as one-off top-ups or a monthly scheduled AI credit payment you can change or cancel anytime. How long the credit lasts depends on model and token usage.')
+                     + ' before applicable tax. You receive the credit amount and pay that listed pack price. '
+                     'Each listed price is higher than the credit received because it is the complete charge for that pack, '
+                     'including the cost of taking the payment. Every customer pays the same price whichever card they use, '
+                     'and nothing extra is added at checkout. Packs are available as one-off top-ups or a monthly scheduled '
+                     'AI credit payment that adds the same credit each month and can be changed or cancelled anytime. '
+                     'How long the credit lasts depends on model and token usage.')
     if first or setup:
         lines.append(f"Optional one-time guided setup costs {_money(priced_plan['setup_pence'])} before applicable tax "
                      "or an accepted discount; it isn’t required and doesn’t include installation. "

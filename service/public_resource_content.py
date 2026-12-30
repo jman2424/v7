@@ -5,11 +5,11 @@ from service.public_site_content import Solution
 RESOURCE_PAGES: dict[str, Solution] = {
     '/integrations': {
         'title': 'V7 Integrations: Website Chat & Enquiry Forms | Vertex Seven',
-        'description': 'See how V7 connects website chat, enquiry forms, native consultation slots and WhatsApp provider setups, plus clear boundaries for external apps.',
+        'description': 'See how V7 connects website chat, staff takeover, enquiry forms, owner Twilio and Resend accounts, WhatsApp and experimental phone handover.',
         'label': 'Integrations',
         'h1': 'Connect V7 to your business workflows',
         'intro': 'Start with the channel your customers use and the task you want to finish. V7 provides website chat, configurable enquiry flows and authorised management access. Each connection has its own setup and permissions; adding a website address does not connect every system your business uses.',
-        'quick_answer': 'V7 Agents connects via an embeddable website chat widget, approved destination buttons, native quote, callback, and consultation forms, and optional Meta or Twilio setups for WhatsApp (Business+) or experimental phone (Scale). It does not currently complete payments, refunds, order changes, or external calendar changes.',
+        'quick_answer': 'V7 Agents connects via an embeddable website chat widget, approved destination buttons, native quote, callback, and consultation forms, and optional Meta or Twilio setups for WhatsApp (Business+) or experimental phone (Scale). On Business and Scale, owners and chosen staff can take over website and WhatsApp chats. Owners can connect their own Twilio or Resend accounts within the limits below. It does not currently complete payments, refunds, order changes, or external calendar changes.',
         'audience': 'For business owners checking integration requirements before setup or purchase.',
         'sections': [
             {'heading': 'Website chat and approved destinations', 'paragraphs': [
@@ -18,7 +18,15 @@ RESOURCE_PAGES: dict[str, Solution] = {
             ]},
             {'heading': 'WhatsApp needs a provider connection', 'paragraphs': [
                 'Website chat is included in every plan. Business adds email and WhatsApp. Scale adds experimental phone calling. WhatsApp and phone also require an eligible business number and a configured Meta or Twilio provider connection. Number rental and provider messaging or calling charges are separate from the V7 subscription and prepaid AI credit.',
-                'Confirm number eligibility and provider configuration during onboarding, then test inbound messages and replies. Website chat works independently of WhatsApp. A plan purchase alone does not finish provider setup.',
+                'Confirm number eligibility and provider configuration during onboarding, then test inbound messages and replies. Website chat works independently of WhatsApp. A plan purchase alone does not finish provider setup. On Business and Scale, the owner and staff they allow can take over a website or WhatsApp chat, reply in that same chat and hand it back to the AI.',
+            ]},
+            {'heading': 'Connect your own Twilio or Resend account', 'paragraphs': [
+                'Where the plan includes the channel, an owner can connect their own Twilio account for WhatsApp or experimental phone calling, or their own Resend account for support email. V7 checks that the number or sending address belongs to that account before saving the connection.',
+                'The Twilio number must already send callbacks to V7. A phone number must already support voice. A Resend domain must already be verified and able to send and receive. V7 does not buy numbers, register WhatsApp senders, or change other webhooks on the account. Meta WhatsApp remains an operator-configured connection. Connecting an account does not skip plan, HTTPS, background-worker or permission checks, and it does not replace a managed route already assigned by the operator.',
+            ]},
+            {'heading': 'Experimental phone handover on Scale', 'paragraphs': [
+                'Scale includes experimental phone calling. When a live call is in progress, the owner can transfer it to a saved team number, or answer it in the browser when that option is configured. Browser answering needs HTTPS, microphone permission and the documented voice key. A transfer rings for a limited time; if nobody answers, a caller still on the line can leave a message.',
+                'Phone handover is experimental and is not included on Starter or Business. Regular staff do not gain phone access from chat takeover. Number rental and Twilio calling charges stay separate from the V7 plan and prepaid AI credit.',
             ]},
             {'heading': 'Enquiries and V7-native consultation bookings', 'paragraphs': [
                 'When enabled by the business, the assistant can open quote, callback or consultation forms. A customer must submit the form successfully to create a request. Consultation slots come from the business configuration; a confirmed appointment requires a successful slot submission.',

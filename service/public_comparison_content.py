@@ -104,12 +104,12 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Sensitive disputes & live exceptions",
-                    "v7": "Must hand off complaints, refunds, and private account edits to a human via configured contact paths.",
+                    "v7": "Must hand off complaints, refunds, and private account edits to a human via configured contact paths. On Business and Scale, staff can also take over the website or WhatsApp chat and reply themselves.",
                     "alternative": "A trained human agent can judge edge cases, verify identity, and act immediately in back-office tools.",
                 },
                 {
                     "dimension": "Channel expansion",
-                    "v7": f"Website chat on Starter (£{starter}/month), adding email and WhatsApp on Business (£{business}/month) and experimental phone on Scale (£{scale}/month).",
+                    "v7": f"Website chat on Starter (£{starter}/month), adding email, WhatsApp and staff chat takeover on Business (£{business}/month) and experimental phone with team-number or browser handover on Scale (£{scale}/month).",
                     "alternative": "Many live chat tools focus on browser chat first and charge extra modules or seats for omnichannel queues.",
                 },
                 {
@@ -143,7 +143,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 {
                     "heading": "When V7 Agents fits better—or works alongside your desk",
                     "paragraphs": [
-                        "V7 Agents fits retail stores, service businesses, and multi-branch companies whose staff cannot sit behind a live chat console all day. Visitors still get immediate help comparing options, checking Sunday branch hours, or confirming delivery coverage, and staff receive structured quote or callback requests with full conversation context.",
+                        "V7 Agents fits retail stores, service businesses, and multi-branch companies whose staff cannot sit behind a live chat console all day. Visitors still get immediate help comparing options, checking Sunday branch hours, confirming delivery coverage, or hearing about a current offer, and staff receive structured quote or callback requests with full conversation context. On Business and Scale, a person can take over the chat when a live reply is needed.",
                         "Many teams keep standard phone or email support for account exceptions while letting V7 handle repetitive pre-sales discovery. Because V7 pauses paid AI calls rather than issuing surprise overage bills, spending stays bounded by your chosen prepaid credit.",
                     ],
                 },
@@ -190,7 +190,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
             "comparison_rows": [
                 {
                     "dimension": "Knowledge structure",
-                    "v7": "Separate managed screens for products or services, prices, FAQs, delivery rules, branches, and optional import of up to 20 public HTTPS pages.",
+                    "v7": "Separate managed screens for products or services, prices, FAQs, delivery areas, branches, current offers, and optional import of up to 20 public HTTPS pages.",
                     "alternative": "Usually one free-text prompt box plus unstructured PDF or URL dumps where conflicting facts are hard to untangle.",
                 },
                 {
@@ -220,7 +220,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Multi-channel readiness",
-                    "v7": f"Website chat on every plan, email and WhatsApp from Business (£{business}/month), and experimental phone on Scale (£{scale}/month).",
+                    "v7": f"Website chat on every plan, email, WhatsApp and staff chat takeover from Business (£{business}/month), and experimental phone with handover on Scale (£{scale}/month).",
                     "alternative": "Commonly limited to a single web embed, requiring separate tools for email, WhatsApp, or voice.",
                 },
             ],
@@ -321,7 +321,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Multi-branch routing",
-                    "v7": "Identifies the visitor's branch or service area first and applies location-specific opening hours and rules.",
+                    "v7": "Identifies the visitor's branch or delivery area first and applies location-specific opening hours, delivery rules and current offers.",
                     "alternative": "Relies on dropdown selectors or manual triage by whoever monitors the shared inbox.",
                 },
                 {

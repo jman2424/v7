@@ -1,0 +1,49 @@
+"""Public copy for AI credit prices, eligibility and newer plan features."""
+
+
+def test_public_pages_explain_the_all_in_credit_price(client):
+    pricing = client.get('/pricing').get_data(as_text=True)
+    usage = client.get('/ai-usage-pricing').get_data(as_text=True)
+    faqs = client.get('/faqs').get_data(as_text=True)
+    for html in (pricing, usage, faqs):
+        assert '£10 of credit for £10.36' in html
+        assert '£25 of credit for £25.59' in html
+        assert '£50 of credit for £50.97' in html
+        assert 'nothing extra is added at checkout' in html.lower()
+        assert 'whichever card' in html.lower()
+        lowered = html.lower()
+        assert 'zero markup' not in lowered
+        assert 'at cost' not in lowered
+        assert 'face value' not in lowered
+    assert 'adds £5 of credit and costs £5.28' in usage
+    assert '£10, £25 or £50 of credit each month' in usage
+    assert '+ £10 of AI credit / month for £10.36' in pricing
+
+
+def test_acceptable_use_matches_accountancy_and_estate_agent_rules(client):
+    html = client.get('/acceptable-use').get_data(as_text=True)
+    assert 'Accountants and accountancy firms are not eligible' in html
+    assert 'Estate agents' in html
+    assert 'mortgage and other interest-bearing finance' in html
+    assert 'professional services whose submitted details raise no policy flags' in html
+
+
+def test_public_pages_show_takeover_connections_phone_handover_and_retail_features(client):
+    integrations = client.get('/integrations').get_data(as_text=True)
+    comparison = client.get('/compare/v7-vs-live-chat').get_data(as_text=True)
+    website = client.get('/solutions/website-chatbot').get_data(as_text=True)
+    faqs = client.get('/faqs').get_data(as_text=True)
+    home = client.get('/').get_data(as_text=True)
+    for html in (integrations, comparison, website, faqs, home):
+        assert 'take over' in html.lower()
+        assert 'Business and Scale' in html
+    assert 'own Twilio' in integrations
+    assert 'own Resend' in integrations
+    assert 'does not buy numbers' in integrations
+    assert 'experimental' in integrations.lower()
+    assert 'team number' in integrations
+    assert 'browser' in integrations.lower()
+    assert 'delivery' in website.lower()
+    assert 'offers' in website.lower()
+    assert 'Instagram and Messenger' not in integrations
+    assert 'Messenger pilot' not in integrations

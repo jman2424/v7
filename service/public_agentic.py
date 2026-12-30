@@ -91,29 +91,29 @@ _STATIC_PUBLIC_REDIRECT_PATHS: tuple[str, ...] = (
 # Using explicit revision dates avoids container/checkout mtime resets emitting
 # deploy-day timestamps across every URL in /sitemap.xml.
 _SOURCE_FILE_LASTMOD: dict[str, str] = {
-    "dashboard/templates/home.html": "2026-12-23",
-    "dashboard/templates/ai_usage_pricing.html": "2026-12-23",
+    "dashboard/templates/home.html": "2026-12-30",
+    "dashboard/templates/ai_usage_pricing.html": "2026-12-30",
     "dashboard/templates/hub_index.html": "2026-12-24",
     "dashboard/templates/public_contact.html": "2026-12-24",
-    "dashboard/templates/business_application_policy.html": "2026-12-23",
+    "dashboard/templates/business_application_policy.html": "2026-12-30",
     "dashboard/templates/privacy.html": "2026-12-23",
     "dashboard/templates/platform_privacy.html": "2026-12-23",
     "dashboard/templates/cookies.html": "2026-12-23",
     "service/plan_catalog.py": "2026-12-11",
     "service/ai_budget_rates.py": "2026-12-23",
-    "service/business_applications.py": "2026-12-23",
-    "service/public_brand_content.py": "2026-12-23",
-    "service/public_faq_content.py": "2026-12-22",
+    "service/business_applications.py": "2026-12-30",
+    "service/public_brand_content.py": "2026-12-30",
+    "service/public_faq_content.py": "2026-12-30",
     "service/public_buying_content.py": "2026-12-23",
-    "service/public_site_content.py": "2026-12-23",
-    "service/public_resource_content.py": "2026-12-23",
-    "service/public_comparison_content.py": "2026-12-22",
+    "service/public_site_content.py": "2026-12-30",
+    "service/public_resource_content.py": "2026-12-30",
+    "service/public_comparison_content.py": "2026-12-30",
     "routes/privacy_routes.py": "2026-12-23",
     "routes/public_seo_routes.py": "2026-12-24",
 }
 
 _PATH_EXPLICIT_LASTMOD: dict[str, str] = {
-    "/acceptable-use": "2026-12-24",
+    "/acceptable-use": "2026-12-30",
     "/terms": "2026-12-23",
     "/contact": "2026-12-24",
     "/solutions": "2026-12-24",
@@ -337,12 +337,15 @@ def _format_plan_summary_lines() -> list[str]:
             f"{staff_count} {staff_label}; {plan['business_number_note']}"
         )
     packs = ", ".join(
-        f"{_format_gbp_whole_or_pence(row['credit_pence'])} of credit for {_format_gbp_whole_or_pence(row['subtotal_pence'])}"
+        f"{_format_gbp_whole_or_pence(row['credit_pence'])} of credit for {_format_gbp_whole_or_pence(row['total_pence'])}"
         for row in public_ai_credit_prices()
     )
-    vat_credit_note = f" (before {vat}% VAT)" if vat else " (no VAT currently added)"
+    vat_credit_note = f" (including {vat}% VAT)" if vat else " (no VAT currently added)"
     lines.append(
         f"- **Prepaid AI processing credit**: purchased separately in one-time or optional monthly scheduled packs: {packs}{vat_credit_note}. "
+        "You receive the credit amount and pay the listed pack price. Each listed price is higher than the credit received "
+        "because it is the complete charge for that pack, including the cost of taking the payment. Every customer pays the same "
+        "price whichever card they use, and nothing extra is added at checkout. "
         "No AI credit is included in the monthly subscription; paid requests pause when balance cannot "
         "cover the next call; automatic recharge is off unless explicitly authorised and available."
     )
