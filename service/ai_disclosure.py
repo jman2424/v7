@@ -50,7 +50,7 @@ _PHONE = {
         'silent': 'No enquiry was received or saved. Please contact the business using its website. Goodbye.',
         'saved': 'Message saved for the team to review. Thank you.',
         'limit': 'The automated service has reached its limit. Please contact the business using its website.',
-        'followup': 'Request saved for the team to review.',
+        'followup': "I can't answer that one right now. It's saved for the team to review.",
         'anything_else': 'Anything else?',
         'goodbye': 'Thank you for calling. Goodbye.',
         'unavailable': 'I cannot retrieve a reply for this call. Please contact the business using its website.',
@@ -120,6 +120,22 @@ _PHONE = {
         'website_pages': 'Auf der Website des Unternehmens finden Sie {pages}.',
         'end': 'Bitte kontaktieren Sie das Team, wenn Sie weitere Hilfe benötigen.',
     },
+}
+
+
+# Short English conversation lines. Kept here so their speech is saved and reused like the rest.
+PHONE_COURTESY = {
+    'hold': "Take your time. I'm here when you're ready.",
+    'present': "I'm here. Go ahead.",
+    'nothing_to_repeat': "I don't have an answer to repeat. What would you like to know?",
+    'how_are_you': "I'm doing well, thanks for asking. What can I help you with?",
+    'is_ai': "I'm an AI assistant, not a person. What would you like to know?",
+    'welcome': "You're welcome. Is there anything else?",
+    'okay': 'Is there anything else I can help with?',
+    'no_problem': 'No problem. Is there anything else?',
+    'go_ahead': 'Go ahead. What would you like to know?',
+    'backup_line': 'No answer on the main line. Trying our backup number now.',
+    'callback_offer': 'To request a callback, say call me back. Or ask another question.',
 }
 
 
@@ -201,7 +217,7 @@ def standard_phone_sentences(language):
     code = language.split('-', 1)[0] if isinstance(language, str) else 'en'
     return frozenset(
         sentence
-        for table in (_PHONE.get(code, {}), _HANDOVER.get(code, {}))
+        for table in (_PHONE.get(code, {}), _HANDOVER.get(code, {}), PHONE_COURTESY if code == 'en' else {})
         for text in table.values() if '{' not in text
         for sentence in (text, *re.split(r'(?<=[.!?]) +', text))
     )

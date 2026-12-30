@@ -162,6 +162,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/payment_recovery.py` | Seven-day grace after a failed subscription renewal, anchored to the first failure. |
 | `service/performance_metrics.py` | Bounded per-worker timing aggregates, with no messages or identities. |
 | `service/phone_callback.py` | Opt-in English callback readback. No outbound contact or provider changes. |
+| `service/phone_courtesy.py` | Recognise everyday spoken replies ("no thanks", "sorry?") that need no business answer or AI. |
 | `service/phone_discovery.py` | Short, call-scoped discovery for prospective V7 phone customers. |
 | `service/phone_general_question.py` | Resolve public spoken questions and references without granting account actions. |
 | `service/phone_quality.py` | Tenant-only phone outcomes and optional, read-only Twilio call samples. |

@@ -310,8 +310,30 @@ def _synthesise_once_more(text: str, account: str, token: str, deadline: float) 
     return _synthesise(text, account, token, deadline)
 
 
+# What each business last saved in its phone settings. Callers refresh it before speaking.
+_choices: dict[str, bool] = {}
+
+
+def choose(tenant: str, chosen: bool | None) -> None:
+    """Follow the business's saved voice. None keeps the operator's original opt-in."""
+    if chosen is None:
+        _choices.pop(tenant, None)
+    else:
+        _choices[tenant] = chosen
+
+
+def selected(tenant: str, chosen: bool | None) -> bool:
+    return chosen if chosen is not None else bool(tenant) and tenant == os.getenv("V7_DRACO_TENANT", "").strip()
+
+
+def available() -> bool:
+    """True when the platform has a speech account, so a business can pick Draco."""
+    return bool(_ACCOUNT.fullmatch(os.getenv("V7_DRACO_CF_ACCOUNT", "").strip())
+                and os.getenv("V7_DRACO_CF_TOKEN", "").strip())
+
+
 def enabled(tenant: str, language: str) -> bool:
-    return bool(tenant and tenant == os.getenv("V7_DRACO_TENANT", "").strip()
+    return bool(tenant and selected(tenant, _choices.get(tenant))
                 and language.lower() in {"en", "en-gb"})
 
 
@@ -445,8 +467,7 @@ def speak(text: str, language: str, tenant: str, standard: Collection[str] = (),
     global _failures, _paused_until
     account = os.getenv("V7_DRACO_CF_ACCOUNT", "").strip()
     token = os.getenv("V7_DRACO_CF_TOKEN", "").strip()
-    opted_in = os.getenv("V7_DRACO_TENANT", "").strip()
-    if not opted_in or tenant != opted_in:
+    if not tenant or not selected(tenant, _choices.get(tenant)):
         return None
     if language.lower() not in {"en", "en-gb"}:
         _LOG.info("draco_fallback reason=unsupported_language")

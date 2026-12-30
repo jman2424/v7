@@ -18,7 +18,8 @@ DEFAULTS = {channel: {'enabled': False, 'mode': 'review', 'daily_limit': 50,
 DEFAULTS['email'].update(provider_cleanup='keep', cleanup_confirmed=False)
 # Optional number a caller is passed to when they ask for a person.
 MAX_CALL_TURNS = 30
-DEFAULTS['phone'].update(turn_limit=12, handover_number='', backup_number='', auto_transfer=False, voice='natural')
+DEFAULTS['phone'].update(turn_limit=12, handover_number='', backup_number='', auto_transfer=False, voice='natural',
+                         draco=None)  # None until the owner picks a voice: keep the operator's choice.
 VOICES = ('natural', 'standard')
 LANGUAGES = ('en-GB', 'en-US', 'fr-FR', 'es-ES', 'de-DE')
 PHONE = re.compile(r'\+[1-9][0-9]{7,14}\Z')
@@ -71,6 +72,8 @@ def validate(value):
             if type(row['turn_limit']) is not int or not 2 <= row['turn_limit'] <= MAX_CALL_TURNS:
                 raise ValueError('invalid_channel_settings')
             if not isinstance(row['voice'], str) or row['voice'] not in VOICES:
+                raise ValueError('invalid_channel_settings')
+            if row['draco'] is not None and type(row['draco']) is not bool:
                 raise ValueError('invalid_channel_settings')
             number = row['handover_number']
             backup = row['backup_number']
@@ -267,6 +270,7 @@ def readiness(container, tenant):
         current = validate({})
     else:
         current = validate(raw)
+    from connectors import phone_draco
     allowed = grants(container.storage, tenant)
     from service import agent_modules, tenant_access
     from service.ai_disclosure import EMAIL_NOTICE
@@ -291,6 +295,9 @@ def readiness(container, tenant):
             senders = email_senders()
             state[channel]['sending_addresses'] = sorted({senders[recipient] for recipient in recipients if recipient in senders})
             state[channel]['configured'] = ready and all(recipient in senders for recipient in recipients)
+        else:
+            state[channel]['draco_available'] = phone_draco.available()
+            state[channel]['draco_default'] = phone_draco.selected(tenant, None)  # Used until the owner picks.
         # Configuration preflight only: this does not claim a successful live
         # delivery, queue connection, provider balance, or available AI credit.
         state[channel]['checks'] = {
