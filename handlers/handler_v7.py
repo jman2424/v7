@@ -9,6 +9,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
+from handlers import plain_requests
 from handlers.brain_v7 import BrainV7
 from handlers.renderer_v7 import RendererV7
 from service.sales_playbook import load_sales_playbook, offering_terms
@@ -85,6 +86,10 @@ class MessageHandlerV7:
         "need", "of", "product", "products", "recommend", "show", "some", "the",
         "to", "want", "what", "with", "you", "your",
     }
+
+    # "Cheapest thing" and "anything under £5" rank the whole range.
+    _RANKED_FILLER = frozenset(
+        "thing things anything something one ones stuff whats s got sell there priciest dearest".split())
 
     _BROWSE_ALL_PAT = re.compile(
         r"\b(show|browse|list|see|view)?\s*(all|full|entire|whole)?\s*"
@@ -353,6 +358,11 @@ class MessageHandlerV7:
                 return self._wrap_reply(request_id=request_id, t0=t0,
                     reply=f"I'm the AI assistant for {self.business_name}.",
                     intent='store_info', plan=None, facts={'source': 'public_contact_detail'}, entities={}, items=[])
+            if plain_requests.asks_if_ai(user_text):
+                return self._wrap_reply(request_id=request_id, t0=t0,
+                    reply=f"I'm an AI assistant for {self._business_label()}, not a person. I can help with {self._business_scope()}, "
+                          "or pass a message to the team.",
+                    intent='smalltalk', plan=None, facts={}, entities={}, items=[])
             from service.conversation_turns import reply as conversational_reply
             if channel == 'whatsapp':
                 from service.conversation_turns import whatsapp_reply
@@ -376,7 +386,8 @@ class MessageHandlerV7:
                     intent='smalltalk', plan=None, facts={}, entities={}, items=[])
             # A handoff is a real saved lead workflow, not a prose-only reply.
             contact = self._handoff_contact(user_text, sess)
-            if contact and self._has_pending_handoff(sess):
+            if contact and (self._has_pending_handoff(sess) or (
+                    channel in {'web', 'test', 'whatsapp'} and plain_requests.leaves_contact(user_text))):
                 return self._wrap_reply(request_id=request_id, t0=t0,
                     reply="Thanks, I’ve recorded those contact details for the team. You can add details about what you need.",
                     intent='handoff_contact_captured', plan=None,
@@ -572,7 +583,8 @@ class MessageHandlerV7:
                         plan=None, facts={'source': 'channel_catalogue_price', 'chosen': chosen},
                         entities={'sku': sku}, items=[])
             selected = self._selected_product_from_session(user_text, sess)
-            if self._SELECTION_NUMBER.match(user_text) and selected and selected.get('in_stock') is not False:
+            chosen_by_position = self._SELECTION_NUMBER.match(user_text) or plain_requests.ordinal(user_text) is not None
+            if chosen_by_position and selected and selected.get('in_stock') is not False:
                 return self._catalogue_price_reply(selected, session_snapshot, request_id=request_id, t0=t0)
 
             # A tenant can explicitly require an exact model before quoting a
@@ -632,6 +644,11 @@ class MessageHandlerV7:
                     agent=intelligent.get('agent') if isinstance(intelligent, dict) else None,
                 )
 
+            if plain_requests.asks_for_instructions(user_text):
+                return self._wrap_reply(request_id=request_id, t0=t0,
+                    reply=f"I can't share how I'm set up, but I can help with {self._business_scope()}.",
+                    intent='out_of_scope', plan=None, facts={}, entities={}, items=[])
+
             # A specific service enquiry is not permission to browse unrelated
             # stock or interpret the verb "offer" as a request for discounts.
             if not platform_terms and self._specific_service_question(user_text):
@@ -687,15 +704,17 @@ class MessageHandlerV7:
             # Account-support intent must not inherit a previous shopping
             # category or become another recommendation list.
             support_request = bool(re.search(r"\b(?:cancel|cancellation|unsubscribe|refund|complaint)\b", user_text, re.I))
-            if support_request:
+            problem = plain_requests.reports_problem(user_text)
+            if support_request or problem:
                 faq = self._find_faq(user_text, session_snapshot, request_id=request_id)
-                if faq and re.search(r"\b(?:cancel|cancellation|unsubscribe|refund|complaint)\b", faq.get('question', ''), re.I):
+                if faq and (re.search(r"\b(?:cancel|cancellation|unsubscribe|refund|complaint)\b", faq.get('question', ''), re.I)
+                            or problem and plain_requests.reports_problem(faq.get('question', ''))):
                     plan = self._simple_plan("faq", "FAQ_LOOKUP", session_snapshot)
                     facts = {"faq": faq}
                     reply_text = self.renderer.render(user_text=user_text, plan=plan, facts=facts, session=session_snapshot)
                     return self._wrap_reply(request_id=request_id, t0=t0, reply=reply_text,
                                             intent="faq", plan=plan, facts=facts, entities={}, items=[])
-            if support_request or self._requests_handoff(user_text):
+            if support_request or problem or self._requests_handoff(user_text):
                 plan = self._simple_plan("human_handoff", "HUMAN_HANDOFF", session_snapshot)
                 reply_text = self._handoff_reply()
                 return self._wrap_reply(
@@ -952,6 +971,16 @@ class MessageHandlerV7:
                         facts={"source": "imported_website"}, entities={}, items=[],
                     )
 
+            if (self.catalog and session_snapshot.get('last_intent') and sess.get('last_items_source') != 'business_core'
+                    and (plain_requests.means_last_product(user_text) or plain_requests.ordinal(user_text) is not None)):
+                item = self._last_named_product(sess)
+                if item:
+                    return self._catalogue_price_reply(item, session_snapshot, request_id=request_id, t0=t0)
+                singular = offering_terms(self.sales_playbook)[0]
+                return self._wrap_reply(request_id=request_id, t0=t0,
+                    reply=f"Which {singular} do you mean? Tell me its name and I'll check.",
+                    intent='product_clarify', plan=None, facts={}, entities={}, items=[])
+
             if product_query:
                 plan = self._heuristic_plan(user_text, request_id=request_id)
                 plan_from_heuristic = bool(plan)
@@ -997,6 +1026,11 @@ class MessageHandlerV7:
             # 6) Unknown but not product-ish
             focused_clarifier = bool(plan.get('needs_clarification') and
                                      self.renderer._safe_clarification_question(plan.get('clarification_question')))
+            missing = plain_requests.unlisted_product(user_text) if intent_norm == 'unknown' else ''
+            if missing and self._catalog_categories() and not self._looks_like_product_query(user_text):
+                return self._wrap_reply(request_id=request_id, t0=t0,
+                    reply=f"I couldn't find {missing} in our catalogue. {self._opening_question()}",
+                    intent='product_not_found', plan=None, facts={}, entities={}, items=[])
             if intent_norm == "unknown" and not focused_clarifier and not self._looks_like_product_query(user_text):
                 reply_text = self._discovery_reply()
                 safe_plan = self._simple_plan("unknown", "DO_NOTHING", session_snapshot)
@@ -1023,6 +1057,11 @@ class MessageHandlerV7:
             # 8) Retry if empty search
             if (plan.get("action") or "").strip().upper() == "SEARCH_PRODUCTS":
                 if not (facts.get("items") or []):
+                    nearest = self._nearest_above_limit(plan, request_id=request_id)
+                    if nearest:
+                        return self._wrap_reply(request_id=request_id, t0=t0, reply=nearest[0],
+                            intent=plan.get('intent'), plan=plan, facts={**facts, 'items': [nearest[1]]},
+                            entities=self._entities_from_plan(plan), items=[nearest[1]])
                     retry = self._retry_search_if_worth_it(plan, user_text=user_text, request_id=request_id)
                     if retry is not None:
                         facts["items"] = retry
@@ -1736,7 +1775,7 @@ class MessageHandlerV7:
             t,
         ):
             return False
-        if self._PRICE_REQUEST.search(t):
+        if self._PRICE_REQUEST.search(t) or re.search(r'\b(?:most expensive|priciest|dearest)\b', t):
             return True
         if any(re.search(r'(?<!\w)' + re.escape(w) + r'(?!\w)', t) for w in self._BUY_WORDS):
             return True
@@ -1802,6 +1841,9 @@ class MessageHandlerV7:
         text = self._clean_text(user_text)
         if not text:
             return None
+        detail = self._single_contact_detail(user_text)
+        if detail:
+            return detail
 
         certifications = self.business_profile.get("certifications") or []
         if (not re.search(r"\b(buy|purchase|price|prices|products?|items?|catalogue|catalog|sell)\b", text)
@@ -1824,9 +1866,12 @@ class MessageHandlerV7:
         key = question_key(question).replace("’", "'")
         match = re.fullmatch(r"(?:(?:what is|what's|can i have) your |your )?"
                              r"(phone number|telephone number|email address)", key)
-        if not match:
+        wanted = plain_requests.contact_detail_wanted(question)
+        if match:
+            wanted = 'email' if match[1] == 'email address' else 'phone'
+        if not wanted:
             return None
-        if match[1] == 'email address':
+        if wanted == 'email':
             email = self.business_profile.get('email')
             if isinstance(email, str) and re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", email.strip()):
                 return f"Our email address is {email.strip()}."
@@ -1839,6 +1884,17 @@ class MessageHandlerV7:
     def directory_answer(self, user_text: str, *, include_description: bool = False) -> Optional[str]:
         """Answer from the public branch and contact directory."""
         text = self._clean_text(user_text)
+        if self.geo and plain_requests.asks_location(user_text):
+            branches = self.geo.branches()
+            places = []
+            for branch in branches[:3]:
+                address = ', '.join(str(branch.get(key)).strip() for key in ('address', 'postcode') if branch.get(key))
+                if address:
+                    places.append(f"{branch.get('name') or 'Our address'}: {address}")
+            if places:
+                if len(branches) > 3:
+                    places.append("Share your postcode and I'll find the nearest one.")
+                return "You can find us here:\n" + "\n".join(places)
         if self.geo and re.search(r"\b(opening hours|open hours|business hours|what time.*(?:open|close))\b", text):
             branches = self.geo.branches()
             named = [branch for branch in branches if str(branch.get("name") or "").strip()
@@ -2058,9 +2114,12 @@ class MessageHandlerV7:
             return None
         agent = session.get("sales_agent") if isinstance(session.get("sales_agent"), dict) else {}
         number = self._SELECTION_NUMBER.match(user_text or '')
+        position = plain_requests.ordinal(user_text)
+        if number:
+            position = int(number.group(1)) - 1
         references = agent.get('last_offering_ids')
-        if number and isinstance(references,list) and references:
-            index = int(number.group(1))-1
+        if position is not None and isinstance(references,list) and references:
+            index = position
             if not 0<=index<len(references):
                 return None
             key = references[index]
@@ -2090,9 +2149,8 @@ class MessageHandlerV7:
         ):
             return self.catalog.get_item_by_sku(skus[0])
 
-        number_match = self._SELECTION_NUMBER.match(user_text or "")
-        if number_match:
-            index = int(number_match.group(1)) - 1
+        if position is not None:
+            index = position
             if 0 <= index < len(skus):
                 return self.catalog.get_item_by_sku(skus[index])
             return None
@@ -2222,6 +2280,32 @@ class MessageHandlerV7:
             return None
         return {"question": str(entry.get("q") or ""), "answer": answer}
 
+    def _last_named_product(self, session: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The one product under discussion, or None when a list leaves it unclear."""
+        shown = session.get('last_items')
+        sku = None
+        if session.get('last_intent') == 'price_check':
+            sku = session.get('last_sku')
+        elif isinstance(shown, list) and len(shown) == 1:
+            sku = shown[0]
+        item = self.catalog.get_item_by_sku(sku) if self.catalog and isinstance(sku, str) and sku else None
+        return item if isinstance(item, dict) and item.get('active') is not False and item.get('public') is not False else None
+
+    def _nearest_above_limit(self, plan: Dict[str, Any], *, request_id: str) -> Optional[Tuple[str, Dict[str, Any]]]:
+        """Say plainly that nothing fits the budget, and name the cheapest real match."""
+        meta = plan.get('meta') or {}
+        name, limit = plan.get('product_name'), meta.get('max_price')
+        if not isinstance(limit, (int, float)) or not name:
+            return None
+        found = self._catalog_search_safe(request_id, query=name, tags=meta.get('search_tags') or [], limit=50)
+        found = self._topic_enforce(found, required=meta.get('required_terms') or [])
+        priced = [row for row in self._post_filter_items(found, {'sort': 'price_asc'})
+                  if isinstance(row.get('price'), (int, float)) and row.get('in_stock') is not False]
+        if not priced:
+            return None
+        line = self.renderer._format_item_line(priced[0], self._catalog_currency())
+        return f"I couldn't find {name} within that budget. The cheapest I found is {line}.", priced[0]
+
     # ------------------------------------------------------------------
     # Retry search
     # ------------------------------------------------------------------
@@ -2253,6 +2337,7 @@ class MessageHandlerV7:
             if token in self._SEARCH_STOP_WORDS:
                 continue
             items = self._catalog_search_safe(request_id, query=token, tags=[token], limit=limit)
+            items = self._post_filter_items(items, meta)
             if items:
                 self._info(request_id, "V7.catalog.retry", token_length=len(token), limit=limit)
                 return items
@@ -2452,10 +2537,15 @@ class MessageHandlerV7:
             return None
 
         mods = self._parse_modifiers(t)
-        required = self._required_terms_from_text(t)
+        # The budget and anything the customer ruled out are not search terms.
+        t = plain_requests.without_unwanted(plain_requests.without_price_limit(t))
+        ranked = bool(mods.get('sort') or mods.get('max_price') is not None)
+        if ranked:
+            t = ' '.join(word for word in t.split() if word not in self._RANKED_FILLER)
+        required = self._required_terms_from_text(self._strip_modifier_words(t) if ranked else t)
         browse_all = bool(self._BROWSE_ALL_PAT.search(t))
 
-        core = "" if browse_all else (self._strip_modifier_words(t) or t)
+        core = "" if browse_all else (self._strip_modifier_words(t) or ('' if ranked else t))
         core = self._normalize_text(core)
         # Fuzzy catalog matching must not score sentence filler such as "the"
         # against "leather" and outrank the explicitly requested service.
@@ -2627,16 +2717,20 @@ class MessageHandlerV7:
             except Exception:
                 limit = 12
 
-            if meta.get("browse_all") and self.catalog:
+            # Rank or cap prices across every match, not just the first few.
+            ranked = bool(meta.get('sort') or isinstance(meta.get('max_price'), (int, float)))
+            if self.catalog and (meta.get("browse_all") or (ranked and not product_name and not category)):
                 try:
-                    items = self.catalog.list_all_items()[:limit]
+                    items = self.catalog.list_all_items()
                 except Exception:
                     items = []
+                if not ranked:
+                    items = items[:limit]
             else:
-                items = self._catalog_search_safe(request_id, query=query, tags=tags, limit=limit)
+                items = self._catalog_search_safe(request_id, query=query, tags=tags, limit=50 if ranked else limit)
             required = meta.get("required_terms") or self._required_terms_from_text(user_text)
             items = self._topic_enforce(items, required=required)
-            items = self._post_filter_items(items, meta)
+            items = self._post_filter_items(items, meta)[:limit]
             facts["items"] = items
             facts["currency"] = self._catalog_currency()
             facts["search_meta"] = {

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from service.business_day import business_today
 from retrieval.storage import Storage
 from service.validators import normalize_postcode
 
@@ -206,7 +207,7 @@ class PolicyStore:
         for ex in (self._delivery.get("exceptions") or []):
             if not isinstance(ex, dict):
                 continue
-            if ex.get("date") and ex["date"] != (on_date or datetime.now().date().isoformat()):
+            if ex.get("date") and ex["date"] != (on_date or business_today().isoformat()):
                 continue
             ex_pc = (normalize_postcode(str(ex.get("postcode") or "")) or "").replace(" ", "")
             if ex_pc and ex_pc == pc_full:
@@ -281,7 +282,7 @@ class PolicyStore:
 
     def service_notices(self, on_date: Optional[str] = None, postcode: Optional[str] = None) -> List[str]:
         """Return dated service notes without treating free text as a guarantee."""
-        selected = on_date or datetime.now().date().isoformat()
+        selected = on_date or business_today().isoformat()
         notices = []
         for item in self._delivery.get("exceptions") or []:
             if not isinstance(item, dict) or item.get("date") != selected:

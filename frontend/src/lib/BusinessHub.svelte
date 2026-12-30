@@ -30,7 +30,7 @@
   $: channelOperations=operations.filter(row=>!channel||row.channel===channel);
   $: visibleOperations=filterOperations(channelOperations,activitySearch,activityState);
   $: reviewCount=channelOperations.filter(row=>row.state==='needs_review').length;
-  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;turn_limit?:number;voice?:'natural'|'standard';draco?:boolean|null;provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
+  type Preferences = {enabled:boolean;mode:'review'|'automatic';daily_limit:number;retention_days:number;privacy_confirmed:boolean;language:string;handover_number?:string;backup_number?:string;auto_transfer?:boolean;turn_limit?:number;voice?:string;draco?:boolean|null;provider_cleanup?:'keep'|'trash_handled';cleanup_confirmed?:boolean};
   type Operation = {id:string;channel:string;state:string;source_address:string;reply:string;provider_id:string;error_code:string;version:number;created:number;payload:{subject?:string;text?:string;recipient?:string}};
   let savedSettings='',savedDrafts='',settingsRevision='';
   let confirmation:ConfirmDialog;
@@ -39,10 +39,11 @@
   // Draco sits on top of the ordinary voice, which stays saved as its backup.
   // Until an owner picks, the platform's original choice applies.
   $: dracoChosen=settings?.phone.draco??readiness.phone.draco_default??false;
-  $: phoneVoice=dracoChosen&&settings?.phone.language==='en-GB'?'draco':settings?.phone.voice??'natural';
+  $: phoneVoice=dracoChosen&&settings?.phone.language==='en-GB'?'draco':(settings?.phone.voice??'natural')==='natural'?'natural':'standard';
+  const standardVoices=[['standard','Amy – woman'],['emma','Emma – woman'],['brian','Brian – man'],['arthur','Arthur – man'],['google_woman','Google – woman'],['google_man','Google – man'],['budget_woman','Google basic – woman (cheapest)'],['budget_man','Google basic – man (cheapest)']];
   function pickVoice(choice:'draco'|'natural'|'standard'){
     if(!settings)return;
-    settings={...settings,phone:{...settings.phone,draco:choice==='draco',...(choice==='draco'?{}:{voice:choice})}};
+    settings={...settings,phone:{...settings.phone,draco:choice==='draco',...(choice==='draco'||(choice==='standard'&&(settings.phone.voice??'natural')!=='natural')?{}:{voice:choice})}};
   }
   let grants: Record<Channel,boolean> = {email:false,phone:false};
   let delivery: Record<string,string> = {};
@@ -323,9 +324,12 @@
                 <label class:on={phoneVoice==='draco'}><input type="radio" name="voice" value="draco" checked={phoneVoice==='draco'} on:change={()=>pickVoice('draco')} disabled={!canManage||settings.phone.language!=='en-GB'}/><span><strong>Draco</strong><small>{settings.phone.language==='en-GB'?'An AI voice for UK English calls.':'Only for calls in English (UK).'}</small></span></label>
               {/if}
               <label class:on={phoneVoice==='natural'}><input type="radio" name="voice" value="natural" checked={phoneVoice==='natural'} on:change={()=>pickVoice('natural')} disabled={!canManage}/><span><strong>Natural (default)</strong><small>Lifelike. Twilio charges more for it.</small></span></label>
-              <label class:on={phoneVoice==='standard'}><input type="radio" name="voice" value="standard" checked={phoneVoice==='standard'} on:change={()=>pickVoice('standard')} disabled={!canManage}/><span><strong>Standard</strong><small>Clear and cheaper to run.</small></span></label>
+              <label class:on={phoneVoice==='standard'}><input type="radio" name="voice" value="standard" checked={phoneVoice==='standard'} on:change={()=>pickVoice('standard')} disabled={!canManage}/><span><strong>Standard</strong><small>Clear and cheaper to run.{settings.phone.language==='en-GB'?' Choose from 8 voices.':''}</small></span></label>
             </fieldset>
-            {#if phoneVoice==='draco'}<p class="hint">Draco has a daily limit. If it runs out or is unavailable, callers hear the {settings.phone.voice==='standard'?'Standard':'Natural'} voice instead.</p>{/if}
+            {#if phoneVoice==='standard'&&settings.phone.language==='en-GB'}
+              <div class="fields"><label>Standard voice<select bind:value={settings.phone.voice} disabled={!canManage}>{#each standardVoices as [value,name]}<option {value}>{name}</option>{/each}</select></label></div>
+            {/if}
+            {#if phoneVoice==='draco'}<p class="hint">Draco has a daily limit. If it runs out or is unavailable, callers hear the {(settings.phone.voice??'natural')==='natural'?'Natural':'Standard'} voice instead.</p>{/if}
             <div class="fields">
               <label>Call language<select bind:value={settings.phone.language} disabled={!canManage}><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="fr-FR">French</option><option value="es-ES">Spanish</option><option value="de-DE">German</option></select></label>
               <label>Your team’s number<input type="tel" bind:value={settings.phone.handover_number} placeholder="+447700900123" maxlength="16" disabled={!canManage}/></label>

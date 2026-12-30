@@ -47,6 +47,8 @@ def reply(text, history, settings=None, facts=None, first_message=None):
         return "Glad to hear it. What can I help you with?"
     if re.fullmatch(r'(?:bye|goodbye|see you|take care|good night|adiós|au revoir|مع السلامة)', normalized):
         return 'Take care!'
+    if normalized in {'ty', 'thx', 'tysm'}:
+        return "You're welcome!"
     if normalized in {'no thanks', 'not now', "that's all", 'that’s all', 'that is all', 'nothing else'}:
         return "No problem. I'm here if you need anything else."
     if re.fullmatch(r"(?:how(?:['’]d| did) your day go|how (?:was|is) your day|how are you|how r u|hru)", normalized):

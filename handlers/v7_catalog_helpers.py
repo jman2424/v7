@@ -131,13 +131,15 @@ def post_filter_items(items: List[Dict[str, Any]], meta: Dict[str, Any]) -> List
         cleaned = tmp
 
     if sort in {"price_asc", "price_desc"}:
-        def price_key(x: Dict[str, Any]) -> float:
+        def price_key(x: Dict[str, Any]) -> Tuple[bool, float]:
+            # An item without a price goes last in both directions.
             raw_p = x.get("price")
             try:
-                return float(raw_p) if raw_p is not None else 10**12
+                value = float(raw_p) if raw_p is not None else None
             except Exception:
-                return 10**12
-        cleaned.sort(key=price_key, reverse=(sort == "price_desc"))
+                value = None
+            return value is None, (0.0 if value is None else -value if sort == "price_desc" else value)
+        cleaned.sort(key=price_key)
 
     return cleaned
 

@@ -160,4 +160,9 @@ test('picking a voice switches Draco and keeps the ordinary voice as its backup'
   assert.equal(JSON.stringify(subject.state().settings.phone),JSON.stringify({voice:'standard',draco:true,language:'en-GB'}));
   subject.pickVoice('natural');
   assert.equal(JSON.stringify(subject.state().settings.phone),JSON.stringify({voice:'natural',draco:false,language:'en-GB'}));
+  subject.pickVoice('standard');
+  assert.equal(subject.state().settings.phone.voice,'standard');
+  subject.edit({phone:{voice:'brian',draco:true,language:'en-GB'}});
+  subject.pickVoice('standard');
+  assert.equal(JSON.stringify(subject.state().settings.phone),JSON.stringify({voice:'brian',draco:false,language:'en-GB'}));
 });

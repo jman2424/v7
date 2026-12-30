@@ -40,6 +40,22 @@ def test_the_original_draco_business_keeps_it_until_the_owner_picks(client, app,
     assert heard(client, app) == 'Polly.Amy-Neural'
 
 
+@pytest.mark.parametrize('choice,voice', channels.LOW_COST_VOICES.items())
+def test_low_cost_voices_speak_uk_english(client, app, configured, choice, voice):
+    save_phone(configured, draco=False, voice=choice)
+    root = ET.fromstring(phone(client, app).data)
+    assert {say.get('voice') for say in root.iter('Say')} == {voice}
+    assert 'Generative' not in voice and 'Chirp' not in voice
+    # Only the Polly voices are sped up; Google voices keep their own pace.
+    assert (root.find('.//prosody') is not None) == voice.startswith('Polly.')
+
+
+@pytest.mark.parametrize('language,voice', [('en-US', 'Polly.Joanna-Neural'), ('fr-FR', 'Polly.Lea-Neural')])
+def test_a_uk_voice_falls_back_to_the_standard_voice_in_other_languages(client, app, configured, language, voice):
+    save_phone(configured, voice='brian', language=language)
+    assert {say.get('voice') for say in ET.fromstring(phone(client, app).data).iter('Say')} == {voice}
+
+
 def test_another_business_and_other_languages_are_unaffected(configured, draco):
     phone_draco.choose('EXAMPLE', True)
     assert phone_draco.enabled('EXAMPLE', 'en-GB') and not phone_draco.enabled('EXAMPLE', 'fr-FR')

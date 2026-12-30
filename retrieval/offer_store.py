@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Dict, List, Optional
+
+from service.business_day import business_today
 
 
 _OFFER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
@@ -88,7 +90,7 @@ class OfferStore:
             raise ValueError(error) from exc
 
     def active(self, *, today: Optional[date] = None) -> List[Dict[str, Any]]:
-        current_day = today or datetime.now(timezone.utc).date()
+        current_day = today or business_today()
         active: List[Dict[str, Any]] = []
         for offer in self._offers:
             if (offer.get("active") is not True or offer.get("archived") is True

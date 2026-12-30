@@ -20,7 +20,17 @@ DEFAULTS['email'].update(provider_cleanup='keep', cleanup_confirmed=False)
 MAX_CALL_TURNS = 30
 DEFAULTS['phone'].update(turn_limit=12, handover_number='', backup_number='', auto_transfer=False, voice='natural',
                          draco=None)  # None until the owner picks a voice: keep the operator's choice.
-VOICES = ('natural', 'standard')
+# UK English alternatives to the standard voice. Each costs the same as it or less.
+LOW_COST_VOICES = {
+    'emma': 'Polly.Emma-Neural',
+    'brian': 'Polly.Brian-Neural',
+    'arthur': 'Polly.Arthur-Neural',
+    'google_woman': 'Google.en-GB-Neural2-N',
+    'google_man': 'Google.en-GB-Neural2-O',
+    'budget_woman': 'Google.en-GB-Standard-N',
+    'budget_man': 'Google.en-GB-Standard-O',
+}
+VOICES = ('natural', 'standard', *LOW_COST_VOICES)
 LANGUAGES = ('en-GB', 'en-US', 'fr-FR', 'es-ES', 'de-DE')
 PHONE = re.compile(r'\+[1-9][0-9]{7,14}\Z')
 UUID = re.compile(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}\Z')
