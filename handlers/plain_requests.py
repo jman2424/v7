@@ -50,12 +50,15 @@ _AVAILABILITY = re.compile(r"(?:do (?:you|u) (?:sell|stock)|(?:have (?:you|u) )?
 _PRICE_LIMIT = re.compile(
     r"\b(?:under|below|less than|cheaper than|up to|max(?:imum)?(?: of)?|no more than)\s*[£$€]?\s*\d+(?:\.\d+)?"
     r"(?:\s*(?:pounds?|quid|gbp|p))?(?!\w)", re.I)
+_BUDGET = re.compile(
+    r"\b(?:i (?:only )?have|i ?['’]?ve (?:only )?got|(?:my )?budget (?:is|of)|(?:i )?(?:want|can|can only) (?:to )?spend)"
+    r" (?:only |about |around |up to )?[£$€]?\s*(\d+(?:\.\d+)?)(?:\s*(?:pounds?|quid|gbp))?(?= (?:to spend|budget|what|so|for|and)\b|[,.?!]|$)", re.I)
 _UNWANTED = re.compile(
     r"\b(?:i )?(?:do not|don ?t|not) (?:want|like|need|looking for|after)(?: any)? (?:(?!but\b|show\b|give\b|just\b|only\b)\w+ ?){1,4}"
     r"(?=(?:but|show|give|just|only)\b)"
 )
 _ORDINALS = {'first': 0, '1st': 0, 'second': 1, '2nd': 1, 'third': 2, '3rd': 2}
-_ORDINAL = re.compile(r"(?:how much (?:is|are|for)|(?:what is|what s|whats) the price of|price of|i ll take|ill take|i want|tell me about|show me)?"
+_ORDINAL = re.compile(r"(?:how much (?:is|are|for)|(?:what is|what s|whats) the price of|price of|i ll take|ill take|i want|tell me (?:more )?about|more (?:info |details? )?(?:on|about)|show me)?"
                       r" ?the (first|1st|second|2nd|third|3rd)(?: (?:one|option|item|product))?(?: please)?")
 _LAST_PRODUCT = re.compile(
     r"(?:how much(?: (?:is|are|does) (?:it|that|this|they|those)(?: cost)?)?"
@@ -108,6 +111,15 @@ def without_price_limit(text: str) -> str:
     return ' '.join(_PRICE_LIMIT.sub(' ', text or '').split())
 
 
+def budget(text: str) -> float | None:
+    match = _BUDGET.search(text or '')
+    return float(match[1]) if match else None
+
+
+def without_budget(text: str) -> str:
+    return ' '.join(_BUDGET.sub(' ', text or '').split())
+
+
 def without_unwanted(text: str) -> str:
     """Drop 'I don't want X' when the customer goes on to say what they do want."""
     return ' '.join(_UNWANTED.sub(' ', text or '').split())
@@ -116,6 +128,11 @@ def without_unwanted(text: str) -> str:
 def ordinal(text: str) -> int | None:
     match = _ORDINAL.fullmatch(_plain(text))
     return _ORDINALS[match[1]] if match else None
+
+
+def wants_detail(text: str) -> bool:
+    """Asking about an option, rather than choosing it or asking its price."""
+    return bool(re.match(r"(?:tell me|more)\b", _plain(text)))
 
 
 def means_last_product(text: str) -> bool:

@@ -251,6 +251,8 @@ class RendererV7:
         items = facts.get("items") or []
         raw_category = plan.get("category") or session.get("last_category") or ""
         category = self._pretty_category(raw_category)
+        # An earlier topic must not relabel the results of a new search.
+        heading = self._pretty_category(plan.get("category") or "")
         product_name = (plan.get("product_name") or "").strip()
         currency = str(facts.get("currency") or "GBP")
 
@@ -308,19 +310,21 @@ class RendererV7:
             intro = f"Here’s a wider selection from our {category} range:"
         elif scope == "full_store":
             intro = "Here’s a wider selection from across the store:" if self.offering_singular == "product" else "Here’s a wider selection from across the catalogue:"
-        elif category:
-            intro = f"For {category}, here are some good options:"
+        elif heading:
+            intro = f"Here’s what we have in {heading.lower()}:"
         else:
-            intro = "Here are some good options I found:"
+            intro = "Here’s what I found:"
 
         body = "\n".join(lines)
         parts = [intro, body]
         if shared_unit:
             parts.append('Pricing: ' + shared_unit.rstrip('.') + '.')
         if total_items > limit:
-            parts.append(f"Showing {limit} matches. Choose a number, or tell me the type you need to narrow the list.")
+            parts.append("There are more if none of these suit. Which one would you like to know more about?")
+        elif len(lines) == 1:
+            parts.append("Is that the one you were after?")
         else:
-            parts.append("Which option would you like to explore?")
+            parts.append("Which one would you like to know more about?")
         return "\n\n".join(parts)
 
     # ------------------------------------------------------------------ #
@@ -402,7 +406,7 @@ class RendererV7:
             return f"I couldn’t find a price for {sku}. It might be missing or not available right now."
 
         label = name or sku
-        if unit:
+        if unit and unit.lower() not in label.lower():
             label = f"{label} ({unit})"
 
         base = f"{label} is {self._format_money(float(price), currency)}"

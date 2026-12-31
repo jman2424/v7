@@ -66,6 +66,7 @@ The three response strategies and the V7 planner and renderer.
 
 | Module | Purpose |
 |---|---|
+| `handlers/backup_answers.py` | Plain, honest replies to everyday messages when the AI is unavailable or gave no answer. |
 | `handlers/brain_v7.py` | V7 planning: one bounded model call that chooses the next step from tenant facts. |
 | `handlers/handler_v5.py` | V5 strategy: fully deterministic replies from tenant data, with no model call. |
 | `handlers/handler_v6.py` | V6 strategy: deterministic answer followed by an optional model rewrite. |

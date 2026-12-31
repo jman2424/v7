@@ -515,8 +515,8 @@ class MessageHandler:
             )
             return {
                 "reply": (
-                    f"I couldn’t find matches for **{q}**.\n\n"
-                    "Try a different name, category, feature, or ask for the catalogue."
+                    f"I couldn’t find anything matching “{q}”. "
+                    "Try another name, or tell me what it’s for and I’ll look again."
                 ),
                 "intent": "system_no_results",
                 "resolved": False,

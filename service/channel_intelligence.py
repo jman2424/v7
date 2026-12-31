@@ -6,11 +6,8 @@ from typing import Any
 
 def response_profile(channel: str) -> dict[str, str]:
     from service.channel_sales import guidance as sales_guidance
-    chat_style = (
-        'Lead with the direct answer in sentence 1 (skip filler intros/outros). '
-        'Keep replies short, plain-text, and scannable: 1–2 sentences for simple questions, '
-        'or 1 headline sentence plus 2–4 crisp • bullets for multi-point answers. '
-    )
+    # Length and layout for chat are already set by the shared instructions.
+    chat_style = 'Keep replies short enough to read on a phone. '
     profiles = {
         'web': ('website conversation', chat_style + 'Approved destinations appear as buttons.'),
         'test': ('website conversation test', chat_style + 'Use the same knowledge and reasoning as the customer widget.'),
