@@ -267,7 +267,7 @@ def public_plan_context(tenant):
         'spending_control': 'Leave automatic recharge off (it is off by default), set up a monthly scheduled AI credit pack (£10, £25 or £50 of credit each month) or buy one-off top-ups, pick a lower-cost model in AI Budget and keep instructions concise. Paid AI stops when balance runs out with no automatic overage.',
         'website_updates': 'A public website import does not update automatically when your site changes; trigger a manual refresh in your workspace or update prices directly in Catalogue / Services. Scheduled automatic sync is only for supported store or feed connections under Data Sources & Sync.',
         'fixing_answers': 'Fix a wrong price or answer yourself in your workspace: update the saved price in Catalogue / Services, remove or update older conflicting text in FAQs or imported pages, and retest in Test your assistant.',
-        'cancellation_and_unused_credit': 'Cancel renewal anytime in Subscription via Stripe controls; your plan and chat widget keep working until the end of the current paid billing period unless suspended earlier for a policy breach or disputed charge. Unused prepaid AI credit carries forward while active, is non-transferable and is not refunded at discretion on cancellation (statutory rights and billing-error corrections remain unaffected).',
+        'cancellation_and_unused_credit': 'Cancel renewal anytime in Subscription via Stripe controls; your plan and chat widget keep working until the end of the current paid billing period unless suspended earlier for a policy breach or disputed charge. Unused included AI credit does not roll over and expires when the paid period or subscription ends. Unused purchased AI credit carries forward while active, is non-transferable and is not refunded at discretion on cancellation (statutory rights and billing-error corrections remain unaffected).',
         'free_demo': 'After business approval, a 14-day trial includes £1 of free AI credit. A card is required to start the trial, and the first subscription charge is taken when the trial ends unless you cancel. Visitors can also try the live V7 assistant on the homepage for free. Applying takes no payment until approved.',
         'implementation_support': setup_support(),
         'vat_percent': vat_percent(),
@@ -751,7 +751,7 @@ def automatic_offer_answer(question, knowledge):
     return (f"A new referred business receives {knowledge['percent']}% off its first subscription month and {setup}. "
             'It must accept a valid referral code before its first checkout. '
             f"The referrer earns {knowledge['percent']}% off its next subscription month and {knowledge['sponsor_setup_percent']}% off any unpaid assistance after the first subscription payment is verified. "
-            'AI credit is separate. Existing assistance payments are not refunded and discounts do not stack. '
+            'Each paid month includes AI credit for the plan. Extra AI credit can be bought if needed. Existing assistance payments are not refunded and discounts do not stack. '
             'Sign in to Account & security or Subscription to share or accept a referral.')
 
 
@@ -934,7 +934,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'Cancel renewal anytime in Subscription (via Stripe) — your plan and chat widget keep working until the '
             'end of your current paid billing period.\n\n'
             '• Timing exception: access can end earlier only for a policy breach or disputed charge.\n'
-            '• Unused prepaid AI credit: carries forward while active, is non-transferable, and is not refunded at '
+            '• Unused included AI credit: does not roll over and expires when the paid period or subscription ends.\n'
+            '• Unused prepaid AI credit that was purchased: carries forward while active, is non-transferable, and is not refunded at '
             'our discretion on cancellation (statutory rights and billing-error corrections remain unaffected — email '
             'support@vertex-seven.com for billing questions).'
         )

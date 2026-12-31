@@ -75,7 +75,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
             ),
             "quick_answer": (
                 f"Traditional live chat depends on staff being online to reply and falls back to an offline inbox after hours. "
-                f"V7 Agents ({plan_band}, plus separate prepaid AI credit from {min_topup}) answers recurring product, "
+                f"V7 Agents ({plan_band}, with included monthly AI credit and extra prepaid credit from {min_topup}) answers recurring product, "
                 "FAQ, and policy questions from your managed workspace at any hour while credit is funded, then hands complex issues to staff."
             ),
             "audience": "For UK business owners weighing human-staffed live chat desks against an AI website assistant.",
@@ -94,7 +94,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Pricing structure",
-                    "v7": f"Flat monthly workspace plans ({plan_band}) plus separate prepaid AI credit from {min_topup}; optional setup help £{setup_gbp} once.",
+                    "v7": f"Flat monthly workspace plans ({plan_band}) with included monthly AI credit; extra prepaid credit from {min_topup}; optional setup help £{setup_gbp} once.",
                     "alternative": "Commonly priced per operator seat per month, alongside the payroll cost of staffing the chat rota.",
                 },
                 {
@@ -210,7 +210,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Usage cost transparency",
-                    "v7": f"Plans from £{starter}/month plus separate prepaid AI credit (from {min_topup}) with a token usage ledger; paid calls pause when credit is exhausted.",
+                    "v7": f"Plans from £{starter}/month include AI credit each paid month; extra prepaid credit from {min_topup} uses a token usage ledger; paid calls pause when credit is exhausted.",
                     "alternative": "Frequently bundled into opaque 'message credit' buckets with unpredictable overages or hard lockouts.",
                 },
                 {
@@ -311,7 +311,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Direct software cost",
-                    "v7": f"Monthly platform plans ({plan_band}) plus separate prepaid AI credit from {min_topup}; optional setup help £{setup_gbp} once.",
+                    "v7": f"Monthly platform plans ({plan_band}) with included monthly AI credit; extra prepaid credit from {min_topup}; optional setup help £{setup_gbp} once.",
                     "alternative": "Usually included free with a CMS or website builder, with minimal hosting overhead.",
                 },
                 {

@@ -372,8 +372,9 @@ def build_llms_txt(site_origin: str) -> str:
         (
             "Vertex Seven operates online and serves businesses across the United Kingdom without "
             "in-person customer appointments. V7 Agents is the product; Vertex Seven is the brand. "
-            "Subscriptions are billed monthly in GBP with optional one-time setup assistance and "
-            "separately purchased prepaid AI processing credit (no fixed message allowance and no "
+            "Subscriptions are billed monthly in GBP with optional one-time setup assistance. "
+            "Each paid month includes AI credit, a 14-day trial after approval includes £1 of free AI credit, "
+            "and extra prepaid AI processing credit can be bought (no fixed message allowance and no "
             "automatic overage invoices)."
         ),
         "",

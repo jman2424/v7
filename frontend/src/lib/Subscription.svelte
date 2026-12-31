@@ -176,7 +176,7 @@
     {#if canManageBilling && !data.internal && !data.complimentary}
       {#if data.discount_percent}<p class="notice">{$t('{percent}% discount saved. Platform renewals keep this discount automatically; it also applies to your assistance checkout. Existing invoices are unchanged.',{percent:count(data.discount_percent)})}</p>
       {/if}
-      {#if data.promotion_applied}<p class="notice">{$t(data.first_month_discount_percent ? 'Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.' : 'Free assistance saved. Your monthly subscription price is unchanged.')} {$t('AI credit is separate. Offers do not stack and paid assistance is not refunded.')}</p>{/if}
+      {#if data.promotion_applied}<p class="notice">{$t(data.first_month_discount_percent ? 'Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.' : 'Free assistance saved. Your monthly subscription price is unchanged.')} {$t('Each paid month includes AI credit for the plan. Offers do not stack and paid assistance is not refunded.')}</p>{/if}
 
     {/if}
     {#if !legacyBilling && !data.internal && !data.complimentary}

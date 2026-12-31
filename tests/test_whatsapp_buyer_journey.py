@@ -86,7 +86,7 @@ def test_correction_does_not_mix_assistance_credit_or_old_plan(buyer, monkeypatc
         reply = buyer(turn)
         assert '£207.25' in reply and 'Scale' not in reply and '£100' not in reply
     assert APPLY in buyer('where do I get it?')
-    assert 'separate' in buyer('Does that include AI credits?')
+    assert '£10' in buyer('Does that include AI credits?')
     assert 'not open' in buyer('Is Scale available?')
     assert 'apply=' not in buyer('Can I subscribe to Scale?')
 

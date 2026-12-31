@@ -79,6 +79,21 @@ def test_paid_period_grants_included_credit_once_and_does_not_roll_over(client):
     assert included_credit.snapshot('EXAMPLE')['included_remaining_pence'] == 1000
 
 
+def test_existing_paid_period_is_caught_up_without_changing_the_invoice(client):
+    subscriptions.select_plan('EXAMPLE', 'starter')
+    subscriptions._contract('EXAMPLE', 'platform')
+    with subscriptions.connection('EXAMPLE') as db:
+        db.execute("UPDATE billing_plan_state SET active_plan='starter' WHERE tenant='EXAMPLE'")
+        db.execute("UPDATE billing_contracts SET subscription='sub_existing', status='active', next_due=? WHERE tenant='EXAMPLE' AND kind='platform'",
+                   (int(time.time()) + 86400,))
+        db.execute("INSERT INTO billing_invoices VALUES ('in_existing','EXAMPLE','platform','2026-12',1,NULL,9900,9900,0,'paid','[]',NULL)")
+    included_credit.catch_up_billing_credit('EXAMPLE')
+    included_credit.catch_up_billing_credit('EXAMPLE')
+    report = usage_wallet.report('EXAMPLE')
+    assert report['available_pence'] == 1000
+    assert included_credit.snapshot('EXAMPLE')['included_remaining_pence'] == 1000
+
+
 def test_repeat_trial_is_refused_after_a_subscription_existed(client):
     subscriptions.select_plan('EXAMPLE', 'starter')
     included_credit.grant_trial('EXAMPLE', 'sub_once')

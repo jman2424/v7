@@ -352,6 +352,11 @@ def reserve_usage(tenant,ceiling_nano_usd,metadata=None):
     amount = _charge(ceiling_nano_usd,rate,markup) if rate is not None else None
     reason = ''
     ref = secrets.token_hex(16)
+    try:
+        from service.included_credit import catch_up_billing_credit
+        catch_up_billing_credit(tenant)
+    except Exception:
+        pass
     with _connection(tenant,write=True) as db:
         wallet = _locked_wallet(db,tenant)
         _expire_pending(db,wallet)
@@ -580,7 +585,8 @@ def report(tenant,include_costs=True,offset=0,limit=20):
         result.update(transactions=transactions,total=total,offset=offset,limit=limit,has_next=offset+limit<total,
                       markup_percent=markup,exchange_rate=usage_currency.cached_gbp_rate())
         try:
-            from service.included_credit import snapshot
+            from service.included_credit import catch_up_billing_credit, snapshot
+            catch_up_billing_credit(tenant)
             result["included_credit"] = snapshot(tenant)
         except Exception:
             result["included_credit"] = {"ready": False, "unused_included_rolls_over": False}

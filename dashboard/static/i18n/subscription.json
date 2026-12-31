@@ -245,7 +245,7 @@
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic extra charges.": "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic extra charges.",
     "Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.": "Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.",
     "AI usage credit": "AI usage credit",
-    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.",
+    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "Your subscription pays for the platform. Each paid month includes AI credit, and extra processing uses the same prepaid GBP balance.",
     "Refresh usage credit": "Refresh usage credit",
     "Updating usage credit…": "Updating usage credit…",
     "Available credit": "Available credit",
@@ -662,6 +662,7 @@
     "Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.": "Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.",
     "Free assistance saved. Your monthly subscription price is unchanged.": "Free assistance saved. Your monthly subscription price is unchanged.",
     "AI credit is separate. Offers do not stack and paid assistance is not refunded.": "AI credit is separate. Offers do not stack and paid assistance is not refunded.",
+    "Each paid month includes AI credit for the plan. Offers do not stack and paid assistance is not refunded.": "Each paid month includes AI credit for the plan. Offers do not stack and paid assistance is not refunded.",
     "First month {price}; normal monthly price applies afterwards.": "First month {price}; normal monthly price applies afterwards.",
     "Add free {plan} assistance": "Add free {plan} assistance",
     "Add free assistance": "Add free assistance",
@@ -957,7 +958,10 @@
     "Start 14-day trial for {plan}": "Start 14-day trial for {plan}",
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.",
-    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan."
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.",
+    "Trial billing is not available yet. Contact your platform administrator.": "Trial billing is not available yet. Contact your platform administrator.",
+    "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.",
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available."
   },
   "es": {
     "Get help with setup": "Obtener ayuda con la configuración",
@@ -1205,7 +1209,7 @@
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic extra charges.": "El límite web cuenta sesiones distintas; al alcanzarlo se pausan las nuevas y continúan las existentes. La IA de pago usa crédito prepago aparte. El crédito bajo o insuficiente genera un aviso al administrador; las respuestas con conocimiento guardado siguen disponibles. No hay cargos extra automáticos.",
     "Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.": "La IA de pago usa crédito prepago aparte para web y WhatsApp. Si no cubre una solicitud, la IA de pago se pausa; no se crean cargos extra automáticamente. Los cargos antiguos aprobados siguen visibles abajo.",
     "AI usage credit": "Crédito de uso de IA",
-    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "Tu suscripción paga la plataforma. La IA se paga aparte desde un saldo prepago en GBP; tu plan no incluye crédito de IA.",
+    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "Tu suscripción paga la plataforma. Cada mes pagado incluye crédito de IA, y el procesamiento extra usa el mismo saldo prepago en GBP.",
     "Refresh usage credit": "Actualizar crédito de uso",
     "Updating usage credit…": "Actualizando crédito de uso…",
     "Available credit": "Crédito disponible",
@@ -1622,6 +1626,7 @@
     "Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.": "Asistencia gratis y un 50% de descuento el primer mes. Los meses siguientes se cobran al precio habitual del plan.",
     "Free assistance saved. Your monthly subscription price is unchanged.": "Asistencia gratis guardada. El precio de tu suscripción mensual no cambia.",
     "AI credit is separate. Offers do not stack and paid assistance is not refunded.": "El crédito de IA se paga aparte. Las ofertas no se acumulan y no se reembolsan los gastos de asistencia ya pagados.",
+    "Each paid month includes AI credit for the plan. Offers do not stack and paid assistance is not refunded.": "Cada mes pagado incluye crédito de IA del plan. Las ofertas no se acumulan y la asistencia pagada no se reembolsa.",
     "First month {price}; normal monthly price applies afterwards.": "Primer mes {price}; después se aplica el precio mensual habitual.",
     "Add free {plan} assistance": "Completar asistencia gratuita de {plan}",
     "Add free assistance": "Completar asistencia gratuita",
@@ -1917,7 +1922,10 @@
     "Start 14-day trial for {plan}": "Empezar la prueba de 14 días de {plan}",
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "Si necesitas más que el crédito mensual incluido, puedes añadir £10, £25 o £50 de crédito extra cada mes al precio del paquete. También hay recargas únicas. El crédito comprado se acumula.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Cada mes pagado incluye crédito de IA de tu plan. Puedes comprar crédito extra si necesitas más de lo incluido.",
-    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "El coste depende del modelo y del texto o audio que procese. Cada mes pagado incluye crédito de IA de tu plan."
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "El coste depende del modelo y del texto o audio que procese. Cada mes pagado incluye crédito de IA de tu plan.",
+    "Trial billing is not available yet. Contact your platform administrator.": "La facturación de prueba aún no está disponible. Contacta con el administrador de la plataforma.",
+    "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "La prueba incluye £1 de crédito de IA gratuito. No se puede añadir crédito extra durante la prueba.",
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Las respuestas de pago se pausan cuando se agota el crédito de prueba de £1. El conocimiento guardado del negocio sigue disponible."
   },
   "fr": {
     "Get help with setup": "Obtenir de l’aide pour la configuration",
@@ -2165,7 +2173,7 @@
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic extra charges.": "L’allocation web compte les sessions distinctes ; les nouvelles sont suspendues à la limite et les existantes continuent. L’IA payante utilise un crédit prépayé séparé. Un crédit faible ou insuffisant alerte l’administrateur ; les réponses avec connaissances enregistrées restent disponibles. Aucun supplément automatique.",
     "Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.": "L’IA payante utilise un crédit prépayé séparé pour les réponses web et WhatsApp. Si le crédit ne couvre pas une demande, l’IA payante est suspendue sans supplément automatique. Les anciens frais approuvés restent visibles ci-dessous.",
     "AI usage credit": "Crédit d’utilisation IA",
-    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "Votre abonnement couvre la plateforme. L’IA est payée séparément via un solde prépayé en GBP ; aucun crédit IA n’est inclus dans votre offre.",
+    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "Votre abonnement couvre la plateforme. Chaque mois payé inclut du crédit IA, et le traitement supplémentaire utilise le même solde prépayé en GBP.",
     "Refresh usage credit": "Actualiser le crédit",
     "Updating usage credit…": "Mise à jour du crédit…",
     "Available credit": "Crédit disponible",
@@ -2582,6 +2590,7 @@
     "Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.": "Assistance offerte et 50 % de réduction sur le premier mois. Les mois suivants sont facturés au tarif normal du forfait.",
     "Free assistance saved. Your monthly subscription price is unchanged.": "Assistance offerte enregistrée. Le prix de votre abonnement mensuel reste inchangé.",
     "AI credit is separate. Offers do not stack and paid assistance is not refunded.": "Le crédit IA est séparé. Les offres ne se cumulent pas et les frais d’assistance déjà payés ne sont pas remboursés.",
+    "Each paid month includes AI credit for the plan. Offers do not stack and paid assistance is not refunded.": "Chaque mois payé inclut le crédit IA du forfait. Les offres ne se cumulent pas et l’assistance payée n’est pas remboursée.",
     "First month {price}; normal monthly price applies afterwards.": "Premier mois : {price} ; le tarif mensuel normal s’applique ensuite.",
     "Add free {plan} assistance": "Finaliser l’assistance offerte de {plan}",
     "Add free assistance": "Finaliser l’assistance offerte",
@@ -2877,7 +2886,10 @@
     "Start 14-day trial for {plan}": "Commencer l’essai de 14 jours de {plan}",
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "Si vous avez besoin de plus que le crédit mensuel inclus, vous pouvez ajouter 10 £, 25 £ ou 50 £ de crédit supplémentaire chaque mois au tarif du pack. Des recharges ponctuelles sont aussi disponibles. Le crédit acheté est reporté.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Chaque mois payé inclut le crédit IA de votre forfait. Vous pouvez acheter du crédit supplémentaire si vous en avez besoin.",
-    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Le coût dépend du modèle et du volume de texte ou d’audio traité. Chaque mois payé inclut le crédit IA de votre forfait."
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Le coût dépend du modèle et du volume de texte ou d’audio traité. Chaque mois payé inclut le crédit IA de votre forfait.",
+    "Trial billing is not available yet. Contact your platform administrator.": "La facturation d’essai n’est pas encore disponible. Contactez l’administrateur de la plateforme.",
+    "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "L’essai inclut 1 £ de crédit IA gratuit. Aucun crédit supplémentaire ne peut être ajouté pendant l’essai.",
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Les réponses payantes s’interrompent lorsque le crédit d’essai de 1 £ est épuisé. Les connaissances enregistrées restent disponibles."
   },
   "ar": {
     "Get help with setup": "الحصول على مساعدة في الإعداد",
@@ -3125,7 +3137,7 @@
     "Website allowances count distinct chat sessions; new sessions pause at the limit while existing sessions continue. Paid AI replies use separate prepaid credit. Low or insufficient credit creates an administrator alert; saved-knowledge replies remain available. There are no automatic extra charges.": "يُحسب حد الموقع بحسب الجلسات المختلفة؛ تتوقف الجديدة عند الحد وتستمر الحالية. تستخدم ردود الذكاء الاصطناعي المدفوعة رصيدًا منفصلًا. ينشأ تنبيه للمسؤول عند انخفاض الرصيد أو عدم كفايته وتظل ردود المعرفة المحفوظة متاحة. لا توجد رسوم إضافية تلقائية.",
     "Paid AI processing uses separate prepaid credit for website and WhatsApp replies. When credit cannot cover a request, paid AI pauses; no extra charge is created automatically. Any older approved charges remain visible below.": "تستخدم المعالجة المدفوعة رصيدًا منفصلًا لردود الموقع وWhatsApp. تتوقف مؤقتًا إن لم يغطِ الرصيد الطلب دون رسوم إضافية تلقائية. تظل الرسوم القديمة المعتمدة ظاهرة أدناه.",
     "AI usage credit": "رصيد استخدام الذكاء الاصطناعي",
-    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "يغطي اشتراكك المنصة. تُدفع معالجة الذكاء الاصطناعي منفصلةً من رصيد مسبق الدفع بالجنيه الإسترليني؛ لا تتضمن الخطة رصيد ذكاء اصطناعي.",
+    "Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.": "يغطي اشتراكك المنصة. كل شهر مدفوع يشمل رصيد ذكاء اصطناعي، والمعالجة الإضافية تستخدم الرصيد نفسه المدفوع مسبقاً بالجنيه الإسترليني.",
     "Refresh usage credit": "تحديث رصيد الاستخدام",
     "Updating usage credit…": "جارٍ تحديث رصيد الاستخدام…",
     "Available credit": "الرصيد المتاح",
@@ -3542,6 +3554,7 @@
     "Free assistance and 50% off your first subscription month. Later months are charged at the normal plan price.": "مساعدة مجانية وخصم 50% على الشهر الأول من الاشتراك. تُحتسب الأشهر التالية بالسعر المعتاد للخطة.",
     "Free assistance saved. Your monthly subscription price is unchanged.": "تم حفظ المساعدة المجانية. لا يتغير سعر الاشتراك الشهري.",
     "AI credit is separate. Offers do not stack and paid assistance is not refunded.": "رصيد الذكاء الاصطناعي منفصل. لا تُجمع العروض ولا تُسترد رسوم المساعدة المدفوعةة.",
+    "Each paid month includes AI credit for the plan. Offers do not stack and paid assistance is not refunded.": "كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي للخطة. لا تُجمع العروض ولا تُسترد رسوم المساعدة المدفوعة.",
     "First month {price}; normal monthly price applies afterwards.": "الشهر الأول {price}؛ ثم يُطبّق السعر الشهري المعتاد.",
     "Add free {plan} assistance": "إكمال مساعدة {plan} المجانية",
     "Add free assistance": "إكمال المساعدة المجانية",
@@ -3837,6 +3850,9 @@
     "Start 14-day trial for {plan}": "بدء تجربة 14 يومًا لخطة {plan}",
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "إذا احتجت أكثر من الرصيد الشهري المشمول، يمكنك إضافة 10 أو 25 أو 50 جنيهًا إسترلينيًا من الرصيد الإضافي كل شهر بسعر الباقة المدرج. تتوفر أيضًا عمليات شحن لمرة واحدة. الرصيد المشترى يُرحَّل.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك. يمكن شراء رصيد إضافي إذا احتجت أكثر من المشمول.",
-    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "تعتمد التكلفة على النموذج وكمية النص أو الصوت. كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك."
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "تعتمد التكلفة على النموذج وكمية النص أو الصوت. كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك.",
+    "Trial billing is not available yet. Contact your platform administrator.": "فوترة التجربة غير متاحة بعد. تواصل مع مسؤول المنصة.",
+    "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "تشمل التجربة رصيد ذكاء اصطناعي مجاني بقيمة 1 جنيه إسترليني. لا يمكن إضافة رصيد إضافي أثناء التجربة.",
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "تتوقف الردود المدفوعة عند نفاد رصيد التجربة البالغ 1 جنيه إسترليني. تظل معرفة النشاط المحفوظة متاحة."
   }
 }

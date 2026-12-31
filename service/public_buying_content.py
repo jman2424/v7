@@ -82,7 +82,7 @@ BUYING_GUIDE: Solution = {
         ]},
         {'heading': '5. Compare the complete cost', 'paragraphs': [
             'Compare the subscription and any optional assistance separately from usage. Ask whether usage is billed by messages, conversations or model tokens, whether context counts, which model is used and whether one customer turn can trigger several paid calls. Ask for the exact behaviour when the budget runs out.',
-            'For V7, AI processing uses separately purchased prepaid credit, with no fixed message cap; automatic recharge requires explicit authorisation and platform availability. Website and WhatsApp share the credit balance. WhatsApp numbers and provider fees are separate. Compare real conversations of different lengths rather than assuming that every message costs the same.',
+            'For V7, each paid month includes AI credit for the plan, and extra prepaid credit can be bought if needed. There is no fixed message cap. Automatic recharge requires explicit authorisation and platform availability. Website and WhatsApp share the credit balance. WhatsApp numbers and provider fees are separate. Compare real conversations of different lengths rather than assuming that every message costs the same.',
         ]},
         {'heading': '6. Check the customer and team experience', 'paragraphs': [
             'Test the live widget on a phone and with a keyboard. Check that text remains readable, links have clear labels, buttons open the intended destination and error messages explain the next step. Verify that your team can update an answer without changing application code.',

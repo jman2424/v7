@@ -1174,9 +1174,9 @@ def usage_months(tenant):
 
 
 def included_credit_snapshot(tenant):
-    from service.included_credit import snapshot, catch_up_paid_period
+    from service.included_credit import snapshot, catch_up_billing_credit
     try:
-        catch_up_paid_period(tenant)
+        catch_up_billing_credit(tenant)
     except Exception:
         pass
     return snapshot(tenant)

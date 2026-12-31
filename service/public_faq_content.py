@@ -31,13 +31,13 @@ def public_faq() -> Solution:
     )
     return {
         "title": "V7 Agents FAQs: Pricing, AI Credit & WhatsApp | Vertex Seven",
-        "description": "Answers about Vertex Seven's V7 Agents: monthly pricing, separate AI tokens, model choice, WhatsApp fees, website embedding and business customisation.",
+        "description": "Answers about Vertex Seven's V7 Agents: monthly pricing, included AI credit, the 14-day trial, model choice, WhatsApp fees, website embedding and business customisation.",
         "label": "V7 Agents FAQs", "h1": "V7 Agents: questions before you get started",
         "intro": "Clear answers about Vertex Seven's website sales assistant, what you pay for and what your business needs to configure.",
         "quick_answer": (
-            f"V7 Agents subscriptions cover the business workspace and channels ({plan_summary}), "
-            "while AI processing uses a separate prepaid GBP balance with no fixed message cap. "
-            "WhatsApp numbers and Meta or Twilio messaging fees are billed separately by your provider."
+            f"V7 Agents subscriptions cover the business workspace and channels ({plan_summary}). "
+            "Each paid month includes AI credit, and a 14-day trial after approval includes £1 of free AI credit. "
+            "There is no fixed message cap. WhatsApp numbers and Meta or Twilio messaging fees are billed separately by your provider."
         ),
         "audience": "For UK businesses comparing website chat assistants and preparing their first agent.",
         "sections": [{"heading": question, "paragraphs": [answer]} for question, answer in sections],
@@ -134,7 +134,8 @@ def public_phone_answer(tenant, text, *, plan_context=False):
     if intro:
         return 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
     if credit:
-        return 'AI credit is separate. You can top up as needed.'
+        return ('Yes. Starter and Business include £10 of AI credit each paid month, and Scale includes £20. '
+                'A 14-day trial includes £1 of free AI credit. Extra credit can be bought if you need more.')
     if signup or purchase:
         from service import business_applications
         if not business_applications.settings(public=True)['intake_enabled']:
@@ -153,4 +154,5 @@ def public_phone_answer(tenant, text, *, plan_context=False):
         return ''
     summary = prices[0] if len(prices) == 1 else ', '.join(prices[:-1]) + ' and ' + prices[-1]
     tax = ' before VAT' if plan_catalog.vat_percent() or plan_catalog.stripe_automatic_tax_enabled() else ''
-    return f'Per month, {summary}{tax}. AI credit is separate.'
+    return (f'Per month, {summary}{tax}. Each paid month includes AI credit for the plan. '
+            'A 14-day trial includes £1 of free AI credit.')

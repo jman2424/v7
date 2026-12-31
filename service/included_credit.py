@@ -392,6 +392,20 @@ def reverse_invoice(tenant, invoice_id, refunded_pence, paid_pence, disputed=Fal
         usage_wallet._save(db, wallet, observe=True)
 
 
+def catch_up_billing_credit(tenant):
+    """Grant trial or included credit if a webhook was missed."""
+    from service import subscriptions
+    if not schema_ready(tenant):
+        return
+    contract = subscriptions._existing_contract(tenant, 'platform') or {}
+    status = contract.get('status')
+    if status == 'trialing' and contract.get('subscription'):
+        grant_trial(tenant, contract['subscription'])
+        return
+    if status == 'active':
+        catch_up_paid_period(tenant)
+
+
 def catch_up_paid_period(tenant):
     """Grant included credit for the current paid period if a webhook was missed."""
     from service import subscriptions

@@ -253,7 +253,7 @@ def test_plan_followups_use_the_selected_plan_across_credit_and_corrections(plat
     assert 'Starter' in ask('Plans', instant=True)
     assert 'Which plan' in ask('Does that include phone calls?')
     assert 'Business' in ask('The second one')
-    assert 'AI credit is separate' in ask('Does that include AI credit?', instant=True)
+    assert 'include £10 of AI credit' in ask('Does that include AI credit?', instant=True)
     answer = ask('Does it include WhatsApp too?')
     assert 'Yes, Business' in answer and 'provider' in answer
     assert "Business doesn't include phone answering" in ask('Can I get phone calls with that?')

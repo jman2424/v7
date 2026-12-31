@@ -54,7 +54,8 @@ def test_public_pricing_is_catalogue_driven(monkeypatch, question):
     monkeypatch.setitem(plan_catalog.PLANS['scale'], 'purchasable', False)
     reply = public_phone_answer('EXAMPLE', question)
     assert '42 pounds and 15 pence' in reply and 'Scale' not in reply
-    assert 'AI credit is separate' in reply
+    assert 'includes AI credit' in reply
+    assert 'Scale' not in reply
     assert not public_phone_answer('OTHER', question)
 
 
@@ -123,7 +124,7 @@ def test_public_sales_call_does_not_loop_into_review(client, app, configured, mo
     for question, expected in [
         ('Hi, what does Vertex Seven do?', 'Vertex Seven'),
         ('How much does it cost a month?', 'Per month'),
-        ('Does that include AI credit?', 'separate'),
+        ('Does that include AI credit?', '£10'),
         ('How do I sign up?', 'approval'),
     ]:
         action = gather(response).get('action')
