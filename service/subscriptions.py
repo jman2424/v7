@@ -580,7 +580,7 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
             data[prefix+'[price_data][recurring][interval]'] = interval
     if kind == 'platform' and plan:
         from service.included_credit import schema_ready, trial_eligible
-        if not schema_ready(tenant):
+        if not schema_ready(tenant=tenant):
             raise ValueError('trial_billing_unavailable')
         if trial_eligible(tenant):
             data['payment_method_collection'] = 'always'

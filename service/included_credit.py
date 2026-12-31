@@ -29,7 +29,7 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def schema_ready(tenant=None, db=None):
+def schema_ready(*, tenant=None, db=None):
     """True when included-credit tables exist. Missing PostgreSQL tables fail closed."""
     if not session_store._using_postgres():
         return True
@@ -60,7 +60,7 @@ def schema_ready(tenant=None, db=None):
 
 def ensure_schema(db):
     if session_store._using_postgres():
-        return schema_ready(db)
+        return schema_ready(db=db)
     for statement in _SQLITE_SCHEMA:
         db.execute(statement)
     return True
@@ -92,7 +92,7 @@ def trial_eligible(tenant):
     from service import subscriptions
     if subscriptions.internal_business(tenant) or subscriptions.complimentary_plan(tenant):
         return False
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return False
     contract = subscriptions._existing_contract(tenant, 'platform') or {}
     if contract.get('subscription'):
@@ -129,7 +129,7 @@ def snapshot(tenant):
         plan = None
     empty['included_ai_credit_pence'] = included_ai_credit_pence(plan) if plan else 0
     empty['trial_eligible'] = trial_eligible(tenant)
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return empty
     with subscriptions.connection(tenant) as db:
         if not ensure_schema(db):
@@ -153,7 +153,7 @@ def snapshot(tenant):
 
 
 def trial_active(tenant):
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return False
     from service import subscriptions
     with subscriptions.connection(tenant) as db:
@@ -236,7 +236,7 @@ def grant_trial(tenant, subscription_id):
     from service import subscriptions
     if not isinstance(subscription_id, str) or not subscription_id.startswith('sub_'):
         raise ValueError('invalid_subscription')
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return {'ok': False, 'reason': 'included_credit_schema_unavailable'}
     credit = TRIAL_AI_CREDIT_PENCE * NANO
     key = 'trial:' + tenant
@@ -270,7 +270,7 @@ def grant_paid_period(tenant, invoice, plan, subscription_id):
     from service import subscriptions
     if subscriptions.internal_business(tenant) or subscriptions.complimentary_plan(tenant):
         return {'ok': False, 'reason': 'included_credit_not_applicable'}
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return {'ok': False, 'reason': 'included_credit_schema_unavailable'}
     invoice_id = invoice.get('id') if isinstance(invoice, dict) else None
     if not isinstance(invoice_id, str) or not invoice_id.startswith('in_'):
@@ -317,7 +317,7 @@ def grant_paid_period(tenant, invoice, plan, subscription_id):
 
 def expire_for_ended_subscription(tenant):
     """Remove unused trial or included credit when the subscription ends. Purchased credit stays."""
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return
     with usage_wallet._connection(tenant, write=True) as db:
         if not ensure_schema(db):
@@ -338,7 +338,7 @@ def expire_for_ended_subscription(tenant):
 
 def reverse_invoice(tenant, invoice_id, refunded_pence, paid_pence, disputed=False):
     """Reverse included credit for a refunded or disputed subscription invoice."""
-    if not schema_ready(tenant) or not isinstance(invoice_id, str) or not invoice_id.startswith('in_'):
+    if not schema_ready(tenant=tenant) or not isinstance(invoice_id, str) or not invoice_id.startswith('in_'):
         return
     if type(paid_pence) is not int or paid_pence <= 0:
         return
@@ -395,7 +395,7 @@ def reverse_invoice(tenant, invoice_id, refunded_pence, paid_pence, disputed=Fal
 def catch_up_billing_credit(tenant):
     """Grant trial or included credit if a webhook was missed."""
     from service import subscriptions
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return
     contract = subscriptions._existing_contract(tenant, 'platform') or {}
     status = contract.get('status')
@@ -409,7 +409,7 @@ def catch_up_billing_credit(tenant):
 def catch_up_paid_period(tenant):
     """Grant included credit for the current paid period if a webhook was missed."""
     from service import subscriptions
-    if not schema_ready(tenant):
+    if not schema_ready(tenant=tenant):
         return
     contract = subscriptions._existing_contract(tenant, 'platform') or {}
     if contract.get('status') != 'active' or not contract.get('subscription'):
