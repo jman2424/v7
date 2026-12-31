@@ -2374,7 +2374,7 @@
         </section>
       {/if}
       {#if section === 'errors'}
-        {#await import('./ErrorsHealth.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedErrorsHealth}<svelte:component this={loadedErrorsHealth.default} {tenant} apiPrefix={import.meta.env.DEV ? '/api' : ''} platform={isPlatform}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}
+        {#await import('./ErrorsHealth.svelte')}<p class="component-loading" role="status">Loading…</p>{:then loadedErrorsHealth}<svelte:component this={loadedErrorsHealth.default} {tenant} {csrf} apiPrefix={import.meta.env.DEV ? '/api' : ''} platform={isPlatform}/>{:catch}<p class="notice error" role="alert">This view could not be loaded. Reload the page to try again.</p>{/await}
       {/if}
       {/if}
       </fieldset>

@@ -210,6 +210,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/platform/revoke-access` | POST | `routes/admin_platform_api.py` · `api_platform_revoke_access` |
 | `/admin/api/platform/service-controls` | GET | `routes/admin_platform_api.py` · `api_platform_service_controls_get` |
 | `/admin/api/platform/service-controls` | PUT | `routes/admin_platform_api.py` · `api_platform_service_controls_put` |
+| `/admin/api/platform/test-email` | POST | `routes/admin_platform_api.py` · `api_platform_test_email` |
 | `/admin/api/profile` | GET | `routes/admin_api_routes.py` · `api_profile_get` |
 | `/admin/api/profile` | PUT | `routes/admin_api_routes.py` · `api_profile_put` |
 | `/admin/api/questions` | GET | `routes/admin_api_routes.py` · `api_questions` |

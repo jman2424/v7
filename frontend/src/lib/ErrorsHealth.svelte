@@ -3,6 +3,7 @@
   import { t } from './i18n';
   import { onMount, onDestroy } from 'svelte';
   export let tenant: string;
+  export let csrf = '';
   export let apiPrefix = '';
   export let platform = false;
 
@@ -22,6 +23,9 @@
   let healthController: AbortController | undefined;
   let schemaError = '';
   let schemaReady: {backend:string;ready:boolean;missing:string[];migrations:{id:string;ready:boolean;objects:{kind:string;name:string;present:boolean|null;status?:string}[]}[]}|null = null;
+  let testEmailBusy = false;
+  let testEmailResult = '';
+  let testEmailError = '';
 
   async function get(path: string, signal: AbortSignal): Promise<unknown> {
     const response = await fetch(apiPrefix + path, { credentials: 'same-origin', signal, headers: { Accept: 'application/json' } });
@@ -103,6 +107,43 @@
     }
   }
 
+  async function sendTestEmail() {
+    if (!platform || testEmailBusy) return;
+    testEmailBusy = true; testEmailResult = ''; testEmailError = '';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const response = await fetch(apiPrefix + '/admin/api/platform/test-email', {
+        method: 'POST', credentials: 'same-origin', signal: controller.signal,
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        body: JSON.stringify({})
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (payload && payload.ok === true && payload.result === 'sent') {
+        testEmailResult = 'Test email sent to your platform admin address.';
+        return;
+      }
+      if (payload && payload.error === 'platform_admin_email_missing') {
+        testEmailError = 'This platform admin account has no email address, so a test message cannot be sent.';
+        return;
+      }
+      if (payload && payload.error === 'test_email_rate_limited') {
+        testEmailError = 'Test email is limited to 3 sends per hour. Try again later.';
+        return;
+      }
+      if (payload && typeof payload.error_class === 'string' && payload.error_class) {
+        testEmailError = 'Test email failed: ' + payload.error_class;
+        return;
+      }
+      testEmailError = 'Test email could not be sent. Sign in again if your session has expired.';
+    } catch {
+      testEmailError = controller.signal.aborted ? 'Test email timed out. Check your inbox before sending again.' : 'Test email could not be sent. Sign in again if your session has expired.';
+    } finally {
+      clearTimeout(timeout);
+      testEmailBusy = false;
+    }
+  }
+
   onMount(() => { mounted = true; });
   onDestroy(() => { activityController?.abort(); healthController?.abort(); activityController = undefined; healthController = undefined; });
   $: if (mounted && tenant) loadActivity(tenant, minutes);
@@ -145,6 +186,12 @@
     <p class="note">These checks cover stored business data. They do not verify live WhatsApp delivery or external provider availability.</p>
   </article>
   {#if platform}
+    <article class="panel" aria-labelledby="test-email-title">
+      <div class="heading"><div><h3 id="test-email-title">Test email</h3><p>Platform administrators only. Sends one fixed message to the signed-in admin’s own address.</p></div>
+        <button type="button" disabled={testEmailBusy} on:click={sendTestEmail}>{testEmailBusy ? 'Sending…' : 'Send test email'}</button></div>
+      {#if testEmailResult}<p class="check-summary" role="status">{testEmailResult}</p>{/if}
+      {#if testEmailError}<p class="failure" role="alert">{testEmailError}</p>{/if}
+    </article>
     <article class="panel" aria-labelledby="schema-readiness-title">
       <div class="heading"><div><h3 id="schema-readiness-title">Later schema readiness</h3><p>Platform administrators only. Missing objects do not stop the service from starting.</p></div>
         <button type="button" on:click={loadSchema}>Refresh schema check</button></div>

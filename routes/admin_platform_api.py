@@ -52,6 +52,54 @@ def register_platform_routes(
         response.headers['Cache-Control'] = 'no-store'
         return response
 
+    @bp.post("/platform/test-email")
+    def api_platform_test_email():
+        """Platform administrators only: send one fixed test message to their own address."""
+        require_platform_operator()
+        from service import platform_test_email
+        user = management_user()
+        data = request.get_json(silent=True)
+        if data is None:
+            data = {}
+        if not isinstance(data, dict) or set(data) - {'csrf_token'}:
+            return jsonify(ok=False, error='invalid_test_email_request'), 400
+        if any(request.args.get(name) for name in ('email', 'to', 'recipient')):
+            return jsonify(ok=False, error='invalid_test_email_request'), 400
+        email = platform_test_email.admin_email(user)
+        if not email:
+            AuditService().record(
+                user=user['id'], role=user['roles'][0], ip=request.remote_addr or '',
+                action='platform.test_email', target=user['id'],
+                extra={'source': 'API', 'result': 'missing_email'},
+            )
+            return jsonify(ok=False, error='platform_admin_email_missing'), 400
+        if not platform_test_email.allow(user['id']):
+            AuditService().record(
+                user=user['id'], role=user['roles'][0], ip=request.remote_addr or '',
+                action='platform.test_email', target=user['id'],
+                extra={'source': 'API', 'result': 'rate_limited'},
+            )
+            return jsonify(ok=False, error='test_email_rate_limited'), 429
+        try:
+            platform_test_email.send(email)
+        except Exception as exc:
+            error_class = type(exc).__name__
+            logger.error('Platform test email failed error_class=%s', error_class)
+            AuditService().record(
+                user=user['id'], role=user['roles'][0], ip=request.remote_addr or '',
+                action='platform.test_email', target=user['id'],
+                extra={'source': 'API', 'result': 'failed', 'error_class': error_class},
+            )
+            return jsonify(ok=False, result='failed', error_class=error_class), 502
+        AuditService().record(
+            user=user['id'], role=user['roles'][0], ip=request.remote_addr or '',
+            action='platform.test_email', target=user['id'],
+            extra={'source': 'API', 'result': 'sent'},
+        )
+        response = jsonify(ok=True, result='sent')
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     @bp.get("/platform")
     def api_platform():
         require_platform_operator()
