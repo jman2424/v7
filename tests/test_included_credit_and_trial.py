@@ -102,3 +102,37 @@ def test_repeat_trial_is_refused_after_a_subscription_existed(client):
     with subscriptions.connection('EXAMPLE') as db:
         db.execute("UPDATE billing_contracts SET subscription='sub_once', status='canceled' WHERE tenant='EXAMPLE' AND kind='platform'")
     assert not included_credit.trial_eligible('EXAMPLE')
+
+
+def test_new_business_is_trial_eligible_and_schema_ready_uses_keywords(client):
+    subscriptions.select_plan('EXAMPLE', 'starter')
+    assert included_credit.schema_ready(tenant='EXAMPLE')
+    with subscriptions.connection('EXAMPLE') as db:
+        assert included_credit.schema_ready(db=db)
+        assert included_credit.ensure_schema(db)
+    assert included_credit.trial_eligible('EXAMPLE')
+
+
+def test_trial_usage_is_consumed_before_purchased_credit(client):
+    subscriptions.select_plan('EXAMPLE', 'starter')
+    included_credit.grant_trial('EXAMPLE', 'sub_consume')
+    charged = 40 * usage_wallet.NANO_PER_PENNY
+    with usage_wallet._connection('EXAMPLE', write=True) as db:
+        included_credit.consume_usage(db, 'EXAMPLE', charged)
+        assert included_credit.spend_ceiling_nano(db, 'EXAMPLE', 500 * usage_wallet.NANO_PER_PENNY) == 60 * usage_wallet.NANO_PER_PENNY
+    snapshot = included_credit.snapshot('EXAMPLE')
+    assert snapshot['trial_remaining_pence'] == 60
+    assert snapshot['trial_active'] is True
+
+
+def test_checkout_fails_closed_when_included_credit_schema_is_unavailable(client, stripe, monkeypatch):
+    monkeypatch.setenv('V7_VAT_REGISTERED', 'false')
+    identity(client, 'business_owner')
+    monkeypatch.setattr(included_credit, 'schema_ready', lambda **kwargs: False)
+    stripe.return_value = {'id': 'cs_blocked', 'url': 'https://checkout.stripe.com/c/pay/blocked'}
+    response = client.post('/billing/checkout', json={'kind': 'platform', 'plan_id': 'starter'})
+    assert response.status_code == 400
+    assert response.json['error'] == 'trial_billing_unavailable'
+    assert not any(call.args[1] == '/v1/checkout/sessions' for call in stripe.call_args_list)
+    contract = subscriptions._existing_contract('EXAMPLE', 'platform') or {}
+    assert not contract.get('subscription')
