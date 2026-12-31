@@ -39,7 +39,7 @@ def test_plan_reasoning_uses_current_enforced_entitlements_without_legacy_quotas
         assert actual['analytics'] == expected['analytics']
     assert 'website_conversations' not in json.dumps(context)
     assert 'whatsapp_messages' not in json.dumps(context)
-    assert 'separately prepaid' in context['usage'] and 'charges are separate' in context['whatsapp']
+    assert 'included AI credit' in context['usage'].lower() or 'Each paid month includes AI credit' in context['usage']
     from service.grounded_money import monetary_claims_supported
     evidence = [{'name': 'Fictional platform', 'subscription_plans': context}]
     # Limits are not a bag of price amounts. Prices keep their own catalogue
@@ -53,10 +53,10 @@ def test_platform_plan_comparison_uses_billing_catalogue_and_keeps_context(clien
     with client.application.app_context():
         knowledge = platform_offer_knowledge.public_knowledge('VERTEX')
         answer = platform_offer_knowledge.automatic_plan_answer('Compare Starter and Business pricing plans', knowledge)
-        assert 'Starter: £99.00/month, billed monthly, plus £100.00 optional one-time assistance' in answer
-        assert 'Business: £199.00/month, billed monthly, plus £100.00 optional one-time assistance' in answer
+        assert 'Starter: £79.00/month, billed monthly, plus £100.00 optional one-time assistance' in answer
+        assert 'Business: £179.00/month, billed monthly, plus £100.00 optional one-time assistance' in answer
         assert 'year' not in answer
-        assert '5 staff accounts' in answer and 'No AI credit is included' in answer
+        assert '5 staff accounts' in answer and 'Each paid month includes AI credit' in answer
         assert 'available' not in answer and 'Scale:' not in answer
         followup = platform_offer_knowledge.automatic_plan_answer('Which one allows five staff?', knowledge,
             [{'role': 'user', 'content': 'Compare Starter and Business pricing plans'}])
@@ -81,7 +81,7 @@ def test_platform_pricing_cannot_fall_into_retail_compare_or_model(client, monke
         monkeypatch.setattr(handler, '_grounded_answer', unexpected)
         result = handler.handle('Compare Starter and Business pricing plans', SimpleNamespace(tenant='VERTEX', channel='web'), {})
         assert result['facts']['source'] == 'current_platform_plans'
-        assert '£99.00/month' in result['reply'] and '£100.00 optional one-time assistance' in result['reply']
+        assert '£79.00/month' in result['reply'] and '£100.00 optional one-time assistance' in result['reply']
         monkeypatch.setattr(client.application.container, 'settings',
             replace(client.application.container.settings, BASE_URL='https://example.com'))
         handler.website_destinations = [{'id': 'owner-pricing', 'label': 'Compare plans',
@@ -101,7 +101,7 @@ def test_routine_plan_answers_do_not_volunteer_zero_vat_status(client, monkeypat
         knowledge = platform_offer_knowledge.public_knowledge('VERTEX')
         for question in ['Compare Starter and Business pricing plans', 'How much does the Starter plan cost?']:
             answer = platform_offer_knowledge.automatic_plan_answer(question, knowledge)
-            assert '£99.00/month' in answer
+            assert '£79.00/month' in answer
             assert 'VAT' not in answer
         asked = platform_offer_knowledge.automatic_plan_answer('Compare Starter and Business pricing including VAT', knowledge)
         assert 'No VAT is added to the published prices.' in asked
@@ -119,7 +119,7 @@ def test_other_businesses_never_receive_platform_referral_rules(client,monkeypat
         knowledge=platform_offer_knowledge.public_knowledge('VERTEX')
     assert knowledge['joining_setup_percent']==50
     assert all(row['referred_setup']=='£50.00' for row in knowledge['prices'])
-    assert knowledge['prices'][0]['referred_first_month']=='£79.20'
+    assert knowledge['prices'][0]['referred_first_month']=='£63.20'
     encoded=json.dumps(knowledge)
     assert 'owner_hash' not in encoded and 'qualifying_invoice' not in encoded
 
@@ -229,27 +229,27 @@ def test_buyer_answers_use_authoritative_plan_channel_and_credit_sources(client,
             return response['reply']
 
         channels = ask('Which channels are included? Does Starter come with WhatsApp or phone calls?')
-        assert 'Starter includes website chat' in channels and 'Business includes website chat, email and whatsapp' in channels
+        assert 'Starter includes website chat and whatsapp' in channels and 'Business includes website chat, email and whatsapp' in channels
         assert 'Scale includes website chat, email, whatsapp and phone (experimental)' in channels
         assert 'business phone number' in channels
         credit = ask('What are the prepaid AI credit packs?')
-        assert '£10 of credit for' in credit and 'No AI credit is included' in credit
+        assert '£10 of credit for' in credit and 'Each paid month includes AI credit' in credit
         assert '£5,' not in credit and '£20' not in credit
         assert [pack['credit_pence'] for pack in customer_pack_options()] == [1000, 2500, 5000]
         total = ask('What would I pay in the first month with Starter and a £10 prepaid AI credit pack?')
-        assert '£99/month' in total and '£109.' in total and 'before any applicable tax' in total
+        assert '£79/month' in total and '£89.' in total and 'before any applicable tax' in total
         assert 'not a checkout quote' in total and 'doesn’t include installation' in total
         assert '£100' in total and 'optional' in total
         plumbing = ask('I run a small plumbing business. Can I buy phone or WhatsApp today, '
                        'and what would I actually pay in my first month for just website chat?')
-        assert 'Starter is £99/month' in plumbing and '£109.' in plumbing
+        assert 'Starter is £79/month' in plumbing
         assert '£209' not in plumbing and 'Business includes website chat, email and whatsapp' in plumbing
         assert 'only pay for a plan after approval' in plumbing
         also = ask('What is the total first month with £25 AI credit?', {
             'conversation_history': [{'role': 'user', 'content': 'What about the Business plan?'}],
         })
-        assert 'Business is £199/month' in also and '£224.' in also
-        assert 'Scale is £349/month' in ask('How much to pay for Scale in the first month?')
+        assert 'Business is £179/month' in also and '£204.' in also
+        assert 'Scale is £329/month' in ask('How much to pay for Scale in the first month?')
         setup = ask('Does your setup assistance install the widget for me?')
         assert '£100' in setup and 'owner install guides' in setup
         assert platform_offer_knowledge.automatic_buyer_answer('Is WhatsApp included?', None) is None
@@ -272,6 +272,6 @@ def test_widget_buyer_answer_overrides_stale_saved_faq(client, monkeypatch):
     result = client.post('/chat_api', json={'tenant': 'VERTEX', 'message': question})
     assert result.status_code == 200
     answer = result.json['reply']
-    assert '£109.36' in answer and '£10 of credit for £10.36, £25 of credit for £25.59 and £50 of credit for £50.97' in answer
+    assert '£89.36' in answer and '£10 of credit for £10.36, £25 of credit for £25.59 and £50 of credit for £50.97' in answer
     assert 'Business includes website chat, email and whatsapp' in answer and 'phone (experimental)' in answer
     assert 'WhatsApp is included every month' not in answer

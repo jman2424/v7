@@ -1,9 +1,12 @@
 # Prepaid AI usage billing
 
-V7 subscriptions pay for platform access and setup. They include no AI credit.
-Customer use of the central OpenAI account consumes a separate prepaid GBP
-balance. Existing subscription terms and previously approved invoices are
-retained. New legacy monthly API charge approvals are blocked.
+V7 subscriptions pay for platform access and setup. Each paid month includes AI
+credit: £10 on Starter and Business, £20 on Scale. A 14-day trial includes £1 of
+free AI credit. Unused included credit does not roll over and is used before
+purchased credit. Extra customer use of the central OpenAI account consumes the
+same prepaid GBP balance. Existing subscription financial terms and previously
+approved invoices are retained. New legacy monthly API charge approvals are
+blocked.
 
 ## Ownership and storage
 

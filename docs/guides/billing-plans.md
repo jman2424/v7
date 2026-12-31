@@ -1,11 +1,27 @@
 # V7 plans
 
 `service/plan_catalog.py` is the authoritative GBP catalog, before VAT. Starter
-is £99/month, Business £199 and Scale £349, billed monthly. Each plan lists the channels it
-includes: Starter website chat, Business adds email and WhatsApp, Scale adds
+is £79/month, Business £179 and Scale £329, billed monthly. Each plan lists the channels it
+includes: Starter website chat and WhatsApp, Business adds email, Scale adds
 experimental phone calling. Business and Scale also include
-[staff takeover](staff-takeover.md) of website and WhatsApp chats (`staff_takeover`). Optional setup assistance costs £100 once on every plan. Existing Stripe contracts retain their financial terms. A new plan
+[staff takeover](staff-takeover.md) of website and WhatsApp chats (`staff_takeover`). Optional setup assistance costs £100 once on every plan. Existing Stripe contracts retain their financial terms: current subscribers keep the Stripe price already on their subscription. New checkouts use the current catalog prices. Plan contents, including included AI credit, follow the current catalog. A new plan
 is selected by an authenticated business owner or platform administrator.
+
+## Trial and included AI credit
+
+After business approval, a new platform checkout starts a 14-day trial. Stripe
+Checkout collects a card; the first subscription charge happens when the trial
+ends unless the customer cancels. Each business can use one trial. During the
+trial the business receives £1 of free AI credit, not the plan's included credit.
+That £1 is a hard ceiling: automatic recharge and extra credit purchases are
+blocked, and paid replies pause when the £1 is used.
+
+Each successfully paid subscription period then grants included AI credit:
+£10 on Starter and Business, £20 on Scale. Grants are idempotent per paid
+invoice. Unused included credit does not roll over and is used before purchased
+credit. Purchased credit still carries forward. A refund or dispute of the
+subscription invoice reverses the matching included-credit grant. Complimentary
+Scale does not include AI credit.
 
 ## Billing and activation
 
@@ -27,7 +43,7 @@ Stripe checkouts and invoices.
 Checkout amounts come from the server catalog, never a submitted amount. Each
 checkout reference is bound to its plan in `billing_plan_choices`. Verified
 Stripe reads must match that binding. A return URL never activates access.
-Activation requires a paid monthly invoice and an active subscription. One-time
+Activation requires a verified trialing subscription with a collected card, or a paid monthly invoice and an active subscription. One-time
 assistance is never required to activate. Existing discounts remain in use. New prices charge no VAT by default
 because Vertex Seven is not VAT-registered. Set `V7_VAT_REGISTERED=true` only after
 registration is effective, with a verified exclusive 20% Stripe tax rate.
@@ -93,7 +109,8 @@ The previously approved internal website workspace retains its existing exemptio
 
 Website and WhatsApp activity counters reset by UTC calendar month, but do not
 cap messages or conversations. All plans use `message_usage_model=ai_cost` and
-`ai_credit_model=prepaid`, with **no included AI credit**. The number of paid
+`ai_credit_model=prepaid`, with included AI credit granted after each successfully
+paid subscription period. The number of paid
 messages a balance supports depends on the selected model's token prices and
 actual input, cached-input and output usage, including conversation context.
 One customer message may require multiple provider calls. No exact message
@@ -149,8 +166,12 @@ conversation memory and hosted plan-management controls.
 Apply `20261115110000_billing_intervals.sql` for yearly billing. Until it is
 applied, monthly billing works as before and yearly checkout returns
 `yearly_billing_unavailable`.
-All tables use forced tenant RLS in `v7_private` and grant only the
-restricted backend role access. Startup checks reject a missing migration.
+Apply `20261231120000_included_ai_credit_and_trial.sql` before deploying the
+trial and included-credit runtime. Until it is applied, existing paid
+subscriptions keep working, new platform checkouts return
+`trial_billing_unavailable`, and included credit is not granted.
+The new tables use forced tenant RLS in `v7_private` and grant only the
+restricted backend role access.
 Backup preparation includes plan state, immutable choices, counters, wallet
 balances, financial entries, checkout snapshots and reservations.
 

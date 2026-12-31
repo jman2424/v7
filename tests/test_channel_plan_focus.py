@@ -33,7 +33,7 @@ def test_plan_focus(app, buyer, selection, detail):
         assert 'Starter' in voice and 'Business' in voice
         for question in (selection, detail):
             for answer in ask(question):
-                expected = {'answer_contains_all': ['Business', '199', 'WhatsApp'],
+                expected = {'answer_contains_all': ['Business', '179', 'WhatsApp'],
                             'answer_excludes': ['Starter', 'apply=1']}
                 checks = check_turn(answer, {}, [], expected,
                                     {'knowledge': {}, 'destinations': [], 'allowed_actions': []})

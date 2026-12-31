@@ -61,7 +61,7 @@ def test_instant_to_worker_tracks_original_options_and_live_terms(platform, monk
     corrected = ask('Actually, the first one')
     assert 'Starter' in corrected and 'not open' in corrected and '99' not in corrected
     assert 'Scale' in ask('No, I meant the third one')
-    assert '349' in ask('How much per month?')
+    assert '329' in ask('How much per month?')
     # The same caller on another call gets no inherited selection.
     assert 'Business' not in platform('2')("What's included?")
 
@@ -75,7 +75,7 @@ def test_platform_overview_offers_and_named_corrections(platform):
     assert 'Business' in selected and 'Starter' not in selected
     assert 'WhatsApp' in ask('And what comes with it?')
     assert 'Scale' in ask('Sorry I meant Scale')
-    assert '349' in ask('What would that cost?')
+    assert '329' in ask('What would that cost?')
     assert 'offer' in ask('What are your current offers?').lower()
     ask('Sign me up and change my account', review=True)
 
@@ -83,13 +83,13 @@ def test_platform_overview_offers_and_named_corrections(platform):
 def test_spoken_headcount_correction_is_retained_by_the_adviser(platform):
     ask = platform()
     assert ask('Which plan would you recommend?').count('?') == 1
-    assert 'Business' in ask('WhatsApp')
+    assert 'Starter' in ask('WhatsApp')
     assert 'Scale' in ask('Six')
     revised = ask('No, sorry, I meant two')
-    assert 'Business' in revised and '2 staff' in revised and 'WhatsApp' in revised
+    assert 'Starter' in revised and '2 staff' in revised and 'WhatsApp' in revised
     price = ask('How much per month?', instant=False)
-    assert '199' in price and '349' not in price
-    assert '5 staff' in ask('What is included?')
+    assert '79' in price and '329' not in price
+    assert '2 staff' in ask('What is included?')
 
 
 def test_missed_job_discovery_budget_and_scoped_corrections(platform, monkeypatch):
@@ -143,7 +143,7 @@ def test_ambiguous_followup_clarifies_then_resolves_without_guessing(platform):
     clarify = ask('What comes with that?')
     assert clarify.count('?') == 1 and 'Which plan' in clarify and '£' not in clarify
     assert 'Business' in ask('The second one please')
-    assert '199' in ask('How much is it?')
+    assert '179' in ask('How much is it?')
     ask('Change my subscription to Starter', review=True)
     ask('How much is my monthly bill?', review=True)
 
@@ -245,7 +245,7 @@ def test_fresh_overview_leads_to_relevant_advice(platform):
     assert 'business information' in ask('How does it work?')
     assert 'Business' in ask('WhatsApp and email')
     assert 'Scale' in ask('Seven')
-    assert '349' in ask('What would that cost?')
+    assert '329' in ask('What would that cost?')
 
 
 def test_plan_followups_use_the_selected_plan_across_credit_and_corrections(platform, monkeypatch):
@@ -253,7 +253,7 @@ def test_plan_followups_use_the_selected_plan_across_credit_and_corrections(plat
     assert 'Starter' in ask('Plans', instant=True)
     assert 'Which plan' in ask('Does that include phone calls?')
     assert 'Business' in ask('The second one')
-    assert 'AI credit is separate' in ask('Does that include AI credit?', instant=True)
+    assert 'include £10 of AI credit' in ask('Does that include AI credit?', instant=True)
     answer = ask('Does it include WhatsApp too?')
     assert 'Yes, Business' in answer and 'provider' in answer
     assert "Business doesn't include phone answering" in ask('Can I get phone calls with that?')
@@ -271,7 +271,7 @@ def test_spoken_need_for_a_receptionist_leads_to_an_appropriate_plan(platform):
     assert 'Scale' in answer and 'experimental phone answering' in answer
     assert answer.count('?') == 1
     assert 'Scale' in ask('Four')
-    assert '349' in ask('What does that cost?')
+    assert '329' in ask('What does that cost?')
 
 
 def test_public_phone_details_and_handover_are_one_turn_answers(platform, monkeypatch):

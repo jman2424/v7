@@ -145,6 +145,9 @@ def checkout(tenant, email, pack_id, request_id, base_url):
     from service.tenant_access import activation
     if not activation(tenant)["active"]:
         raise ValueError("business_awaiting_activation")
+    from service.included_credit import purchases_blocked
+    if purchases_blocked(tenant):
+        raise ValueError("trial_credit_ceiling")
     request_id = _request_id(request_id)
     if not isinstance(pack_id, str) or pack_id not in _PACKS:
         raise ValueError("invalid_usage_pack")

@@ -9,11 +9,12 @@ def public_faq() -> Solution:
         ("What is V7 Agents and who provides it?", "V7 Agents is the configurable AI sales assistant platform provided by Vertex Seven. Vertex Seven is the brand; V7 Agents is the product. Our official website is vertex-seven.com. We operate online and serve businesses across the United Kingdom without in-person customer appointments."),
         ("Which businesses can use V7 Agents?", "Retailers, online stores, service businesses and multi-branch companies can configure V7 with their own products or services, prices, FAQs, policies, opening hours, delivery areas, branches, current offers and contact paths. A service business can explain its quote process; a retailer can help visitors compare supplied products. Suitability depends on the knowledge and integrations your business configures. Accountants and accountancy firms are not eligible. Estate agents are reviewed before approval."),
         ("How much does V7 Agents cost?", _plan_prices() + ". The subscription pays for the platform and the assistance fee is separate from recurring monthly billing. Review the homepage comparison and final checkout before purchasing."),
-        ("Are AI tokens included in the subscription?", _prepaid_processing() + " Subscription payments and prepaid usage credit are separate. Customers choose their supported model and purchase processing credit through their workspace."),
-        ("Is monthly AI credit part of my subscription?", "No. Monthly AI credit is optional and billed separately from your platform plan. Each paid invoice adds credit to your AI Budget. Cancelling stops future renewals at the end of the billing period and leaves your paid credit in place. Automatic recharge is a separate setting."),
+        ("Are AI tokens included in the subscription?", _prepaid_processing() + " Customers choose their supported model. Extra processing credit can be purchased through the workspace if the included amount is used up."),
+        ("Is monthly AI credit part of my subscription?", "Yes. Each paid month includes AI credit for the plan: £10 on Starter and Business, £20 on Scale. Unused included credit does not roll over and is used before purchased credit. Optional monthly scheduled AI credit packs are billed separately if you want more than the included amount. Cancelling stops future renewals at the end of the billing period. Unused included credit expires when the subscription ends; purchased credit stays. Automatic recharge is a separate setting."),
+        ("Is there a free trial?", "Yes. After business approval, a 14-day trial starts with a card collected in Stripe Checkout. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel. Each business can use one trial."),
         ("How many messages can my AI credit cover?", "There is no fixed message allowance. The cost depends on the selected model, input tokens, output tokens and applicable cached-token pricing. Longer context or responses can use more credit. Your authorised workspace shows available models, pricing, usage history and charges; a message count alone does not determine the bill."),
         ("What happens when prepaid credit runs out?", "Chargeable model requests pause when available credit cannot safely cover the next request. Saved business knowledge remains available. Business owners can buy another one-time top-up. There are no automatic usage overage invoices. Automatic recharge is optional and requires separate saved-card authorisation and platform availability."),
-        ("Does WhatsApp include a phone number and Meta messaging fees?", "WhatsApp is included in the Business and Scale plans (Scale also adds experimental phone calling). A WhatsApp number is not supplied. You need a suitable business number and a configured Meta or Twilio provider connection. Number rental, Meta or provider messaging fees and prepaid AI processing are separate costs. Website embedding does not automatically activate WhatsApp."),
+        ("Does WhatsApp include a phone number and Meta messaging fees?", "WhatsApp is included in Starter, Business and Scale. Business adds email; Scale also adds experimental phone calling. A WhatsApp number is not supplied. You need a suitable business number and a configured Meta or Twilio provider connection. Number rental, Meta or provider messaging fees and extra AI processing credit are separate costs. Website embedding does not automatically activate WhatsApp."),
         ("How long does setup take?", "For planning, allow 5 to 10 minutes for a first draft if you have a public website and a clean CSV or JSON price list ready. You review the pages and prices before applying them. Allow 2 to 4 hours for a typical website launch including testing, and 1 to 3 weeks for WhatsApp if you need provider approval. These estimates depend on your access, data and provider."),
         ("Can a person take over a WhatsApp chat?", "Yes. On Business and Scale, open Conversations, choose the website or WhatsApp chat and select Take over. The AI pauses while you reply. Select Hand back to AI to resume. Owners can grant individual staff permission in Team access. WhatsApp replies require a connected number and a customer message in the last 24 hours. Starter does not include takeover."),
         ("Can I connect my own Twilio or Resend account?", "Yes, where your plan includes the channel. An owner can connect their own Twilio account for WhatsApp or experimental phone calling, or their own Resend account for support email. The number or domain must already belong to that account, Twilio callbacks must already point at V7, and a Resend domain must already be verified for sending and receiving. V7 does not buy numbers or register WhatsApp senders. Meta WhatsApp stays operator-configured."),
@@ -30,13 +31,13 @@ def public_faq() -> Solution:
     )
     return {
         "title": "V7 Agents FAQs: Pricing, AI Credit & WhatsApp | Vertex Seven",
-        "description": "Answers about Vertex Seven's V7 Agents: monthly pricing, separate AI tokens, model choice, WhatsApp fees, website embedding and business customisation.",
+        "description": "Answers about Vertex Seven's V7 Agents: monthly pricing, included AI credit, the 14-day trial, model choice, WhatsApp fees, website embedding and business customisation.",
         "label": "V7 Agents FAQs", "h1": "V7 Agents: questions before you get started",
         "intro": "Clear answers about Vertex Seven's website sales assistant, what you pay for and what your business needs to configure.",
         "quick_answer": (
-            f"V7 Agents subscriptions cover the business workspace and channels ({plan_summary}), "
-            "while AI processing uses a separate prepaid GBP balance with no fixed message cap. "
-            "WhatsApp numbers and Meta or Twilio messaging fees are billed separately by your provider."
+            f"V7 Agents subscriptions cover the business workspace and channels ({plan_summary}). "
+            "Each paid month includes AI credit, and a 14-day trial after approval includes £1 of free AI credit. "
+            "There is no fixed message cap. WhatsApp numbers and Meta or Twilio messaging fees are billed separately by your provider."
         ),
         "audience": "For UK businesses comparing website chat assistants and preparing their first agent.",
         "sections": [{"heading": question, "paragraphs": [answer]} for question, answer in sections],
@@ -133,7 +134,8 @@ def public_phone_answer(tenant, text, *, plan_context=False):
     if intro:
         return 'Vertex Seven makes an AI assistant that answers customer questions using your business information.'
     if credit:
-        return 'AI credit is separate. You can top up as needed.'
+        return ('Yes. Starter and Business include £10 of AI credit each paid month, and Scale includes £20. '
+                'A 14-day trial includes £1 of free AI credit. Extra credit can be bought if you need more.')
     if signup or purchase:
         from service import business_applications
         if not business_applications.settings(public=True)['intake_enabled']:
@@ -152,4 +154,5 @@ def public_phone_answer(tenant, text, *, plan_context=False):
         return ''
     summary = prices[0] if len(prices) == 1 else ', '.join(prices[:-1]) + ' and ' + prices[-1]
     tax = ' before VAT' if plan_catalog.vat_percent() or plan_catalog.stripe_automatic_tax_enabled() else ''
-    return f'Per month, {summary}{tax}. AI credit is separate.'
+    return (f'Per month, {summary}{tax}. Each paid month includes AI credit for the plan. '
+            'A 14-day trial includes £1 of free AI credit.')

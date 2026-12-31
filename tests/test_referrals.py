@@ -109,7 +109,7 @@ def test_checkout_discount_is_once_and_undiscounted_price_unchanged(client,strip
     assert response.status_code==200, response.json
     payload=stripe.call_args.args[2]
     assert payload['discounts[0][coupon]']=='coupon_test'
-    assert payload['line_items[0][price_data][unit_amount]']==9900
+    assert payload['line_items[0][price_data][unit_amount]']==7900
     assert stripe.call_args_list[0].args[2]['duration']=='once'
 
 

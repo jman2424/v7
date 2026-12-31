@@ -453,7 +453,7 @@ def test_platform_followup_included_in_each_parity_control(qa_env):
 
     assert "Starter" in web_turns[0]["reply"] and "Business" in web_turns[0]["reply"]
     assert "Starter" in wa_turns[0] and _extract_urls(wa_turns[0]) == []
-    assert "Starter" in phone_turns[0] and "99 pounds" in phone_turns[0]
+    assert "Starter" in phone_turns[0] and "79 pounds" in phone_turns[0]
 
     for reply in (web_turns[1]["reply"], wa_turns[1], phone_turns[1]):
         lower = reply.lower()
@@ -470,7 +470,7 @@ def test_platform_followup_what_about_business_parity(qa_env):
 
     for label, reply in (("widget", web_turns[1]["reply"]), ("whatsapp", wa_turns[1]), ("phone", phone_turns[1])):
         lower = reply.lower()
-        assert "business" in lower and "199" in lower, (label, reply)
+        assert "business" in lower and "179" in lower, (label, reply)
         assert "whatsapp" in lower and "email" in lower, (label, reply)
         assert "butcher" not in lower and "saved for the team" not in lower, (label, reply)
 
@@ -515,10 +515,10 @@ def test_platform_named_plan_correction_parity(qa_env):
     wa_turns = qa_env.wa_conversation("EXAMPLE", turns, sender="447700910311")
     phone_turns = qa_env.phone_conversation("EXAMPLE", turns)
 
-    assert "99" in web_turns[0]["reply"] and "349" in web_turns[1]["reply"] and "99" not in web_turns[1]["reply"]
-    assert "99" in wa_turns[0] and "349" in wa_turns[1] and "99" not in wa_turns[1]
-    assert "99" in phone_turns[0] and "saved for the team" not in phone_turns[0].lower(), phone_turns[0]
-    assert "349" in phone_turns[1] and "99" not in phone_turns[1], phone_turns[1]
+    assert "79" in web_turns[0]["reply"] and "329" in web_turns[1]["reply"] and "79" not in web_turns[1]["reply"]
+    assert "79" in wa_turns[0] and "329" in wa_turns[1] and "79" not in wa_turns[1]
+    assert "79" in phone_turns[0] and "saved for the team" not in phone_turns[0].lower(), phone_turns[0]
+    assert "329" in phone_turns[1] and "79" not in phone_turns[1], phone_turns[1]
 
 
 def test_owner_service_correction_parity(qa_env):
@@ -650,7 +650,7 @@ def test_email_parity_probe_verified_facts_control(qa_env):
 
     platform_email = qa_env.email_probe("EXAMPLE", subject="Pricing", body="What are the subscription prices?")
     assert platform_email["state"] == "completed", platform_email
-    assert "Starter £99" in platform_email["sent_text"] and "Business £199" in platform_email["sent_text"]
+    assert "Starter £79" in platform_email["sent_text"] and "Business £179" in platform_email["sent_text"]
     assert EMAIL_NOTICE in platform_email["sent_text"]
 
 

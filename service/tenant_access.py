@@ -136,8 +136,13 @@ def _compute_activation(tenant):
     if complimentary_plan(tenant):
         return {'active': True, 'status': 'complimentary'}
     with connection(tenant) as db:
-        row = db.execute("SELECT status FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,)).fetchone()
+        row = db.execute("SELECT status,subscription FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,)).fetchone()
         paid = db.execute("SELECT 1 FROM billing_invoices WHERE tenant=? AND kind='platform' AND status='paid' AND paid>0 LIMIT 1", (tenant,)).fetchone()
+        trial_invoice = db.execute("SELECT 1 FROM billing_invoices WHERE tenant=? AND kind='platform' AND status='paid' LIMIT 1", (tenant,)).fetchone()
+    # A verified trialing subscription with a collected payment method activates
+    # the business. The first charge happens when the trial ends.
+    if row and row['status'] == 'trialing' and row['subscription'] and (paid or trial_invoice):
+        return {'active': True, 'status': 'trialing'}
     # The one-time assistance fee is an optional add-on: a confirmed, paid
     # subscription alone activates the business.
     if row and paid and row['status'] == 'active':

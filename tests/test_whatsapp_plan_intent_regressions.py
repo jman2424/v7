@@ -414,7 +414,7 @@ def test_followup_what_about_business_after_plan_inclusions_retains_context(plat
 
     sender = "447700930001"
     wa_first = platform_env.wa_turn("What does Starter include?", sender=sender)
-    assert "Starter" in wa_first and "£99" in wa_first
+    assert "Starter" in wa_first and "£79" in wa_first
 
     wa_followup = platform_env.wa_turn("what about Business?", sender=sender)
     _assert_business_details(wa_followup, include_features=True)
@@ -431,17 +431,17 @@ def test_followup_what_about_business_after_plan_price_retains_context(platform_
     """Regression: follow-up asking about Business after Starter price must retain pricing context without restarting."""
     sender = "447700930011"
     wa_first = platform_env.wa_turn("How much is Starter?", sender=sender)
-    assert "Starter" in wa_first and "£99" in wa_first
+    assert "Starter" in wa_first and "£79" in wa_first
 
     wa_followup = platform_env.wa_turn(followup_prompt, sender=sender)
     _assert_business_details(wa_followup, include_features=False)
-    assert "£99" not in wa_followup
+    assert "£79" not in wa_followup
     _assert_no_application_or_checkout_link(wa_followup)
 
     web_first = platform_env.web_turn("How much is Starter?")
     web_followup = platform_env.web_turn(followup_prompt, token=web_first["conversation_token"])
     _assert_business_details(web_followup["reply"], include_features=False)
-    assert "£99" not in web_followup["reply"]
+    assert "£79" not in web_followup["reply"]
     _assert_no_application_or_checkout_link(web_followup["reply"], web_followup.get("actions"))
 
 

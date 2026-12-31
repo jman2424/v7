@@ -31,16 +31,17 @@ data do not guarantee indexing, rich results or ranking.
 
 The homepage product schema describes Starter, Business and Scale monthly plans.
 The shared `service/plan_catalog.py` supplies the website, checkout and dashboard
-prices: £99, £199 and £349/month, with optional one-time assistance fees of
+prices: £79, £179 and £329/month, with optional one-time assistance fees of
 £100 on every plan. Each schema offer identifies its monthly billing unit,
 matching the visible cards. `V7_VAT_REGISTERED` controls the tax wording and
 calculation. With the current unregistered configuration, no VAT is added and
 the displayed GBP price is the final price. If registration is enabled, the
 catalogue's VAT rate and inclusive totals are displayed; final checkout remains
 authoritative. Product and offer descriptions follow the same configuration.
-The website agent is in every plan; Business adds email and WhatsApp; Scale adds experimental phone calling. Messages are limited by prepaid AI credit rather than a fixed cap. WhatsApp phone
+Website chat and WhatsApp are in every plan; Business adds email; Scale adds experimental phone calling. Messages are limited by available AI credit rather than a fixed cap. WhatsApp phone
 numbers, number rental and provider messaging charges are not included.
-AI credit is purchased separately, with no included monthly processing budget.
+Each paid month includes AI credit: £10 on Starter and Business, £20 on Scale.
+A 14-day trial after approval includes £1 of free AI credit.
 Prepaid packs provide £10, £25 or £50 of usable credit, each at one all-in price. VAT-inclusive charges apply only when registration is configured.
 One GBP balance covers paid processing
 across website and WhatsApp; it does not cover the WhatsApp provider's bill.

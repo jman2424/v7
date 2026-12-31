@@ -352,6 +352,11 @@ def reserve_usage(tenant,ceiling_nano_usd,metadata=None):
     amount = _charge(ceiling_nano_usd,rate,markup) if rate is not None else None
     reason = ''
     ref = secrets.token_hex(16)
+    try:
+        from service.included_credit import catch_up_billing_credit
+        catch_up_billing_credit(tenant)
+    except Exception:
+        pass
     with _connection(tenant,write=True) as db:
         wallet = _locked_wallet(db,tenant)
         _expire_pending(db,wallet)
@@ -361,8 +366,11 @@ def reserve_usage(tenant,ceiling_nano_usd,metadata=None):
             reason = "pricing_unavailable"
         elif wallet["debt_nano_gbp"] or wallet["reconciliation_hold"] or unknown or disputed:
             reason = "financial_review_required"
-        elif amount>wallet["balance_nano_gbp"]-wallet["reserved_nano_gbp"]:
-            reason = "insufficient_credit"
+        else:
+            available = wallet["balance_nano_gbp"]-wallet["reserved_nano_gbp"]
+            from service.included_credit import spend_ceiling_nano
+            if amount>spend_ceiling_nano(db, tenant, available):
+                reason = "insufficient_credit"
         if reason:
             wallet["pause_reason"] = reason
         else:
@@ -432,6 +440,8 @@ def settle_usage(reservation,cost_nano_usd,metadata=None):
                     wallet["reconciliation_hold"] = 0
                     wallet["pause_reason"] = ''
             _entry(db,before,wallet,"usage",-charged,"settle:"+reservation.ref,reservation_ref=reservation.ref,metadata=details)
+            from service.included_credit import consume_usage
+            consume_usage(db, reservation.tenant, charged)
         _refresh_pause(db,wallet)
         _save(db,wallet,observe=True)
 
@@ -574,4 +584,10 @@ def report(tenant,include_costs=True,offset=0,limit=20):
             markup = None
         result.update(transactions=transactions,total=total,offset=offset,limit=limit,has_next=offset+limit<total,
                       markup_percent=markup,exchange_rate=usage_currency.cached_gbp_rate())
+        try:
+            from service.included_credit import catch_up_billing_credit, snapshot
+            catch_up_billing_credit(tenant)
+            result["included_credit"] = snapshot(tenant)
+        except Exception:
+            result["included_credit"] = {"ready": False, "unused_included_rolls_over": False}
         return result

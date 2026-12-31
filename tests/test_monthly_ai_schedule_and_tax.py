@@ -410,9 +410,9 @@ def test_stripe_automatic_tax_opt_in_configures_checkouts_cleanly(client, stripe
 
 def test_public_pricing_displays_plus_10_ai_credit_for_every_plan(client):
     html = client.get('/pricing').get_data(as_text=True)
-    assert '+ £10 of AI credit / month for £10.36' in html
-    assert '£109.36 / month total with scheduled £10 of AI credit' in html
-    assert '£209.36 / month total with scheduled £10 of AI credit' in html
-    assert '£359.36 / month total with scheduled £10 of AI credit' in html
+    assert '£10 of AI credit included each paid month' in html
+    assert '£10 of AI credit included each paid month' in html
+    assert '£20 of AI credit included each paid month' in html
+    assert '14-day trial' in html
     assert 'monthly scheduled ai credit' in html.lower()
     assert 'nothing extra is added at checkout' in html.lower()

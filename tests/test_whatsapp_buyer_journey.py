@@ -86,7 +86,7 @@ def test_correction_does_not_mix_assistance_credit_or_old_plan(buyer, monkeypatc
         reply = buyer(turn)
         assert '£207.25' in reply and 'Scale' not in reply and '£100' not in reply
     assert APPLY in buyer('where do I get it?')
-    assert 'separate' in buyer('Does that include AI credits?')
+    assert '£10' in buyer('Does that include AI credits?')
     assert 'not open' in buyer('Is Scale available?')
     assert 'apply=' not in buyer('Can I subscribe to Scale?')
 
@@ -127,7 +127,7 @@ def test_approved_pages_are_tenant_scoped(buyer, app):
     branding.setdefault('widget', {})['assistant_name'] = 'Luna'
     root.storage.write_json('STUDIO','branding.json', branding)
     root.invalidate_tenant('STUDIO')
-    assert '£99' in buyer('How much is a membership?')
+    assert '£79' in buyer('How much is a membership?')
     assert APPLY in buyer('where can I get the subscription?')
     for text, expected in [('How much is a membership?', '£31'), ('Where can I get the subscription?', 'signup'),
                             ('what are the meberhips','£31'), ('monthly subscriptions','£31'),
@@ -137,7 +137,7 @@ def test_approved_pages_are_tenant_scoped(buyer, app):
                             ('Where is your privacy policy?', 'policy'), ('How do I reach support?', 'help')]:
         reply = buyer(text,recipient='studio-inbox')
         assert reply.startswith('Luna · AI-assisted reply')
-        assert ORIGIN not in reply and '£99' not in reply
+        assert ORIGIN not in reply and '£79' not in reply
         if expected in ('£31','four classes'):
             assert 'https://' not in reply
             assert expected in reply
@@ -185,7 +185,7 @@ def test_duplicate_while_provider_is_sending_and_after_acceptance(app, buyer, mo
 def test_holdout_public_pricing(question, buyer):
     reply = buyer(question)
     assert 'per month' in reply and 'setup' not in reply.lower()
-    assert all(item in reply for item in ('Starter £99', 'Business £199', 'Scale £349'))
+    assert all(item in reply for item in ('Starter £79', 'Business £179', 'Scale £329'))
     assert 'https://' not in reply and len(reply) <= 180
 
 
@@ -354,8 +354,8 @@ def test_whatsapp_recommends_from_prior_buyer_requirements(buyer, question):
     buyer('We have 3 branches and 4 staff.')
     buyer('We get 600 inbound messages a month and need WhatsApp.')
     result = buyer(question)
-    assert all(fact in result for fact in ['Business', '£199', '3 location', '4 staff', 'AI credit']), result
-    assert '£99' not in result and '£349' not in result and APPLY not in result, result
+    assert all(fact in result for fact in ['Business', '£179', '3 location', '4 staff', 'AI credit']), result
+    assert '£79' not in result and '£329' not in result and APPLY not in result, result
 
 
 def test_whatsapp_uses_buyer_corrections_and_handles_no_fit(buyer):
@@ -368,9 +368,9 @@ def test_whatsapp_uses_buyer_corrections_and_handles_no_fit(buyer):
 
 def test_whatsapp_fit_does_not_invent_requirements(buyer):
     result = buyer('Which subscription should I choose?')
-    assert 'Which channels' in result and '£99' not in result and APPLY not in result, result
+    assert 'Which channels' in result and '£79' not in result and APPLY not in result, result
     result = buyer('Compare the plans instead')
-    assert '£99' in result and '£199' in result and '#pricing' in result, result
+    assert '£79' in result and '£179' in result and '#pricing' in result, result
 
 
 @pytest.mark.parametrize('question', [

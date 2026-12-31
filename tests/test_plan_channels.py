@@ -14,13 +14,14 @@ def policy_environment(monkeypatch):
 
 
 def test_catalogue_lists_the_channels_of_each_plan():
-    assert plan_catalog.get_plan('starter')['channels'] == ('web',)
+    assert plan_catalog.get_plan('starter')['channels'] == ('web', 'whatsapp')
     assert plan_catalog.get_plan('business')['channels'] == ('web', 'email', 'whatsapp')
     assert plan_catalog.get_plan('scale')['channels'] == ('web', 'email', 'whatsapp', 'phone')
 
 
 def test_a_business_without_a_tiered_plan_keeps_its_existing_channels():
     assert plan_catalog.includes_channel(None, 'phone')
+    assert plan_catalog.includes_channel({'id': 'starter'}, 'whatsapp')
     assert not plan_catalog.includes_channel({'id': 'starter'}, 'email')
     assert not plan_catalog.includes_channel({'id': 'unknown'}, 'email')
 
@@ -60,8 +61,9 @@ def test_owner_cannot_enable_a_channel_outside_the_plan(client, configured, monk
 
 def test_whatsapp_status_explains_a_plan_without_whatsapp(client, configured, monkeypatch):
     from service import whatsapp_configuration as whatsapp
-    billing = {'kind': 'tiered', 'plan': {'id': 'starter'}, 'allowance': None, 'ai_processing_paused': False}
+    billing = {'kind': 'tiered', 'plan': {'id': 'legacy', 'channels': ('web',)}, 'allowance': None, 'ai_processing_paused': False}
     monkeypatch.setattr(whatsapp, 'setup_billing', lambda *args, **kwargs: billing)
+    monkeypatch.setattr('service.subscriptions.configured_plan', lambda _: {'id': 'legacy', 'channels': ('web',)})
     with client.application.app_context():
         codes = [row['code'] for row in whatsapp.setup_status(configured, 'EXAMPLE')['blockers']]
     assert 'whatsapp_not_in_plan' in codes and 'whatsapp_subscription_inactive' not in codes
@@ -69,7 +71,7 @@ def test_whatsapp_status_explains_a_plan_without_whatsapp(client, configured, mo
 
 @pytest.mark.parametrize(
     'plan,paused,allowed',
-    [(None, False, False), ('starter', False, False), ('scale', True, False), ('scale', False, True)],
+    [(None, False, False), ('starter', False, True), ('scale', True, False), ('scale', False, True)],
 )
 def test_internal_whatsapp_requires_an_unpaused_grant_but_no_stripe_contract(monkeypatch, plan, paused, allowed):
     from service import subscriptions

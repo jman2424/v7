@@ -263,6 +263,13 @@ def _safe_url(value, host):
         return None
 
 
+def _existing_contract(tenant, kind):
+    """Read a billing contract without creating one."""
+    with connection(tenant) as db:
+        row = db.execute('SELECT * FROM billing_contracts WHERE tenant=? AND kind=?', (tenant, kind)).fetchone()
+    return dict(row) if row else None
+
+
 def _contract(tenant, kind):
     with connection(tenant) as db:
         contract_insert = ('INSERT INTO billing_contracts (tenant,kind,ref) VALUES (?,?,?) ON CONFLICT DO NOTHING'
@@ -474,7 +481,7 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
         previous = stripe.stripe_request('GET','/v1/checkout/sessions/'+contract['checkout'])
         if previous.get('status') == 'open':
             previous_metadata = previous.get('metadata') or {}
-            expected_version = 'tiered_v1' if plan else 'separate_implementation'
+            expected_version = plan_catalog.CHECKOUT_BILLING_VERSION if plan else 'separate_implementation'
             outdated_assistance = kind == 'implementation' and previous_metadata.get('setup_offer') != 'optional_v1'
             if outdated_assistance or (kind=='platform' and previous_metadata.get('billing_version')!=expected_version) or (kind in {'platform','implementation'} and (previous_metadata.get('discount_campaign','') != campaign or previous_metadata.get('plan_id','') != (plan['id'] if plan else '') or (kind=='platform' and previous_metadata.get('billing_interval','month') != interval))):
                 # Retire old combined checkouts before replacing them with the monthly plan.
@@ -535,7 +542,7 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
             'managed_payments[enabled]':'false',
             'client_reference_id':tenant,'metadata[tenant]':tenant,'metadata[kind]':kind,'metadata[billing_ref]':ref,
             'metadata[purpose]':purpose,
-            'metadata[billing_version]':'tiered_v1' if plan else 'separate_implementation',
+            'metadata[billing_version]': plan_catalog.CHECKOUT_BILLING_VERSION if plan else 'separate_implementation',
             }
     if plan:
         data['metadata[plan_id]'] = plan['id']
@@ -571,6 +578,15 @@ def checkout(tenant, email, kind, base_url, month='', discount_code='', plan_id=
                      prefix+'[price_data][tax_behavior]':'exclusive',prefix+'[price_data][product_data][name]':name})
         if recurring:
             data[prefix+'[price_data][recurring][interval]'] = interval
+    if kind == 'platform' and plan:
+        from service.included_credit import schema_ready, trial_eligible
+        if not schema_ready(tenant):
+            raise ValueError('trial_billing_unavailable')
+        if trial_eligible(tenant):
+            data['payment_method_collection'] = 'always'
+            data['subscription_data[trial_period_days]'] = str(plan_catalog.TRIAL_DAYS)
+            data['metadata[trial]'] = '1'
+            data['subscription_data[metadata][trial]'] = '1'
     _apply_checkout_tax(data, has_customer=bool(customer), tax_rate=tax, line_count=len(items), recurring=not one_time)
     if campaign:
         data['discounts[0][coupon]'] = (billing_promotions.coupon(stripe, tenant, campaign, kind, ref)
@@ -698,6 +714,9 @@ def checkout_monthly_ai(tenant, email, pack_id, base_url):
     applications.require_eligible(tenant)
     if internal_business(tenant):
         raise ValueError('internal_business_has_no_customer_subscription')
+    from service.included_credit import purchases_blocked
+    if purchases_blocked(tenant):
+        raise ValueError('trial_credit_ceiling')
     if not isinstance(pack_id, str) or pack_id not in plan_catalog.MONTHLY_AI_PACKS:
         raise ValueError('invalid_usage_pack')
     tax = _tax()
@@ -906,10 +925,12 @@ def sync_subscription(subscription_id):
         if row['kind'] == 'platform':
             current = db.execute("SELECT ref FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,)).fetchone()
             if current and current['ref'] == metadata['billing_ref']:
-                if plan:
+                status = str(data.get('status', 'unknown'))
+                # Trialing subscriptions activate the chosen plan before the first charge.
+                if plan and status in {'active', 'trialing'}:
                     db.execute('UPDATE billing_plan_state SET active_plan=?,selected_plan=? WHERE tenant=?', (plan['id'],plan['id'],tenant))
                 from service import payment_recovery
-                payment_recovery.observe(db, tenant, subscription_id, str(data.get('status', 'unknown')))
+                payment_recovery.observe(db, tenant, subscription_id, status)
                 current_subscription = True
     if row['kind'] == 'platform':
         from service import billing_promotions
@@ -922,6 +943,12 @@ def sync_subscription(subscription_id):
         except Exception as exc:
             from service.chat_diagnostics import emit
             emit('chat_optional_failure', phase='business_retention', error_type=type(exc).__name__)
+        try:
+            from service.included_credit import handle_subscription_event
+            handle_subscription_event(tenant, str(data.get('status', 'unknown')))
+        except Exception as exc:
+            from service.chat_diagnostics import emit
+            emit('chat_optional_failure', phase='included_credit', error_type=type(exc).__name__)
     identity = {**dict(row), 'billing_ref': metadata['billing_ref']}
     if row['kind'] == 'ai_monthly':
         identity['customer'] = data.get('customer')
@@ -985,6 +1012,16 @@ def sync_invoice(invoice_id):
             or identity['kind'] == 'implementation' and invoice.get('total') == 0 and invoice.get('amount_remaining') == 0):
         if identity['kind'] == 'ai_monthly' and invoice.get('amount_paid', 0) > 0:
             _fulfill_monthly_ai_invoice(identity, verified_invoice)
+        if identity['kind'] == 'platform' and invoice.get('amount_paid', 0) > 0:
+            try:
+                from service.included_credit import grant_paid_period
+                plan = configured_plan(identity['tenant'])
+                subscription_id = ((invoice.get('parent') or {}).get('subscription_details') or {}).get('subscription') or invoice.get('subscription')
+                if plan:
+                    grant_paid_period(identity['tenant'], verified_invoice, plan, subscription_id or '')
+            except Exception as exc:
+                from service.chat_diagnostics import emit
+                emit('chat_optional_failure', phase='included_credit_grant', error_type=type(exc).__name__)
         applications.settle_payment(identity['tenant'], identity['billing_ref'])
 
 
@@ -1136,6 +1173,32 @@ def usage_months(tenant):
              'estimated_pence':int((Decimal(row['cost'])*Decimal(str(rate['rate']))/Decimal(10_000_000)).quantize(Decimal('1'),rounding=ROUND_HALF_UP)) if rate and row['cost'] is not None and not row['unpriced'] else None} for row in rows],rate
 
 
+def included_credit_snapshot(tenant):
+    from service.included_credit import snapshot, catch_up_billing_credit
+    try:
+        catch_up_billing_credit(tenant)
+    except Exception:
+        pass
+    return snapshot(tenant)
+
+
+def _contracted_monthly_pence(tenant):
+    """Last recorded platform invoice total, so existing contracts keep their billed price."""
+    try:
+        with connection(tenant) as db:
+            row = db.execute(
+                "SELECT paid, total FROM billing_invoices WHERE tenant=? AND kind='platform' AND status='paid' AND paid>0 "
+                "ORDER BY issued DESC LIMIT 1",
+                (tenant,),
+            ).fetchone()
+    except Exception:
+        return None
+    if not row:
+        return None
+    amount = row['paid'] or row['total']
+    return int(amount) if amount else None
+
+
 def report(tenant, include_api=True):
     from service.platform_promotions import public_flags
     with connection(tenant) as db:
@@ -1161,4 +1224,6 @@ def report(tenant, include_api=True):
     from service import billing_promotions
     return {'tenant':tenant, **billing_promotions.preview(tenant), 'referral_setup_percent':referrals.setup_preview_percent(tenant),'discount_percent':50 if saved_campaign(tenant) == _PLATFORM_CAMPAIGN else 0,'configured':configured(),'prices':PRICES,'vat_percent':vat_percent(),'contracts':contracts,'invoices':invoices,'totals':totals,'usage':usage,'exchange_rate':rate,'approved_api_charges':approved,'whatsapp_enabled':whatsapp_enabled(tenant),
             'plans':public_plans(), 'setup_assistance_pence':plan_catalog.SETUP_ASSISTANCE_PENCE, 'setup_assistance_available':public_flags()['assistance_enabled'], 'plan_state':state, 'billing_interval':billing_interval(tenant), 'yearly_offered':plan_catalog.YEARLY_OFFERED, 'pricing_version':'tiered_v1' if state else 'legacy',
-            'internal':internal_business(tenant), 'complimentary':bool(complimentary_plan(tenant)), 'management':management_summary(tenant), 'allowance':plan_usage.report(tenant, include_costs=include_api), 'monthly_ai_schedule':monthly_ai_schedule(tenant), 'automatic_tax':plan_catalog.stripe_automatic_tax_enabled()}
+            'internal':internal_business(tenant), 'complimentary':bool(complimentary_plan(tenant)), 'management':management_summary(tenant), 'allowance':plan_usage.report(tenant, include_costs=include_api), 'monthly_ai_schedule':monthly_ai_schedule(tenant), 'automatic_tax':plan_catalog.stripe_automatic_tax_enabled(),
+            'included_credit': included_credit_snapshot(tenant),
+            'contracted_monthly_pence': _contracted_monthly_pence(tenant)}

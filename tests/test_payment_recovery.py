@@ -138,7 +138,7 @@ def test_notice_goes_only_to_this_business_owner(client, owner, expected):
     assert recovery.owner_email('EXAMPLE') == expected
 
 
-@pytest.mark.parametrize('plan,expected', [('starter',False),('scale',True)])
+@pytest.mark.parametrize('plan,expected', [('starter',True),('scale',True)])
 def test_whatsapp_uses_same_renewal_grace_as_other_paid_channels(client,monkeypatch,plan,expected):
     _paid_business()
     with subscriptions.connection('EXAMPLE') as db:

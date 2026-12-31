@@ -42,10 +42,12 @@ def credit_get():
     requests = usage_payments.checkout_requests(tenant)
     from service.ai_budget_store import settings as budget_settings
     recharge=bool(budget_settings(tenant)['recharge_enabled'])
+    plan = subscriptions.configured_plan(tenant)
+    included = 0 if subscriptions.complimentary_plan(tenant) or not plan else int(plan.get('included_ai_credit_pence') or 0)
     return jsonify(tenant=tenant, configured=usage_payments.payments_ready(), currency='GBP',
                    packs=usage_payments.packs(), vat_percent=subscriptions.vat_percent(),
                    wallet=usage_wallet.report(tenant, offset=(page-1)*20, limit=20), page=page,
-                   policy={'mode':'prepaid', 'included_credit_pence':0, 'automatic_recharge':recharge},
+                   policy={'mode':'prepaid', 'included_credit_pence':included, 'automatic_recharge':recharge},
                    internal=subscriptions.internal_business(tenant), checkout_requests=requests,
                    pending_checkouts=[row for row in requests if row['status'] in {'preparing','pending'}],
                    usage_reviews=usage_wallet.unconfirmed_usage(tenant) if is_platform_admin(user) else [])
@@ -64,6 +66,7 @@ def checkout_post():
         return validation_error(exc, 'usage_checkout_failed', public_messages=(
             'usage_live_payments_required', 'internal_business_has_no_customer_usage_charge',
             'business_awaiting_activation', 'invalid_usage_pack', 'invalid_usage_request_id',
+            'trial_credit_ceiling',
             'stripe_setup_required', 'usage_request_mismatch', 'usage_checkout_requires_review',
             'stripe_response_invalid', 'usage_checkout_binding_mismatch', 'usage_checkout_mode_mismatch',
             'stripe_not_configured', 'stripe_request_failed', 'stripe_tax_rate_must_be_20_percent_exclusive',

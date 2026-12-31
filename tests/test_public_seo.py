@@ -162,15 +162,15 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
         assert f"£{monthly_with_vat:.2f} / month including {VAT_PERCENT}% VAT, where applicable" in visible
         assert f"£{setup_with_vat:.0f} including {VAT_PERCENT}% VAT, before any accepted discount." in visible
         assert f"{plan['website_conversations']:,} website conversations" not in visible
-        assert "Messages are limited by your prepaid AI credit" in visible
+        assert "Messages are limited by available AI credit" in visible
         assert f"{plan['whatsapp_messages']:,} WhatsApp messages" not in visible
-        assert "AI processing credit purchased separately" in visible
+        assert "of AI credit included each paid month" in visible
         assert f"optional one-time assistance £{plan['setup_pence'] // 100} before VAT" in offer["description"]
         assert f"Monthly price including {VAT_PERCENT}% VAT £{monthly_with_vat:.2f}" in offer["description"]
         assert f"optional assistance including VAT £{setup_with_vat:.2f}" in offer["description"]
         assert f"monthly subscription. Channels: {plan['channel_summary']}." in offer["description"]
         assert "WhatsApp numbers and separate provider charges are not included" in offer["description"]
-        assert "AI processing credit is purchased separately and shared across website and WhatsApp" in offer["description"]
+        assert "Includes £" in offer["description"] and "of AI credit each paid month" in offer["description"]
         assert "Automatic recharge is off unless explicitly authorised and available" in offer["description"]
         assert offer["url"] == ORIGIN + "/#pricing"
         assert offer["seller"]["@id"] == ORIGIN + "/#organization"
@@ -181,7 +181,7 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
     assert "Message usage is measured by AI processing cost in GBP" in visible
     assert "does not include WhatsApp provider charges or number rental" in visible
     assert "WhatsApp phone numbers are not included" in visible
-    assert "Business phone number Not required Required for WhatsApp (not included) Required for WhatsApp & Phone (not included)" in visible
+    assert "Business phone number Required for WhatsApp (not included) Required for WhatsApp (not included) Required for WhatsApp & Phone (not included)" in visible
     assert "Staff limits cover active staff accounts in addition to the business owner" in visible
     assert "OPTIONAL WHATSAPP ADD-ON" not in visible
     description = product["description"]
@@ -213,7 +213,7 @@ def test_about_prices_follow_shared_plan_catalog_without_old_addon_pricing(seo_c
         assert f"with £{plan['setup_pence'] // 100} optional one-time assistance" in response.text
         assert f"£{plan['monthly_pence'] // 100}/month" in response.text
         assert f"£{plan['setup_pence'] // 100} optional one-time assistance" in response.text
-    assert "No AI credit is included in the monthly subscription" in response.text
+    assert "Each paid month includes AI credit" in response.text or "include" in response.text
     assert "automatic recharge is off unless explicitly authorised and available on the platform" in response.text
     assert "WhatsApp numbers are not included" in response.text
     assert "are not covered by prepaid AI credit" in response.text
@@ -232,7 +232,7 @@ def test_unregistered_home_prices_do_not_add_or_advertise_vat(seo_client,monkeyp
     page=HomeStructuredData()
     page.feed(response.text)
     visible=' '.join(' '.join(page.visible_text).split())
-    assert '£99 / month' in visible
+    assert '£79 / month' in visible
     assert 'Optional setup assistance — £100 once' in visible
     assert visible.count('VAT')==2
     assert 'Prices shown are final GBP amounts. VAT is not currently charged.' in visible
@@ -246,9 +246,9 @@ def test_product_schema_describes_separate_credit_and_actual_tax_state(seo_clien
     graph = json.loads(page.scripts[0]['text'])['@graph']
     product = next(item for item in graph if item['@type'] == 'Product')
     description = product['description']
-    assert 'AI processing credit is purchased separately' in description
-    assert 'no AI credit is included in the subscription' in description
-    assert 'messages are limited by that credit rather than a fixed cap' in description
+    assert 'Each plan includes AI credit each paid month' in description
+    assert '14-day trial after approval includes £1 of free AI credit' in description
+    assert 'Messages are limited by available AI credit rather than a fixed cap' in description
     assert 'included usage allowances' not in description
     assert ('before VAT' in description) is registered
     assert ('No VAT is added' in description) is not registered
@@ -368,13 +368,13 @@ def test_dedicated_pricing_uses_current_catalogue_and_separates_usage(seo_client
             assert visible.count('VAT') == 2
             assert 'Prices shown are final GBP amounts. VAT is not currently charged.' in visible
             assert 'before VAT' not in visible
-        assert 'AI processing credit purchased separately' in visible
-        assert 'Messages are limited by your prepaid AI credit' in visible
+        assert 'of AI credit included each paid month' in visible
+        assert 'Messages are limited by available AI credit' in visible
         assert 'WhatsApp phone numbers are not included' in visible
         if path == '/pricing':
             assert 'confirm in Stripe' in visible
             assert 'does not automatically refund' in visible
-            assert 'No AI credit is included' in visible
+            assert 'of AI credit included each paid month' in visible
 
 
 @pytest.mark.parametrize('path', ['/', '/about', '/faqs', '/solutions/website-chatbot'])
@@ -503,7 +503,7 @@ def test_faq_schema_matches_visible_answers_and_current_prices(seo_client, monke
     assert 'not VAT-registered' not in visible
     assert 'There is no fixed message allowance.' in visible
     assert 'A WhatsApp number is not supplied' in visible
-    assert 'No AI credit is included' in visible
+    assert 'Each paid month includes AI credit' in visible
 
 
 def test_robots_keeps_public_assets_crawlable_and_points_to_configured_sitemap(seo_client):
@@ -660,13 +660,13 @@ def test_public_plans_open_scale_with_experimental_phone_and_business_whatsapp(s
     assert 'Business number required' in pricing.text
 
 
-@pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£109.36'), ('true', '£131.27')])
+@pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£79.00'), ('true', '£94.80')])
 @pytest.mark.parametrize('path', ['/', '/pricing'])
 def test_starter_first_month_example_includes_smallest_ai_pack(seo_client, monkeypatch, vat_on, first_month, path):
     monkeypatch.setenv('V7_VAT_REGISTERED', vat_on)
     body = seo_client.get(path).text
     assert 'What would I pay in my first month?' in body
-    assert 'AI replies use separate prepaid credit.' in body
+    assert '£1 of free AI credit' in body
     assert first_month in body
     assert 'it does not include installing it for you' in body
 

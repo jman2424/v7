@@ -17,7 +17,7 @@ def test_public_pages_explain_the_all_in_credit_price(client):
         assert 'face value' not in lowered
     assert 'adds £5 of credit and costs £5.28' in usage
     assert '£10, £25 or £50 of credit each month' in usage
-    assert '+ £10 of AI credit / month for £10.36' in pricing
+    assert '£10 of AI credit included each paid month' in pricing
 
 
 def test_acceptable_use_matches_accountancy_and_estate_agent_rules(client):

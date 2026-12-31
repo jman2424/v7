@@ -183,10 +183,10 @@ def test_internal_workspace_whatsapp_access_does_not_bypass_paid_plan_rules(clie
         blocked_starter = _meta_post(client, _meta_text_payload(msg_id="wamid.str.1", sender="447700900222", text="Hi", phone_id="22222"))
 
     assert ok_internal.status_code == 200 and blocked_starter.status_code == 200
-    assert [pid for pid, _ in sends] == ["11111"]
+    assert [pid for pid, _ in sends] == ["11111", "22222"]
     traces = _parse_traces(caplog)
-    starter_skip = [t for t in traces if t["request_id"] == blocked_starter.headers["X-Request-ID"] and t["stage"] == "skipped"]
-    assert starter_skip and starter_skip[0]["reason"] == "channel_not_entitled"
+    starter_ok = [t for t in traces if t["request_id"] == blocked_starter.headers["X-Request-ID"] and t["stage"] == "processed"]
+    assert starter_ok
 
 
 def test_application_first_signup_link_and_catalogue_pricing_truth(app, monkeypatch):
@@ -201,7 +201,7 @@ def test_application_first_signup_link_and_catalogue_pricing_truth(app, monkeypa
             ctx,
         )
         assert "Starter" in reply
-        assert "£99" in reply and "£109" in reply
+        assert "£79" in reply
         assert dest_id == "platform_apply"
 
 

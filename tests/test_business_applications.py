@@ -198,7 +198,7 @@ def test_approved_application_can_choose_a_plan_before_checkout(workspace, strip
     assert response.status_code == 200, response.json
     payload = stripe.call_args.args[2]
     assert payload['metadata[tenant]'] == tenant and payload['metadata[plan_id]'] == 'business'
-    assert payload['line_items[0][price_data][unit_amount]'] == 19900
+    assert payload['line_items[0][price_data][unit_amount]'] == 17900
     with client.application.app_context():
         assert not tenant_access.activation(tenant)['active']
         applications.verify_payment(tenant, payload['metadata[billing_ref]'], 'platform')
@@ -312,7 +312,7 @@ def test_full_approved_application_to_verified_subscription_and_optional_assista
     assert client.post('/billing/checkout?tenant=' + tenant, json={'kind': 'platform', 'plan_id': 'business'}).status_code == 200
     assert not tenant_access.activation(tenant)['active']
     invoices['in_applicationmonthly'] = {'id':'in_applicationmonthly','currency':'gbp','created':int(time.time()),
-        'subscription':'sub_application','total':19900,'amount_paid':19900,'amount_remaining':0,
+        'subscription':'sub_application','total':17900,'amount_paid':17900,'amount_remaining':0,
         'status':'paid','billing_reason':'subscription_create','lines':{'data':[]}}
     def deliver(invoice):
         body = json.dumps({'type':'invoice.paid','data':{'object':{'id':invoice}}}).encode()
@@ -330,7 +330,7 @@ def test_full_approved_application_to_verified_subscription_and_optional_assista
     deliver('in_applicationsetup')
     assert tenant_access.activation(tenant)['active']
     with subscriptions.connection(tenant) as db:
-        assert db.execute('SELECT COUNT(*),SUM(paid) FROM billing_invoices WHERE tenant=?',(tenant,)).fetchone()[:] == (2,29900)
+        assert db.execute('SELECT COUNT(*),SUM(paid) FROM billing_invoices WHERE tenant=?',(tenant,)).fetchone()[:] == (2,27900)
     # Follow the paid owner into setup, then use the widget as an anonymous visitor.
     suffix = '?tenant=' + tenant
     question, answer = 'Which detailing package is available?', 'The Meridian detailing package.'

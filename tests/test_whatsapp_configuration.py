@@ -198,7 +198,7 @@ def test_setup_plan_allowance_paused_is_not_reported_ready(historical_scale_sale
     assert data["voice"]["ready"] is False
     assert data["providers"]["meta"]["configured"] is True
     assert data["billing"]["kind"] == "tiered"
-    assert data["billing"]["plan"] == {"id": "scale", "name": "Scale", "monthly_pence": 34900,
+    assert data["billing"]["plan"] == {"id": "scale", "name": "Scale", "monthly_pence": 32900,
         "setup_pence": 10000, "whatsapp_messages": 5000, "ai_budget_pence": 0}
     assert data["billing"]["allowance"] == {"month": "2026-10", "used": 500, "limit": 500, "paused": True}
     assert data["billing"]["notifications"] == "dashboard"

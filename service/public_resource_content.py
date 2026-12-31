@@ -17,7 +17,7 @@ RESOURCE_PAGES: dict[str, Solution] = {
                 'Approved destinations let the assistant offer a button to a relevant product, checkout, booking or support page. A visitor clicking a button opens that destination; it does not prove that an order, payment or booking was completed there.',
             ]},
             {'heading': 'WhatsApp needs a provider connection', 'paragraphs': [
-                'Website chat is included in every plan. Business adds email and WhatsApp. Scale adds experimental phone calling. WhatsApp and phone also require an eligible business number and a configured Meta or Twilio provider connection. Number rental and provider messaging or calling charges are separate from the V7 subscription and prepaid AI credit.',
+                'Website chat and WhatsApp are included in every plan. Business adds email. Scale adds experimental phone calling. WhatsApp and phone also require an eligible business number and a configured Meta or Twilio provider connection. Number rental and provider messaging or calling charges are separate from the V7 subscription and AI credit.',
                 'Confirm number eligibility and provider configuration during onboarding, then test inbound messages and replies. Website chat works independently of WhatsApp. A plan purchase alone does not finish provider setup. On Business and Scale, the owner and staff they allow can take over a website or WhatsApp chat, reply in that same chat and hand it back to the AI.',
             ]},
             {'heading': 'Connect your own Twilio or Resend account', 'paragraphs': [

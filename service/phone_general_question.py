@@ -125,7 +125,7 @@ def instant_turn(tenant, payload, previous, *, load_faq=None):
             scope = plan_scope(reply, {}) if reply.startswith('Per month,') or ' includes ' in reply else {}
             if reply.startswith('On ') and 'choose Take over' in reply:
                 scope = plan_scope(reply, prior)
-            if reply.startswith('AI credit is separate.'):
+            if reply.startswith('Yes. Starter and Business include'):
                 # A side question about included credit doesn't change which plan was selected.
                 scope = prior
             return reply, {**payload, 'phone_reply_verified': True, 'phone_public_reply': True,
@@ -234,7 +234,8 @@ def _plan_prices(plans):
     prices = [f"{p['name']} is {_money(p['monthly_pence'])}" for p in plans if p['purchasable']]
     if not prices:
         return 'There are no plans open for new subscriptions right now.'
-    return ', '.join(prices) + ' per month before applicable tax. AI credit is separate.'
+    return (', '.join(prices) + ' per month before applicable tax. Each paid month includes AI credit for the plan. '
+            'A 14-day trial includes 1 pound of free AI credit.')
 
 
 def _direct_plan_answer(value, prior):

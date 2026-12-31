@@ -22,6 +22,15 @@ def customer_pack_options():
     return [options[key] for key in _CUSTOMER_PACK_IDS]
 
 
+def _trial_active(tenant):
+    try:
+        from service.included_credit import catch_up_billing_credit, trial_active
+        catch_up_billing_credit(tenant)
+        return trial_active(tenant)
+    except Exception:
+        return False
+
+
 class BudgetError(ValueError):
     def __init__(self, code, status=400):
         super().__init__(code)
@@ -169,6 +178,7 @@ def customer_report(tenant, *, page=1):
         'configured':usage_payments.payments_ready(), 'internal':subscriptions.internal_business(tenant),
         'processing_available':health(tenant,cached=True)['status'] not in {'funding_exhausted','usage_limit'},
         'packs':customer_pack_options(),
+        'trial_active': _trial_active(tenant),
         'transactions':entries,'page':page,'has_next':page*20<total,
         'automatic_recharge':{'enabled':bool(current['recharge_enabled']), 'amount_pence':500, 'charge_pence':ai_recharge_price_pence(),
             'threshold_pence':200,'cap_pence':current['recharge_cap_pence'],'cap_choices':sorted(CAPS),
@@ -182,5 +192,5 @@ def customer_report(tenant, *, page=1):
         'checkout_requests':[{key:row[key] for key in ('pack_id','request_id','status')}
             for row in usage_payments.checkout_requests(tenant)],
         'terms':{'rates_url':'/ai-usage-pricing','month_reset':'Calendar month, UTC',
-            'summary':'Your balance pays for V7 AI processing at the published rates for your selected model. It is separate from your subscription. No AI allowance is included. Automatic purchase limits do not limit manual purchases or subscriptions. Unused AI credit is not refunded at our discretion, including after cancellation, suspension or termination. Legally required refunds and corrections of incorrect charges remain available.'},
+            'summary':'Your balance pays for V7 AI processing at the published rates for your selected model. Each paid month includes AI credit for your plan. Unused included credit does not roll over and is used before purchased credit. Automatic purchase limits do not limit manual purchases or subscriptions. Unused purchased AI credit is not refunded at our discretion, including after cancellation, suspension or termination. Legally required refunds and corrections of incorrect charges remain available.'},
     }

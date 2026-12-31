@@ -2,7 +2,7 @@
 
 *Framework attribution: FLOW (Find → Leverage → Optimize → Win) by Daniel Agrici, CC BY 4.0 (github.com/AgriciDaniel/flow).*
 
-All recommendations below are grounded strictly in verified Vertex Seven (`V7 Agents`) product capabilities and live `service/plan_catalog.py` GBP pricing (Starter £99/mo, Business £199/mo incl. WhatsApp, Scale £349/mo incl. experimental phone; optional £100 setup assistance; separate prepaid AI credit in £10/£25/£50 packs). No customer counts, testimonials, ratings, or unverified claims are assumed.
+All recommendations below are grounded strictly in verified Vertex Seven (`V7 Agents`) product capabilities and live `service/plan_catalog.py` GBP pricing (Starter £79/mo with website chat and WhatsApp, Business £179/mo adding email, Scale £329/mo adding experimental phone; included monthly AI credit; optional £100 setup assistance; extra prepaid AI credit in £10/£25/£50 packs). No customer counts, testimonials, ratings, or unverified claims are assumed.
 
 ---
 
@@ -48,8 +48,8 @@ Before expanding entity signals or trust blocks further, supply real verified va
 ## Days 46–75 — Optimize (High-Intent Content Expansion & Conversion UX)
 
 - **Ship 2 high-intent channel solution pages:**
-  - `/solutions/whatsapp-business-chatbot` (covering Business £199/mo plan, Meta/Twilio number requirement, shared AI credit, and handoff boundaries)
-  - `/solutions/ai-phone-receptionist` (clearly marked Experimental on Scale £349/mo, covering business number requirement, callback capture, and honest boundaries)
+  - `/solutions/whatsapp-business-chatbot` (covering WhatsApp on every plan from Starter £79/mo, Meta/Twilio number requirement, shared AI credit, and handoff boundaries)
+  - `/solutions/ai-phone-receptionist` (clearly marked Experimental on Scale £329/mo, covering business number requirement, callback capture, and honest boundaries)
 - **Interactive client-side GBP cost estimator:** Add a lightweight, zero-dependency estimator on `/pricing` / `/ai-usage-pricing` computed directly from `plan_catalog.py` + `ai_budget_rates.py` (showing monthly plan + optional £100 setup + £10/£25/£50 credit pack, respecting `V7_VAT_REGISTERED`).
 - **FAQ & GEO expansion from real queries:** Add new Q&As to `service/public_faq_content.py` sourced directly from actual `/contact` enquiries and live widget demo questions; keep every page's `quick_answer` block tight and current.
 - **Re-verify Core Web Vitals:** Confirm Cloudflare edge caching is hitting `CF-Cache-Status: HIT` on `/static/*` and verify LCP < 2.0s, INP < 100ms, CLS < 0.02 across mobile and desktop.

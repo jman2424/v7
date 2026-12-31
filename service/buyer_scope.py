@@ -179,7 +179,8 @@ def short_buyer_answer(question, plans, prior, money, *, track_selection=False):
         topic = 'plans'
     if topic == 'credit':
         if not words & _SETUP and words & {'included', 'include', 'includes'}:
-            return 'AI credit is separate from the subscription. You can top up as needed.', ''
+            return ('Yes. Starter and Business include £10 of AI credit each paid month, and Scale includes £20. '
+                    'A 14-day trial includes £1 of free AI credit. Extra credit can be bought if you need more.'), ''
         return None
     if topic == 'setup':
         if words & (_PERIOD | _PLAN_WORDS) or not words & {'fees', 'fee', 'price', 'cost', 'costs', 'much', 'assistance'}:

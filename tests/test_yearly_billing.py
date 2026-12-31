@@ -43,7 +43,7 @@ def test_a_business_already_billed_yearly_can_still_change_plan(client, stripe, 
     assert client.post('/billing/change-plan', json={'plan_id': 'business'}).status_code == 200
 
 
-@pytest.mark.parametrize('plan_id,pence', [('starter', 99000), ('business', 199000), ('scale', 349000)])
+@pytest.mark.parametrize('plan_id,pence', [('starter', 79000), ('business', 179000), ('scale', 329000)])
 def test_yearly_checkout_charges_the_server_owned_yearly_price(historical_scale_sales, client, stripe, plan_id, pence):
     identity(client, 'business_owner')
     stripe.side_effect = [TAX, _session('year')]
@@ -64,7 +64,7 @@ def test_monthly_remains_the_default(client, stripe):
     stripe.side_effect = [TAX, _session('month')]
     assert client.post('/billing/checkout', json={'kind': 'platform', 'plan_id': 'starter'}).status_code == 200
     data = stripe.call_args.args[2]
-    assert data['line_items[0][price_data][unit_amount]'] == 9900
+    assert data['line_items[0][price_data][unit_amount]'] == 7900
     assert data['line_items[0][price_data][recurring][interval]'] == 'month'
     assert client.get('/billing/subscription').json['billing_interval'] == 'month'
 
@@ -95,7 +95,7 @@ def test_switching_an_open_checkout_to_yearly_replaces_it(client, stripe):
     second = stripe.call_args.args[2]
     assert stripe.call_args_list[-2].args[1].endswith('/expire')
     assert second['metadata[billing_ref]'] != first['metadata[billing_ref]']
-    assert second['line_items[0][price_data][unit_amount]'] == 99000
+    assert second['line_items[0][price_data][unit_amount]'] == 79000
 
 
 def test_first_month_offer_cannot_discount_a_whole_year(client, stripe, monkeypatch):
@@ -143,7 +143,7 @@ def test_yearly_plan_change_keeps_yearly_billing(client, stripe, managed_subscri
     response = client.post('/billing/change-plan', json={'plan_id': 'business'})
     assert response.status_code == 200, response.json
     price = next(call.args[2] for call in stripe.call_args_list if call.args[1] == '/v1/prices')
-    assert price['unit_amount'] == 199000 and price['recurring[interval]'] == 'year'
+    assert price['unit_amount'] == 179000 and price['recurring[interval]'] == 'year'
     confirm_plan(managed_subscription, 'business')
     managed_subscription['data']['latest_invoice']['lines']['data'][0]['pricing']['price_details']['price'] = 'price_businessYear'
     subscriptions.sync_subscription('sub_managed')
@@ -155,7 +155,7 @@ def test_yearly_plan_change_keeps_yearly_billing(client, stripe, managed_subscri
 def test_monthly_price_on_a_yearly_subscription_is_refused(client, stripe, managed_subscription):  # noqa: F811 (shared fixture)
     _yearly(managed_subscription, stripe)
     managed_subscription['data']['items']['data'][0]['price'] = {
-        **managed_subscription['price']('starter'), 'unit_amount': 9900,
+        **managed_subscription['price']('starter'), 'unit_amount': 7900,
         'recurring': {'interval': 'month', 'interval_count': 1, 'usage_type': 'licensed'}}
     assert client.post('/billing/change-plan', json={'plan_id': 'business'}).json == {'error': 'payment_processing_refresh_soon'}
 

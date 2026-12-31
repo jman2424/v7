@@ -256,9 +256,9 @@ def public_plan_context(tenant):
         'channel_availability': _public_channel_summary(plans),
         'credit_pack_values': [_money(pack['credit_pence']) for pack in customer_pack_options()],
         'credit_pack_prices': _pack_prices(customer_pack_options()) + ' before applicable tax. These are the full prices. Each listed price is higher than the credit received because it is the complete charge for that pack, including the cost of taking the payment. Every customer pays the same price whichever card they use, and nothing extra is added at checkout.',
-        'usage': 'AI processing credit is separately prepaid; none is included. Owners can buy one-off packs of £10, £25 or £50 of credit, or set up a monthly scheduled AI credit payment that adds £10, £25 or £50 of credit each month, in AI Budget. You receive the credit amount and pay the listed pack price. There is no fixed message allowance. Usage depends on the selected model and tokens.',
-        'whatsapp': 'WhatsApp and email are included from Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
-        'plan_fit': 'Starter fits small website-only businesses with one location and up to two staff accounts plus the owner. Business adds email and WhatsApp, staff takeover of web and WhatsApp chats, plus more locations and staff. Scale adds experimental phone calling and higher limits.',
+        'usage': 'Each paid month includes AI credit: £10 on Starter and Business, £20 on Scale. Unused included credit does not roll over and is used before purchased credit. A 14-day trial includes £1 of free AI credit. Extra credit can be bought as one-off packs of £10, £25 or £50, or as a monthly scheduled pack, in AI Budget. There is no fixed message allowance. Usage depends on the selected model and tokens.',
+        'whatsapp': 'WhatsApp is included on every plan; email starts on Business; experimental phone calling is included in Scale. WhatsApp and phone require your own business phone number and provider setup (number rental and Meta/Twilio charges are separate).',
+        'plan_fit': 'Starter fits small businesses with website chat and WhatsApp, one location and up to two staff accounts plus the owner. Business adds email, staff takeover of web and WhatsApp chats, plus more locations and staff. Scale adds experimental phone calling and higher limits.',
         'application_vs_payment': 'Only plans marked purchasable are available. Applying submits your business details for approval with no payment taken; after approval you choose a plan and pay in Subscription.',
         'handoff_capability': 'On Business and Scale, the owner and staff they choose can take over a website or WhatsApp chat from the V7 console, reply in that same chat and hand it back to the AI. The AI stays silent meanwhile and returns after 30 minutes without a staff reply. WhatsApp only allows replies within 24 hours of the customer\'s last message. Starter does not include takeover. On every plan V7 can share team contact details or capture a quote or callback request.',
         'quote_capture': 'Once quote requests are enabled in your workspace, website chat checks saved services and coverage areas, collects the customer name, contact details and job details in the built-in quote form, and saves the request to Sales & Customers for team follow-up. Nothing is booked or charged automatically.',
@@ -267,8 +267,8 @@ def public_plan_context(tenant):
         'spending_control': 'Leave automatic recharge off (it is off by default), set up a monthly scheduled AI credit pack (£10, £25 or £50 of credit each month) or buy one-off top-ups, pick a lower-cost model in AI Budget and keep instructions concise. Paid AI stops when balance runs out with no automatic overage.',
         'website_updates': 'A public website import does not update automatically when your site changes; trigger a manual refresh in your workspace or update prices directly in Catalogue / Services. Scheduled automatic sync is only for supported store or feed connections under Data Sources & Sync.',
         'fixing_answers': 'Fix a wrong price or answer yourself in your workspace: update the saved price in Catalogue / Services, remove or update older conflicting text in FAQs or imported pages, and retest in Test your assistant.',
-        'cancellation_and_unused_credit': 'Cancel renewal anytime in Subscription via Stripe controls; your plan and chat widget keep working until the end of the current paid billing period unless suspended earlier for a policy breach or disputed charge. Unused prepaid AI credit carries forward while active, is non-transferable and is not refunded at discretion on cancellation (statutory rights and billing-error corrections remain unaffected).',
-        'free_demo': 'There is no free plan or free trial workspace, but visitors can try the live V7 assistant on the homepage for free and applying takes no payment until approved.',
+        'cancellation_and_unused_credit': 'Cancel renewal anytime in Subscription via Stripe controls; your plan and chat widget keep working until the end of the current paid billing period unless suspended earlier for a policy breach or disputed charge. Unused included AI credit does not roll over and expires when the paid period or subscription ends. Unused purchased AI credit carries forward while active, is non-transferable and is not refunded at discretion on cancellation (statutory rights and billing-error corrections remain unaffected).',
+        'free_demo': 'After business approval, a 14-day trial includes £1 of free AI credit. A card is required to start the trial, and the first subscription charge is taken when the trial ends unless you cancel. Visitors can also try the live V7 assistant on the homepage for free. Applying takes no payment until approved.',
         'implementation_support': setup_support(),
         'vat_percent': vat_percent(),
     }
@@ -545,7 +545,7 @@ def channel_consultation(question, history, depth, *, problem=False):
     if profile.location_count:
         needs.append(f"{profile.location_count} location" + ('s' if profile.location_count != 1 else ''))
     fit = ', '.join(needs[:-1]) + ' and ' + needs[-1] if len(needs) > 1 else needs[0]
-    extras = "Prepaid AI credit is separate."
+    extras = "The plan includes AI credit each paid month."
     if profile.wants_whatsapp or profile.wants_phone:
         extras += " You'll need your own business number and provider setup. Provider charges are separate."
     if problem:
@@ -636,8 +636,8 @@ def _evaluate_plan_fit(
         details = (
             f'• Includes: {scale["channel_summary"].lower()}, up to {scale["locations"]} locations and '
             f'{scale["staff_accounts"]} staff accounts plus the business owner.\n'
-            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}) and your own business number '
-            'plus Meta/Twilio provider setup for WhatsApp or phone.\n'
+            f'• AI credit: £{scale["included_ai_credit_pence"] // 100} included each paid month. WhatsApp or phone needs your own business number '
+            'plus Meta/Twilio provider setup.\n'
             '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
     elif chosen['id'] == 'business':
@@ -667,32 +667,30 @@ def _evaluate_plan_fit(
         details = (
             f'• Includes: {business["channel_summary"].lower()}, up to {business["locations"]} locations and '
             f'{business["staff_accounts"]} staff accounts plus the business owner.\n'
-            f'• Separate costs: prepaid AI credit (packs from {_money(min_pack_pence)}). If you choose to connect '
+            f'• AI credit: £{business["included_ai_credit_pence"] // 100} included each paid month. If you choose to connect '
             'WhatsApp, you will need your own business number and Meta or Twilio setup.\n'
             '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
     else:
         lead = (
             f'Starter ({_money(starter["monthly_pence"])}/month before applicable tax) is the right fit for a small '
-            'business that only needs website chat enquiries.'
+            'business that needs website chat and WhatsApp.'
         )
         details = (
-            f'• Includes: website chat, {starter["locations"]} location, and up to {starter["staff_accounts"]} staff '
+            f'• Includes: website chat and WhatsApp, {starter["locations"]} location, and up to {starter["staff_accounts"]} staff '
             f'accounts plus the business owner (no need for {_money(business["monthly_pence"])}/month Business unless '
-            'you want email, WhatsApp, or more staff/locations).\n'
-            f'• AI credit: separately prepaid (smallest pack {_money(min_pack_credit)} of credit for {_money(min_pack_pence)}, making '
-            f'{_money(starter["monthly_pence"] + min_pack_pence)} example first-month spend before applicable tax, '
-            'without optional £100 setup assistance).\n'
+            'you want email or more staff/locations).\n'
+            f'• AI credit: £{starter["included_ai_credit_pence"] // 100} included each paid month. After approval, a 14-day trial '
+            'includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.\n'
             '• Next step: apply first with no payment taken — choose your plan after approval.'
         )
 
     paragraphs = [lead, details]
-    min_total = chosen['monthly_pence'] + min_pack_pence
+    min_total = chosen['monthly_pence']
     if profile.total_budget_pence is not None and profile.total_budget_pence < min_total:
         paragraphs.append(
             f'Note on budget: {_money(profile.total_budget_pence)} will not cover {chosen["name"]} '
-            f'({_money(chosen["monthly_pence"])}/month) plus the smallest prepaid AI credit pack, {_money(min_pack_credit)} for '
-            f'{_money(min_pack_pence)} ({_money(min_total)} before applicable tax).'
+            f'({_money(chosen["monthly_pence"])}/month before applicable tax).'
         )
     if include_keep_number:
         paragraphs.append(
@@ -753,7 +751,7 @@ def automatic_offer_answer(question, knowledge):
     return (f"A new referred business receives {knowledge['percent']}% off its first subscription month and {setup}. "
             'It must accept a valid referral code before its first checkout. '
             f"The referrer earns {knowledge['percent']}% off its next subscription month and {knowledge['sponsor_setup_percent']}% off any unpaid assistance after the first subscription payment is verified. "
-            'AI credit is separate. Existing assistance payments are not refunded and discounts do not stack. '
+            'Each paid month includes AI credit for the plan. Extra AI credit can be bought if needed. Existing assistance payments are not refunded and discounts do not stack. '
             'Sign in to Account & security or Subscription to share or accept a referral.')
 
 
@@ -936,7 +934,8 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             'Cancel renewal anytime in Subscription (via Stripe) — your plan and chat widget keep working until the '
             'end of your current paid billing period.\n\n'
             '• Timing exception: access can end earlier only for a policy breach or disputed charge.\n'
-            '• Unused prepaid AI credit: carries forward while active, is non-transferable, and is not refunded at '
+            '• Unused included AI credit: does not roll over and expires when the paid period or subscription ends.\n'
+            '• Unused prepaid AI credit that was purchased: carries forward while active, is non-transferable, and is not refunded at '
             'our discretion on cancellation (statutory rights and billing-error corrections remain unaffected — email '
             'support@vertex-seven.com for billing questions).'
         )
@@ -1046,10 +1045,10 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     )
     if free_demo_q:
         reply = (
-            'There is no free plan or free trial workspace, but you can try the live V7 assistant on our homepage '
-            'for free right now.\n\n'
-            'When you are ready for your own business workspace, applying is free and no payment is taken until your '
-            'business is approved and you choose a plan.'
+            'After business approval, a 14-day trial includes £1 of free AI credit. A card is required to start the trial, '
+            'and the first subscription charge is taken when the trial ends unless you cancel.\n\n'
+            'You can also try the live V7 assistant on our homepage for free right now. Applying is free and no payment '
+            'is taken until your business is approved.'
         )
         return _finalize_buyer_reply(reply, 'platform_demo', question)
 
@@ -1252,22 +1251,22 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
                      f'pack costs {_money(total)} before any applicable tax and optional setup, '
                      f'which {"fits" if fits_budget else "exceeds"} your {_money(budget_pence)} budget.')
             return _finalize_buyer_reply(reply + ('\n\n' + fit_note if fit_note else ''), dest_id, question)
-        min_pack = packs[0]['subtotal_pence']
-        min_total = plan['monthly_pence'] + min_pack
+        min_total = plan['monthly_pence']
+        included = plan.get('included_ai_credit_pence', 0)
         if budget_pence < min_total:
             if _wants_brief(question) and re.search(r'\b(?:total|budget)\b', question, re.I):
-                return (f'No — {plan["name"]} plus the smallest AI credit pack costs {_money(min_total)}, '
+                return (f'No — {plan["name"]} costs {_money(min_total)}/month, '
                         f'which is over your {_money(budget_pence)} budget.', dest_id)
             reply = (
-                f'No — {_money(budget_pence)} does not cover {plan["name"]} with paid AI replies.\n\n'
-                f'{plan["name"]} is {_money(plan["monthly_pence"])}/month and the smallest prepaid AI credit pack is '
-                f'{_money(packs[0]["credit_pence"])} of credit for {_money(min_pack)}, making {_money(min_total)} for those two items before any applicable tax '
-                f'(without optional {_money(plan["setup_pence"])} setup assistance). This is an example, not a checkout quote.'
+                f'No — {_money(budget_pence)} does not cover {plan["name"]}.\n\n'
+                f'{plan["name"]} is {_money(plan["monthly_pence"])}/month and includes {_money(included)} of AI credit each paid month, '
+                f'before any applicable tax (without optional {_money(plan["setup_pence"])} setup assistance). '
+                'This is an example, not a checkout quote.'
             )
         else:
             reply = (
-                f'Yes — {_money(budget_pence)} covers {plan["name"]} ({_money(plan["monthly_pence"])}/month) plus the '
-                f'smallest prepaid AI credit pack, {_money(packs[0]["credit_pence"])} for {_money(min_pack)} ({_money(min_total)} before any applicable tax, '
+                f'Yes — {_money(budget_pence)} covers {plan["name"]} ({_money(plan["monthly_pence"])}/month), which includes '
+                f'{_money(included)} of AI credit each paid month ({_money(min_total)} before any applicable tax, '
                 f'without optional {_money(plan["setup_pence"])} setup assistance). This is an example, not a checkout quote.'
             )
         if fit_note:
@@ -1359,7 +1358,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
     if keep_number_q:
         lines.append(
             'Yes — you can keep and bring your own business phone number (or rent one from a provider) for WhatsApp '
-            'on Business or Scale, or experimental phone calling on Scale; number rental and Meta/Twilio provider '
+            'on every plan, or experimental phone calling on Scale; number rental and Meta/Twilio provider '
             'charges are separate.'
         )
     if first:
@@ -1374,17 +1373,29 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             else:
                 if requested_credit is not None and requested_credit not in available_packs:
                     return unavailable_pack()
-                credit_pence = requested_credit if requested_credit is not None else available_packs[0]
-                credit_price = pack_price[credit_pence]
+                included = int(priced_plan.get('included_ai_credit_pence') or 0)
                 price_lead = f"{priced_plan['name']} is {_money(monthly)}/month"
-                total_lead = f"with a {_money(credit_pence)} prepaid AI-credit pack ({_money(credit_price)}), that makes {_money(monthly + credit_price)}"
-                if _wants_brief(question):
-                    lines.append(f"{price_lead}; {total_lead} in the first month before any applicable tax and optional setup.")
+                if requested_credit is None:
+                    total_lead = f"including {_money(included)} of AI credit"
+                    if _wants_brief(question):
+                        lines.append(f"{price_lead}; {total_lead} in the first paid month before any applicable tax and optional setup.")
+                    else:
+                        lines.append(f"{price_lead} before applicable tax. "
+                                     f"The first paid month includes {_money(included)} of AI credit. "
+                                     "A 14-day trial after approval includes £1 of free AI credit. "
+                                     "This is an example, not a checkout quote.")
                 else:
-                    lines.append(f"{price_lead} before applicable tax. "
-                                 f"If you choose a {_money(credit_pence)} prepaid AI-credit pack, which costs {_money(credit_price)}, that makes "
-                                 f"{_money(monthly + credit_price)} for those two items before any applicable tax "
-                                 "and without optional setup assistance. This is an example, not a checkout quote.")
+                    if requested_credit not in available_packs:
+                        return unavailable_pack()
+                    credit_price = pack_price[requested_credit]
+                    total_lead = f"with a {_money(requested_credit)} prepaid AI-credit pack ({_money(credit_price)}), that makes {_money(monthly + credit_price)}"
+                    if _wants_brief(question):
+                        lines.append(f"{price_lead}; {total_lead} in the first month before any applicable tax and optional setup.")
+                    else:
+                        lines.append(f"{price_lead} before applicable tax. "
+                                     f"If you choose a {_money(requested_credit)} prepaid AI-credit pack, which costs {_money(credit_price)}, that makes "
+                                     f"{_money(monthly + credit_price)} for those two items before any applicable tax "
+                                     "and without optional setup assistance. This is an example, not a checkout quote.")
         if fit_note:
             lines.append(fit_note)
     if channel:
@@ -1395,7 +1406,7 @@ def automatic_buyer_response(question: str, knowledge: dict | None, history=None
             lines.append('You can apply today at no charge; you can only pay for a plan after approval.')
         lines.append(knowledge['channel_availability'])
     if credit or first:
-        lines.append('No AI credit is included with a subscription. The separate prepaid packs in AI Budget are '
+            lines.append('Each paid month includes AI credit for the plan. Extra prepaid packs in AI Budget are '
                      + _pack_prices(packs)
                      + ' before applicable tax. You receive the credit amount and pay that listed pack price. '
                      'Each listed price is higher than the credit received because it is the complete charge for that pack, '
@@ -1460,7 +1471,7 @@ def automatic_plan_answer(question, knowledge, history=None):
     if _wants_brief(question):
         summary = '; '.join(f"{plan['name']} is {_money(plan['monthly_pence'])}/month ({plan['channel_summary'].lower()})"
                             for plan in selected)
-        return summary + ', with separately prepaid AI credit starting from ' + _money(_cheapest_pack()) + '.'
+        return summary + ', with included monthly AI credit and a 14-day trial that includes £1 of free AI credit.'
     lines = [f"{plan['name']}: £{plan['monthly_pence']/100:.2f}/month, billed monthly, "
              f"plus £{plan['setup_pence']/100:.2f} optional one-time assistance; "
              f"{plan['channel_summary']}; {plan['locations']} {'location' if plan['locations'] == 1 else 'locations'}, "
@@ -1471,7 +1482,8 @@ def automatic_plan_answer(question, knowledge, history=None):
     tax = f' VAT is charged at {vat_percent()}%.' if vat_percent() else ''
     if not tax and re.search(r'\b(?:vat|tax|taxes)\b', question, re.I):
         tax = ' No VAT is added to the published prices.'
-    lines.append('Subscription and assistance fees are separate from prepaid AI processing credit. No AI credit is included and there is no fixed message allowance. '
+    lines.append('Each paid month includes AI credit: £10 on Starter and Business, £20 on Scale. Unused included credit does not roll over. '
+                 'A 14-day trial includes £1 of free AI credit. There is no fixed message allowance. '
                  'Usage depends on the selected model and tokens. Paid AI pauses when credit cannot cover the next request; there are no automatic overage charges. Optional £5 automatic recharge requires explicit authorisation, a monthly purchase cap and platform availability.' + tax)
     from service.platform_promotions import public_flags
     if not public_flags()['assistance_enabled']:

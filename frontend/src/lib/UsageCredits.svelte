@@ -17,6 +17,7 @@
   type PendingCheckout = {reference:string;request_id:string;pack_id:string;status:string;expires_at?:number;credit_pence:number;total_pence:number};
   type UsageReview = {reference:string;status:string;created_utc:string;reserved_pence:number;usage:ModelUsage};
   type UsageReport = {usage_reviews?:UsageReview[];tenant:string;internal?:boolean;configured:boolean;packs:Pack[];vat_percent:number;currency:string;wallet:Wallet;pending_checkouts?:PendingCheckout[];checkout_requests?:PendingCheckout[];policy:{mode:string;included_credit_pence:number;automatic_recharge:boolean}};
+  $: trialActive = Boolean((data?.wallet as Wallet & {included_credit?:{trial_active?:boolean}})?.included_credit?.trial_active);
   type Company = {key:string;name:string;wallet:Wallet;internal?:boolean};
   const dispatch=createEventDispatcher<{creditstatus:{tenant:string;alerts:{code:string;message:string}[]}}>();
   let data: UsageReport|null = null;
@@ -66,6 +67,7 @@
       usage_credit_disabled:'Usage credit is not available for this workspace.',
       internal_business_has_no_customer_usage_charge:'Usage credit is not available for this workspace.',
       stripe_setup_required:'Payments are not connected. Contact your platform administrator.',
+      trial_credit_ceiling:'The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.',
       usage_live_payments_required:'Payments are not connected. Contact your platform administrator.',
       invalid_adjustment:'Enter a valid adjustment amount and reason.',
       adjustment_reason_required:'Enter a valid adjustment amount and reason.',
@@ -194,7 +196,7 @@
 </script>
 
 <section id="ai-usage-credit" class="credits" aria-label={$t('AI usage credit')}>
-  <header><div><h2>{$t('Top up AI credit')}</h2><p>{$t('Your subscription pays for the platform. AI processing is paid separately from a prepaid GBP balance; no AI credit is included in your plan.')}</p></div><button disabled={busy||!canViewCosts} on:click={refresh}>{$t('Refresh usage credit')}</button></header>
+  <header><div><h2>{$t('Top up AI credit')}</h2><p>{$t('Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.')}</p></div><button disabled={busy||!canViewCosts} on:click={refresh}>{$t('Refresh usage credit')}</button></header>
   {#if error}<p class="notice error" role="alert">{$t(error)}</p>{/if}{#if message}<p class="notice" role="status">{$t(message)}</p>{/if}
   {#if busy}<p class="notice" role="status">{$t('Updating usage credit…')}</p>{/if}
   {#if !canViewCosts}<p>{$t('Your account can see AI availability. Detailed usage credit and costs require cost-view permission.')}</p>{/if}
@@ -206,7 +208,8 @@
       {#if data.wallet.debt_pence}<p class="notice error">{$t('Balance adjustment to cover: {price}.',{price:money(data.wallet.debt_pence)})}</p>{/if}
       {#if data.wallet.unknown_reservations}<p class="notice">{$t('{count} requests have an unconfirmed cost. Their reservations stay held while usage is reconciled.',{count:count(data.wallet.unknown_reservations)})}</p>{/if}
       {#if !data.internal}<p>{$t('Purchased credit carries forward. Automatic recharge stays off unless explicitly authorised and available on the platform, and credit is added only after Stripe confirms payment. When credit cannot cover a request, paid AI pauses and saved-knowledge replies remain available.')}</p>{/if}
-      {#if canManageBilling && !data.internal}
+      {#if trialActive}<p class="notice" role="status">{$t('Your trial includes £1 of free AI credit. Paid replies pause when that credit runs out. Extra credit cannot be added during the trial.')}</p>{/if}
+      {#if canManageBilling && !data.internal && !trialActive}
         <form class="top-up" on:submit|preventDefault={topUp}><label>{$t('Credit pack')}<select bind:value={selectedPack} disabled={busy||!data.configured||!canTopUp}>{#each data.packs as option}<option value={option.id}>{$t(option.vat_percent ? '{credit} credit · pay {total} including VAT' : '{credit} credit · pay {total} — no VAT charged',{credit:money(option.credit_pence),total:money(option.total_pence)})}</option>{/each}</select></label>{#if pack}<div class="pack-total"><strong>{$t('Pay {total}',{total:money(pack.total_pence)})}</strong><small>{$t(pack.vat_percent ? '{credit} usage credit for {price} + {tax} VAT ({percent}%).' : '{credit} usage credit. No VAT charged.',{credit:money(pack.credit_pence),price:money(pack.subtotal_pence),tax:money(pack.tax_pence),percent:count(pack.vat_percent)})}</small></div>{/if}<button disabled={busy||!data.configured||!canTopUp||!pack}>{$t('Top up securely with Stripe')}</button></form>
         {#if !canTopUp}<p>{$t('Activate your subscription before buying AI usage credit.')}</p>{/if}
         {#if !data.configured}<p class="notice">{$t('Payments are not connected. Contact your platform administrator.')}</p>{/if}
