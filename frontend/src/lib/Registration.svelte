@@ -77,13 +77,13 @@
     <li>Apply with your business details. No payment is taken now.</li>
     <li>Verify the email code we send you.</li>
     <li>Sign in with your password and set up an authenticator app.</li>
-    <li>Wait for approval. Eligible businesses can be approved automatically; others wait for a personal review.</li>
+    <li>Wait for approval. Eligible businesses can be approved automatically when auto-screening is enabled; others wait for a personal review.</li>
     <li>If approved, choose a plan in your workspace. Each plan includes monthly AI credit, the 14-day trial includes £1, and extra credit can be bought.</li>
   </ol>
   {#if error}<p role="alert" class="error">{error}</p>{#if loaded}<button disabled={busy} type="button" on:click={refresh}>Check request status</button>{/if}{/if}
   {#if !loaded}<p>Checking signup availability…</p><button disabled={busy} on:click={refresh}>Retry</button>
   {:else if state?.status==='approved'}
-    <h2>Account ready</h2><p>Sign in with your password and set up your authenticator. Eligible businesses can be approved automatically; others wait for a personal review before payment. You can track the application in your workspace.</p>
+    <h2>Account ready</h2><p>Sign in with your password and set up your authenticator. Eligible businesses can be approved automatically when auto-screening is enabled; others wait for a personal review before payment. You can track the application in your workspace.</p>
     <button on:click={()=>dispatch('login',{tenant:state!.tenant,email:state!.email})}>Go to sign in</button>
   {:else if state?.status==='pending'}
     <h2>Waiting for the business owner</h2><p>Your email is verified. The owner of <strong>{state.tenant}</strong> must approve your staff-access request. You have no access to their data yet.</p><button disabled={busy} on:click={refresh}>Refresh request status</button>

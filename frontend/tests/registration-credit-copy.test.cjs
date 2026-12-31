@@ -8,3 +8,9 @@ test('apply and onboarding copy includes monthly AI credit, the trial amount and
   assert.doesNotMatch(source, /AI credit for paid replies is separate/);
   assert.match(source, /Each plan includes monthly AI credit, the 14-day trial includes £1, and extra credit can be bought/);
 });
+
+test('apply and onboarding copy matches the homepage FAQ auto-screening wording', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../src/lib/Registration.svelte'), 'utf8');
+  assert.match(source, /Eligible businesses can be approved automatically when auto-screening is enabled; others wait for a personal review/);
+  assert.doesNotMatch(source, /Eligible businesses can be approved automatically; others wait for a personal review/);
+});

@@ -83,6 +83,20 @@ def test_public_pages_explain_the_all_in_credit_price(client):
     assert '£10 of AI credit included each paid month' in pricing
 
 
+def test_homepage_and_pricing_match_faq_auto_screening_wording(client):
+    faq = 'Eligible businesses can be approved automatically when auto-screening is enabled; others wait for a personal review'
+    stale = 'Eligible businesses can be approved automatically; others wait for a personal review'
+    home = client.get('/').get_data(as_text=True)
+    pricing = client.get('/pricing').get_data(as_text=True)
+    assert faq in home
+    assert faq in pricing
+    assert stale not in home
+    assert stale not in pricing
+    for path in ('/llms.txt', '/llms-full.txt', '/about', '/faqs', '/guides/getting-started'):
+        text = client.get(path).get_data(as_text=True)
+        assert stale not in text, path
+
+
 def test_acceptable_use_matches_accountancy_and_estate_agent_rules(client):
     html = client.get('/acceptable-use').get_data(as_text=True)
     assert 'Accountants and accountancy firms are not eligible' in html
