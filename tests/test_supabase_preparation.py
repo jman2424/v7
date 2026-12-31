@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -84,7 +85,7 @@ def test_offline_inventory_preserves_wallet_credit_ledger_and_checkout_binding(s
     from service import subscriptions, usage_currency, usage_payments, usage_wallet
     monkeypatch.setenv('SECURITY_DB_PATH',str(source/'logs/security.db'))
     monkeypatch.setenv('V7_USAGE_MARKUP_PERCENT','0')
-    monkeypatch.setattr(usage_currency,'gbp_rate',lambda:{'rate':1,'stale':False,'date':'2026-10-12'})
+    monkeypatch.setattr(usage_currency,'gbp_rate',lambda:{'rate':1,'stale':False,'date':date.today().isoformat()})
     usage_wallet.apply_payment('ALPHA','snapshot-order','pi_snapshot',100,120)
     reservation = usage_wallet.reserve_usage('ALPHA',1_000_000)
     usage_wallet.settle_usage(reservation,100)

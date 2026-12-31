@@ -1167,8 +1167,11 @@ def usage_months(tenant):
         with closing(analytics_db._conn()) as db:
             api_usage._schema(db)
             rows = db.execute("SELECT substr(ts_utc,1,7) month,COUNT(*) calls,SUM(cost_nano_usd) cost,SUM(cost_nano_usd IS NULL) unpriced FROM api_usage WHERE tenant=? GROUP BY month ORDER BY month DESC LIMIT 24",(tenant.upper(),)).fetchall()
-    from service.usage_currency import gbp_rate
+    from service.usage_currency import gbp_rate, rate_is_current
     rate = gbp_rate() if rows else None
+    if rate is not None:
+        rate = dict(rate)
+        rate["stale"] = not rate_is_current(rate)
     return [{'month':row['month'],'calls':row['calls'],'unpriced':row['unpriced'],
              'estimated_pence':int((Decimal(row['cost'])*Decimal(str(rate['rate']))/Decimal(10_000_000)).quantize(Decimal('1'),rounding=ROUND_HALF_UP)) if rate and row['cost'] is not None and not row['unpriced'] else None} for row in rows],rate
 

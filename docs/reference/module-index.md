@@ -218,7 +218,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/tenant_service.py` | Platform-admin tenant onboarding for the JSON-backed V7 deployment. |
 | `service/tester_limits.py` | Durable daily limits for platform demos, never customer installations. |
 | `service/trusted_devices.py` | Opt-in device proofs after MFA; passwords and normal sessions remain required. |
-| `service/usage_currency.py` | Cached public reference rate; no customer data is sent to the rate provider. |
+| `service/usage_currency.py` | Cached public ECB USD/GBP reference rate with TARGET-calendar freshness. |
 | `service/usage_payments.py` | Server-priced prepaid AI credits, fulfilled only by verified Stripe callbacks. |
 | `service/usage_policy.py` | Public, tenant-scoped usage facts. Never infer an entitlement from silence. |
 | `service/usage_pricing.py` | Server-configured, immutable price snapshots for one provider request. |

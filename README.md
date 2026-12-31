@@ -355,8 +355,9 @@ provider prices. Stored USD costs do not change when rates are updated.
 GBP estimates convert the report at the latest retained ECB reference rate via
 [Frankfurter](https://frankfurter.dev/), showing the rate and date. The server
 refreshes hourly with a three-second timeout and sends no company data. An outage
-uses the saved rate, labelled stale after four days; no retained rate means the
-GBP estimate is unavailable. Estimates may change with exchange rates and differ
+uses the saved rate, labelled stale when it is older than the latest TARGET/ECB
+publication expected by now, allowing one extra TARGET business day; no retained
+rate means the GBP estimate is unavailable. Estimates may change with exchange rates and differ
 from actual card charges. No extra API key or dependency is required.
 
 For an isolated localhost preview, run `python scripts/run_local.py`. It writes
