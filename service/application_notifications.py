@@ -53,12 +53,21 @@ def render(payload, base_url, platform_tenant):
     return subject, text, html
 
 
-def process_one(container):
+def _mail_filter(mail_only):
+    if not mail_only:
+        return ''
+    if session_store._using_postgres():
+        return " AND COALESCE(payload::jsonb->>'task','') <> 'research'"
+    return " AND COALESCE(json_extract(payload,'$.task'),'') <> 'research'"
+
+
+def process_one(container, *, mail_only=False):
     now = time.time()
     with applications.database(write=True) as db:
         suffix = ' FOR UPDATE SKIP LOCKED' if session_store._using_postgres() else ''
         row = applications._one(applications._execute(db, "SELECT * FROM business_application_notifications "
-            "WHERE state IN ('pending','processing') AND available<=? ORDER BY created,id LIMIT 1" + suffix, (now,)))
+            "WHERE state IN ('pending','processing') AND available<=?" + _mail_filter(mail_only) +
+            " ORDER BY created,id LIMIT 1" + suffix, (now,)))
         if not row:
             return False
         # Resend keys expire after 24h. Never blindly re-send an uncertain mail
@@ -114,12 +123,30 @@ def retention_once():
         applications._execute(db, "DELETE FROM business_application_notifications WHERE state IN ('sent','superseded') AND created<?", (time.time() - 30 * 86400,))
 
 
+def deliver_pending_mail(container, *, limit=20):
+    """Send queued application mail in the current request. Research stays on the worker."""
+    from flask import current_app, has_app_context
+    sent = 0
+    try:
+        for _ in range(limit):
+            if not process_one(container, mail_only=True):
+                break
+            sent += 1
+    except Exception as exc:
+        logger = current_app.logger if has_app_context() else None
+        if logger:
+            logger.warning('Application mail delivery failed error_type=%s', type(exc).__name__)
+    return sent
+
+
 def start(app):
     global _thread, _pid
     if app.testing or os.getenv('V7_APPLICATION_WORKER', os.getenv('V7_CHANNEL_WORKER', 'false')) != 'true':
         return
     if _pid == os.getpid() and _thread and _thread.is_alive():
         return
+    if _pid != os.getpid():
+        atexit.register(_stop.set)
     _pid = os.getpid()
     _stop.clear()
     def loop():
@@ -139,4 +166,3 @@ def start(app):
             _stop.wait(0.2 if worked else _IDLE_SECONDS)
     _thread = Thread(target=loop, daemon=True, name='v7-application-notifications')
     _thread.start()
-    atexit.register(_stop.set)

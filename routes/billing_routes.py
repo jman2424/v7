@@ -252,6 +252,12 @@ def checkout_post():
     except ApplicationError as exc:
         return jsonify(error=exc.code), exc.status
     except ValueError as exc:
+        if exc.args == ('trial_billing_unavailable',):
+            from flask import current_app
+            current_app.logger.error(
+                'trial_billing_unavailable tenant=%s: apply 20261231120000_included_ai_credit_and_trial.sql before new checkouts',
+                tenant,
+            )
         return validation_error(exc, 'billing_request_failed',
                                 public_messages=_PROVIDER_ERRORS + _PLAN_ERRORS + _DISCOUNT_ERRORS + _CHECKOUT_ERRORS)
     from routes.admin_api_routes import _audit

@@ -52,7 +52,9 @@ def test_trial_credit_is_granted_once_and_caps_spend(client):
         applications._execute(db, 'INSERT INTO business_applications (tenant,status,revision,details,contact_email,policy_version,created,updated) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
                               ('EXAMPLE', 'APPROVED', 1, '{}', 'owner@example.test', 'draft-2', 1, 1))
         applications._execute(db, "UPDATE business_applications SET status='APPROVED' WHERE tenant=?", ('EXAMPLE',))
-    assert tenant_access.activation('EXAMPLE') == {'active': True, 'status': 'trialing'}
+    activation = tenant_access.activation('EXAMPLE')
+    assert activation['active'] is True and activation['status'] == 'trialing'
+    assert activation['trial_ends'] == activation['first_charge_at']
     assert included_credit.purchases_blocked('EXAMPLE')
     with usage_wallet._connection('EXAMPLE', write=True) as db:
         assert included_credit.spend_ceiling_nano(db, 'EXAMPLE', 500 * usage_wallet.NANO_PER_PENNY) == 100 * usage_wallet.NANO_PER_PENNY

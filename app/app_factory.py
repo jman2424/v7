@@ -208,6 +208,9 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
         from service.storage_readiness import validate_postgres_storage
         validate_postgres_storage(settings.BUSINESS_KEY)
     configure_logging(settings)
+    import logging
+    from service.schema_readiness import log_boot_status
+    log_boot_status(logging.getLogger('v7.schema'))
 
     # Analytics is used for leads, usage and sales. Do not serve writes when
     # its database failed to initialize.
@@ -336,14 +339,15 @@ def create_app(config_override: Optional[Dict[str, Any]] = None) -> Flask:
         return {"ok": True}
 
     from service.application_notifications import start as start_application_notifications
-    start_application_notifications(app)
     from service.channel_worker import start as start_business_channels
     from service.ai_budget_worker import start as start_ai_budget
     from service.sync_worker import start as start_business_sync
     # Start after Gunicorn forks, including deployments using --preload. Health
-    # checks also start the worker; no customer request needs to arrive first.
+    # checks also start the workers; no customer request needs to arrive first.
+    # Threads started in the preload master do not survive fork.
     @app.before_request
     def _start_business_channels():
+        start_application_notifications(app)
         start_business_channels(app)
         start_ai_budget(app)
         start_business_sync(app)

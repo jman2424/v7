@@ -217,6 +217,7 @@ tenant checks live in the handler named in the last column and in `service/secur
 | `/admin/api/recorded-sales/<sale_id>/void` | POST | `routes/admin_api_routes.py` · `api_void_sale` |
 | `/admin/api/sales-actions` | GET | `routes/admin_api_routes.py` · `api_sales_actions_get` |
 | `/admin/api/sales-actions` | PUT | `routes/admin_api_routes.py` · `api_sales_actions_put` |
+| `/admin/api/schema-readiness` | GET | `routes/admin_platform_api.py` · `api_schema_readiness` |
 | `/admin/api/service-controls` | GET | `routes/admin_platform_api.py` · `api_service_controls_get` |
 | `/admin/api/service-controls` | PUT | `routes/admin_platform_api.py` · `api_service_controls_put` |
 | `/admin/api/sessions_timeseries` | GET | `routes/admin_api_routes.py` · `api_sessions_timeseries` |

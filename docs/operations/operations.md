@@ -213,7 +213,7 @@ setup is verified.
 | Variable | Needed for | What happens while it is off |
 |---|---|---|
 | `V7_CHANNEL_WORKER` | Email and phone queues, retention | Inbound email and calls stay queued. Readiness checks report the worker as off. |
-| `V7_APPLICATION_WORKER` | Application notification, research and retention | Defaults to `V7_CHANNEL_WORKER` when unset. Application mail is not sent by the background loop. |
+| `V7_APPLICATION_WORKER` | Application notification retries, research and retention | Defaults to `V7_CHANNEL_WORKER` when unset. Decision and approval mail is still sent in the request that records the change. The worker retries failed sends and runs research and retention. |
 | `V7_AI_BUDGET_WORKER` | Durable AI-budget notifications and fee collection | Budget bookkeeping waits for a later enabled pass. |
 | `V7_SYNC_WORKER` | Scheduled WooCommerce, Shopify, custom-feed and website checks | Defaults to `V7_CHANNEL_WORKER` when unset. Connect, Sync Now and signed webhooks still run in the request. |
 

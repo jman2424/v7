@@ -169,7 +169,9 @@ applied, monthly billing works as before and yearly checkout returns
 Apply `20261231120000_included_ai_credit_and_trial.sql` before deploying the
 trial and included-credit runtime. Until it is applied, existing paid
 subscriptions keep working, new platform checkouts return
-`trial_billing_unavailable`, and included credit is not granted.
+`trial_billing_unavailable`, and included credit is not granted. Missing later
+schema objects are logged at boot and listed for platform administrators at
+`GET /admin/api/schema-readiness`. They do not stop the service from starting.
 The new tables use forced tenant RLS in `v7_private` and grant only the
 restricted backend role access.
 Backup preparation includes plan state, immutable choices, counters, wallet

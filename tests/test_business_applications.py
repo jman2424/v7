@@ -249,6 +249,8 @@ def test_notification_outbox_survives_failure_and_omits_private_notes(workspace,
     assert decide(workspace, 'request_information', note='SECRET_REVIEW_NOTE', message='Please describe your public services.').status_code == 200
     sent = Mock(side_effect=RuntimeError('SMTP_PRIVATE_TOKEN'))
     monkeypatch.setattr(registration_mail, 'send_transactional', sent)
+    with applications.database(write=True) as db:
+        applications._execute(db, "UPDATE business_application_notifications SET state='pending', available=0, attempts=0")
     with client.application.app_context():
         while not sent.called:
             assert application_notifications.process_one(client.application.container)

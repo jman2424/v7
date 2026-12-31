@@ -199,6 +199,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/sales_agent.py` | Sales-agent conversation policy for grounded V7 replies. |
 | `service/sales_flows.py` | SalesFlows — helper for product suggestions / upsells. |
 | `service/sales_playbook.py` | Validated tenant sales-playbook settings shared by the API and agent. |
+| `service/schema_readiness.py` | Non-fatal inventory of later PostgreSQL objects used after schema version 11. |
 | `service/security.py` | Authentication, management permissions and webhook verification. |
 | `service/service_controls.py` | Live service controls: a business pausing its AI and the platform kill switch, enforced on the server. |
 | `service/session_store.py` | Revocable management sessions and login throttling shared by workers. |

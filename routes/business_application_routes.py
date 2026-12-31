@@ -51,13 +51,18 @@ def current_post():
     tenant, user = _tenant(write=True)
     # Contact verification comes from the authenticated account, never JSON.
     result = applications.submit_verified(tenant, user['email'], _body())
+    from service.application_notifications import deliver_pending_mail
+    deliver_pending_mail(get_container())
     return jsonify(application=result), 201
 
 
 @bp.put('/current')
 def current_put():
     tenant, user = _tenant(write=True)
-    return jsonify(application=applications.update(tenant, _body(), user['email'], actor=user['id']))
+    result = applications.update(tenant, _body(), user['email'], actor=user['id'])
+    from service.application_notifications import deliver_pending_mail
+    deliver_pending_mail(get_container())
+    return jsonify(application=result)
 
 
 @bp.post('/cancel')
@@ -106,7 +111,10 @@ def review_get():
 @bp.post('/review')
 def review_post():
     tenant, _ = _tenant(write=True, operator=True)
-    return jsonify(application=applications.review(tenant, _body()))
+    result = applications.review(tenant, _body())
+    from service.application_notifications import deliver_pending_mail
+    deliver_pending_mail(get_container())
+    return jsonify(application=result)
 
 
 @bp.get('/settings')

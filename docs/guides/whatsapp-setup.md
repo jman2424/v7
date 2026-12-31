@@ -48,7 +48,7 @@ Tech Provider requirements; this release does not implement embedded sign-up.
 
 ## Understand the bill
 
-Starter, Business and Scale include the agent software. Each paid month includes AI credit: £10 on Starter and Business, £20 on Scale. A 14-day trial includes £1 of free AI credit. Extra AI credit can be bought in £10, £25 or £50 packs,
+Starter, Business and Scale include the agent software. Each paid month includes AI credit: £10 on Starter and Business, £20 on Scale. A 14-day trial includes £1 of free AI credit. Unused included credit does not roll over and is used before purchased credit. Extra AI credit can be bought after the trial in £10, £25 or £50 packs,
 priced £10.36, £25.59 or £50.97 (£12.47, £30.80 or £61.36 where 20% VAT applies). The usable GBP balance
 covers every channel the plan includes; VAT is not added to that balance. WhatsApp
 is not limited by a fixed number of incoming messages. These are V7 processing

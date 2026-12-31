@@ -73,7 +73,7 @@ const billingErrors: Record<string, string> = {
   budget_active_business_required: 'Activate your business subscription before setting up monthly AI credit.',
   budget_monthly_checkout_pending: 'A monthly AI credit checkout is already pending. Complete or cancel it before starting another.',
   budget_checkout_unavailable: 'AI credit checkout is currently unavailable. Refresh payments or contact your platform administrator.',
-  trial_billing_unavailable: 'Trial billing is not available yet. Contact your platform administrator.',
+  trial_billing_unavailable: 'The 14-day trial cannot start yet because trial billing is not ready on this service. No payment has been taken. Contact your platform administrator.',
   trial_credit_ceiling: 'The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.',
   forbidden: 'You do not have permission for this billing action.',
   unauthorized: 'Your sign-in has expired. Sign in again.',

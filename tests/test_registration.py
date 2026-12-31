@@ -18,6 +18,7 @@ def mailbox(monkeypatch, app):
     messages = {}
     monkeypatch.setattr(registration_mail, 'configured', lambda: True)
     monkeypatch.setattr(registration_mail, 'send_code', lambda email, code: messages.update({email: code}))
+    monkeypatch.setattr(registration_mail, 'send_transactional', lambda *args, **kwargs: messages.setdefault('transactional', []).append(args[0]))
     return messages
 
 

@@ -64,10 +64,11 @@ has been performed as part of preparing this document.
   review acknowledgement, owner notification email and intake switch there.
 - `/console/application` is the signed-in applicant status/correction page.
   Applicants choose a server-priced plan in Billing after approval. Setup assistance is an optional separate checkout.
-- `V7_APPLICATION_WORKER=true` runs the durable notification/research/retention
-  loop in the existing service. It defaults to `V7_CHANNEL_WORKER` when unset;
-  no additional Render service is required. Multiple processes claim work with
-  leases/row locks. All provider calls run outside state-change transactions.
+- Decision and approval mail is sent in the request that records the application
+  change, using the durable outbox. `V7_APPLICATION_WORKER=true` still runs retries,
+  research and retention in the existing service. It defaults to `V7_CHANNEL_WORKER`
+  when unset; no additional Render service is required. Multiple processes claim
+  work with leases/row locks. All provider calls run outside state-change transactions.
 - Reuse the existing `SMTP_HOST`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`,
   optional `SMTP_REPLY_TO` and TLS configuration. No key is exposed in the console.
   Resend retries reuse one persistent event key. SMTP is at-least-once delivery;
