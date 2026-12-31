@@ -138,7 +138,7 @@ def test_monthly_to_yearly_is_charged_now_with_a_new_billing_period(client, stri
     def provider(method, path, body=None, **kwargs):
         if method == 'POST' and path == '/v1/prices' and body['recurring[interval]'] == 'year':
             return {**managed_subscription['price'](body['metadata[v7_plan_id]']), 'id': 'price_starterYear',
-                    'unit_amount': 99000, 'recurring': {'interval': 'year', 'interval_count': 1, 'usage_type': 'licensed'}}
+                    'unit_amount': 79000, 'recurring': {'interval': 'year', 'interval_count': 1, 'usage_type': 'licensed'}}
         return original(method, path, body, **kwargs)
 
     stripe.side_effect = provider
@@ -153,7 +153,7 @@ def test_monthly_to_yearly_is_charged_now_with_a_new_billing_period(client, stri
 def test_yearly_to_monthly_waits_for_renewal(client, stripe, managed_subscription):  # noqa: F811
     with subscriptions.connection('EXAMPLE') as db:
         db.execute('INSERT INTO billing_interval_choices VALUES (?,?,?)', (managed_subscription['ref'], 'EXAMPLE', 'year'))
-    year_price = {**managed_subscription['price']('starter'), 'id': 'price_starterYear', 'unit_amount': 99000,
+    year_price = {**managed_subscription['price']('starter'), 'id': 'price_starterYear', 'unit_amount': 79000,
                   'recurring': {'interval': 'year', 'interval_count': 1, 'usage_type': 'licensed'}}
     managed_subscription['data']['items']['data'][0]['price'] = year_price
     store = _fake_schedules(managed_subscription, stripe)

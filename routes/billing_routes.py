@@ -37,6 +37,7 @@ _CHECKOUT_ERRORS = (
     'subscription_already_exists', 'checkout_plan_changed_refresh', 'checkout_creation_in_progress',
     'payment_processing_refresh_soon', 'stripe_tax_rate_must_be_20_percent_exclusive',
     'invalid_billing_interval', 'first_month_offer_monthly_only', 'yearly_billing_unavailable',
+    'trial_billing_unavailable', 'trial_credit_ceiling',
 )
 _REFERRAL_ERRORS = (
     'invalid_referral_setting', 'invalid_referral_code', 'referral_already_accepted',
@@ -406,6 +407,8 @@ def stripe_webhook():
             return jsonify(ok=True)
         from service import referrals
         referrals.handle_reversal(event)
+        from service.included_credit import handle_reversal
+        handle_reversal(event)
         if str(event.get('type','')).startswith('customer.subscription.'):
             subscriptions.sync_subscription(obj['id'])
         elif event.get('type') in {'invoice.paid','invoice.payment_failed','invoice.finalized','invoice.updated','invoice.voided','invoice.marked_uncollectible'}:

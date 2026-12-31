@@ -37,7 +37,7 @@ def render(payload, base_url, platform_tenant):
         subject = SUBJECTS[stage]
         body = {
             'PENDING_REVIEW': "Thank you for applying to Vertex Seven. Your business application has been received and is awaiting review. We'll email you when there's an update.",
-            'APPROVED': 'Your business has been approved to join Vertex Seven. You can now complete your subscription and set up your AI assistant. AI usage credit is separate.',
+            'APPROVED': 'Your business has been approved to join Vertex Seven. You can now start a 14-day trial with a card on file. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.',
             'NEEDS_INFORMATION': 'Please provide the following business information through your signed-in application page:\n\n' + payload['public_message'],
             'REJECTED': 'We cannot offer services to your business under the current activity-based eligibility policy. You can correct your information or request reconsideration from your application page.',
             'EXPIRED': 'Your application is no longer current. Sign in to correct your information or request reconsideration.',

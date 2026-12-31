@@ -380,13 +380,17 @@ access until a valid code is confirmed. Local preview credentials are not live
 Render credentials. Existing server-configured admin passwords and authenticators
 are unchanged. See [security and recovery](docs/operations/security.md).
 
-The `/console/subscription` page shows Starter at GBP 99/month, Business at GBP 199/month and Scale at GBP
-349/month, before VAT. Starter includes website chat, Business adds email and
-WhatsApp, and Scale adds experimental phone calling. Scale is available to
+The `/console/subscription` page shows Starter at GBP 79/month, Business at GBP 179/month and Scale at GBP
+329/month, before VAT. Starter includes website chat and WhatsApp, Business adds
+email, and Scale adds experimental phone calling. Scale is available to
 purchase. Optional one-time setup
 assistance is GBP 100 before any applicable VAT. Plan tiers set location and staff
-limits. AI processing uses separately purchased prepaid credit in £10, £25 or £50
-packs, each sold at one all-in price; no credit is included and monthly conversation and message counters are
+limits. Each paid month includes AI credit: £10 on Starter and Business, £20 on
+Scale. Unused included credit does not roll over and is used before purchased
+credit. After approval, a 14-day trial includes £1 of free AI credit; a card is
+required and the first charge happens when the trial ends unless the customer
+cancels. Extra AI processing uses prepaid credit in £10, £25 or £50 packs, each
+sold at one all-in price. Monthly conversation and message counters are
 not quotas. Paid requests pause when there is insufficient credit. Optional
 automatic recharge requires explicit authorisation and platform availability.
 Existing contracts retain their financial terms. With the default
@@ -397,7 +401,7 @@ Only platform administrators create tenants and see the all-company subscription
 list. Owners see their own billing; staff need explicit view_costs and/or
 view_subscriptions permissions, with read-only subscription access. All accounts
 require authenticator 2FA. New businesses can be configured before launch, but
-only activate after the monthly invoice is confirmed.
+only activate after a verified trial start or a confirmed monthly invoice.
 Ownership, activation and usage records need durable storage and protected backups.
 No real Stripe charge is taken by tests or by deploying the code. See
 [monthly plans](docs/guides/billing-plans.md) for allowance definitions and limitations.

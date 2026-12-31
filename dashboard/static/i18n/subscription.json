@@ -945,7 +945,19 @@
     "{credit} usage credit for {price} + {tax} VAT ({percent}%).": "{credit} usage credit for {price} + {tax} VAT ({percent}%).",
     "Start £10 / month AI credit · pay {price} / month": "Start £10 / month AI credit · pay {price} / month",
     "Authorise future {price} card payments, each adding £5 of credit, when your settled balance is below £2, up to {cap} each calendar month (UTC).": "Authorise future {price} card payments, each adding £5 of credit, when your settled balance is below £2, up to {cap} each calendar month (UTC).",
-    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT."
+    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.",
+    "{amount} of AI credit included each paid month": "{amount} of AI credit included each paid month",
+    "Unused included credit does not roll over and is used before purchased credit. Setup assistance is optional.": "Unused included credit does not roll over and is used before purchased credit. Setup assistance is optional.",
+    "After approval, a 14-day trial starts with a card on file. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.": "After approval, a 14-day trial starts with a card on file. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.",
+    "First paid month: {total}": "First paid month: {total}",
+    "First subscription year: {total}": "First subscription year: {total}",
+    "Each paid month includes AI credit for the selected plan. Extra AI credit can be bought later if you need more than the included amount.": "Each paid month includes AI credit for the selected plan. Extra AI credit can be bought later if you need more than the included amount.",
+    "Your trial includes £1 of free AI credit. Paid replies pause when that credit runs out. Extra credit cannot be added during the trial.": "Your trial includes £1 of free AI credit. Paid replies pause when that credit runs out. Extra credit cannot be added during the trial.",
+    "Your current subscription keeps its existing billed price of {amount} per month.": "Your current subscription keeps its existing billed price of {amount} per month.",
+    "Start 14-day trial for {plan}": "Start 14-day trial for {plan}",
+    "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.",
+    "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.",
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan."
   },
   "es": {
     "Get help with setup": "Obtener ayuda con la configuración",
@@ -1893,7 +1905,19 @@
     "{credit} usage credit for {price} + {tax} VAT ({percent}%).": "{credit} de crédito por {price} + {tax} de IVA ({percent}%).",
     "Start £10 / month AI credit · pay {price} / month": "Activar £10 / mes de crédito IA · paga {price} / mes",
     "Authorise future {price} card payments, each adding £5 of credit, when your settled balance is below £2, up to {cap} each calendar month (UTC).": "Autoriza futuros cargos de {price} en tu tarjeta, cada uno con £5 de crédito, cuando el saldo confirmado sea inferior a £2, hasta {cap} cada mes natural (UTC).",
-    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "Puedes desactivar futuras recargas cuando quieras. Un pago ya iniciado puede completarse. Cada pago de {price} añade £5 al saldo de IA V7 e incluye el IVA aplicable."
+    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "Puedes desactivar futuras recargas cuando quieras. Un pago ya iniciado puede completarse. Cada pago de {price} añade £5 al saldo de IA V7 e incluye el IVA aplicable.",
+    "{amount} of AI credit included each paid month": "{amount} de crédito de IA incluido cada mes pagado",
+    "Unused included credit does not roll over and is used before purchased credit. Setup assistance is optional.": "El crédito incluido no usado no se acumula y se usa antes que el crédito comprado. La asistencia de configuración es opcional.",
+    "After approval, a 14-day trial starts with a card on file. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.": "Tras la aprobación, comienza una prueba de 14 días con una tarjeta registrada. La prueba incluye £1 de crédito de IA gratuito. El primer cargo de la suscripción se realiza al terminar la prueba, salvo que canceles.",
+    "First paid month: {total}": "Primer mes pagado: {total}",
+    "First subscription year: {total}": "Primer año de suscripción: {total}",
+    "Each paid month includes AI credit for the selected plan. Extra AI credit can be bought later if you need more than the included amount.": "Cada mes pagado incluye crédito de IA del plan elegido. Puedes comprar crédito extra más adelante si necesitas más de lo incluido.",
+    "Your trial includes £1 of free AI credit. Paid replies pause when that credit runs out. Extra credit cannot be added during the trial.": "Tu prueba incluye £1 de crédito de IA gratuito. Las respuestas de pago se pausan cuando se agota ese crédito. No se puede añadir crédito extra durante la prueba.",
+    "Your current subscription keeps its existing billed price of {amount} per month.": "Tu suscripción actual conserva el precio facturado de {amount} al mes.",
+    "Start 14-day trial for {plan}": "Empezar la prueba de 14 días de {plan}",
+    "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "Si necesitas más que el crédito mensual incluido, puedes añadir £10, £25 o £50 de crédito extra cada mes al precio del paquete. También hay recargas únicas. El crédito comprado se acumula.",
+    "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Cada mes pagado incluye crédito de IA de tu plan. Puedes comprar crédito extra si necesitas más de lo incluido.",
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "El coste depende del modelo y del texto o audio que procese. Cada mes pagado incluye crédito de IA de tu plan."
   },
   "fr": {
     "Get help with setup": "Obtenir de l’aide pour la configuration",
@@ -2841,7 +2865,19 @@
     "{credit} usage credit for {price} + {tax} VAT ({percent}%).": "{credit} de crédit pour {price} + {tax} de TVA ({percent} %).",
     "Start £10 / month AI credit · pay {price} / month": "Activer £10 / mois de crédit IA · payez {price} / mois",
     "Authorise future {price} card payments, each adding £5 of credit, when your settled balance is below £2, up to {cap} each calendar month (UTC).": "Autorisez de futurs paiements par carte de {price}, ajoutant chacun £5 de crédit, lorsque le solde confirmé est inférieur à £2, jusqu’à {cap} par mois civil (UTC).",
-    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "Vous pouvez désactiver les futures recharges à tout moment. Un paiement déjà lancé peut aboutir. Chaque paiement de {price} ajoute £5 au solde IA V7 et inclut la TVA applicable."
+    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "Vous pouvez désactiver les futures recharges à tout moment. Un paiement déjà lancé peut aboutir. Chaque paiement de {price} ajoute £5 au solde IA V7 et inclut la TVA applicable.",
+    "{amount} of AI credit included each paid month": "{amount} de crédit IA inclus chaque mois payé",
+    "Unused included credit does not roll over and is used before purchased credit. Setup assistance is optional.": "Le crédit inclus non utilisé n’est pas reporté et est utilisé avant le crédit acheté. L’assistance à la configuration est facultative.",
+    "After approval, a 14-day trial starts with a card on file. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.": "Après approbation, un essai de 14 jours commence avec une carte enregistrée. L’essai inclut 1 £ de crédit IA gratuit. Le premier prélèvement d’abonnement a lieu à la fin de l’essai, sauf annulation.",
+    "First paid month: {total}": "Premier mois payé : {total}",
+    "First subscription year: {total}": "Première année d’abonnement : {total}",
+    "Each paid month includes AI credit for the selected plan. Extra AI credit can be bought later if you need more than the included amount.": "Chaque mois payé inclut le crédit IA du forfait choisi. Vous pourrez acheter du crédit supplémentaire plus tard si vous en avez besoin.",
+    "Your trial includes £1 of free AI credit. Paid replies pause when that credit runs out. Extra credit cannot be added during the trial.": "Votre essai inclut 1 £ de crédit IA gratuit. Les réponses payantes s’interrompent lorsque ce crédit est épuisé. Aucun crédit supplémentaire ne peut être ajouté pendant l’essai.",
+    "Your current subscription keeps its existing billed price of {amount} per month.": "Votre abonnement actuel conserve son tarif facturé de {amount} par mois.",
+    "Start 14-day trial for {plan}": "Commencer l’essai de 14 jours de {plan}",
+    "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "Si vous avez besoin de plus que le crédit mensuel inclus, vous pouvez ajouter 10 £, 25 £ ou 50 £ de crédit supplémentaire chaque mois au tarif du pack. Des recharges ponctuelles sont aussi disponibles. Le crédit acheté est reporté.",
+    "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Chaque mois payé inclut le crédit IA de votre forfait. Vous pouvez acheter du crédit supplémentaire si vous en avez besoin.",
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Le coût dépend du modèle et du volume de texte ou d’audio traité. Chaque mois payé inclut le crédit IA de votre forfait."
   },
   "ar": {
     "Get help with setup": "الحصول على مساعدة في الإعداد",
@@ -3789,6 +3825,18 @@
     "{credit} usage credit for {price} + {tax} VAT ({percent}%).": "{credit} رصيد استخدام مقابل {price} + {tax} ضريبة القيمة المضافة ({percent}%).",
     "Start £10 / month AI credit · pay {price} / month": "ابدأ رصيد ذكاء اصطناعي £10 / شهر · ادفع {price} / شهر",
     "Authorise future {price} card payments, each adding £5 of credit, when your settled balance is below £2, up to {cap} each calendar month (UTC).": "فوّض دفعات بطاقة مستقبلية بقيمة {price}، تضيف كل منها £5 من الرصيد، عندما يقل رصيدك المسوّى عن £2، بحد أقصى {cap} في كل شهر تقويمي (UTC).",
-    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "يمكنك إيقاف عمليات إعادة الشحن المستقبلية في أي وقت. قد تكتمل دفعة بدأت بالفعل. تضيف كل دفعة بقيمة {price} مبلغ £5 إلى رصيد V7 للذكاء الاصطناعي وتشمل أي ضريبة قيمة مضافة مطبقة."
+    "You can disable future recharges at any time. An already-started payment may complete. Each {price} payment adds £5 of V7 AI balance and includes any applicable VAT.": "يمكنك إيقاف عمليات إعادة الشحن المستقبلية في أي وقت. قد تكتمل دفعة بدأت بالفعل. تضيف كل دفعة بقيمة {price} مبلغ £5 إلى رصيد V7 للذكاء الاصطناعي وتشمل أي ضريبة قيمة مضافة مطبقة.",
+    "{amount} of AI credit included each paid month": "{amount} من رصيد الذكاء الاصطناعي مشمول في كل شهر مدفوع",
+    "Unused included credit does not roll over and is used before purchased credit. Setup assistance is optional.": "الرصيد المشمول غير المستخدم لا يُرحَّل ويُستخدم قبل الرصيد المشترى. مساعدة الإعداد اختيارية.",
+    "After approval, a 14-day trial starts with a card on file. The trial includes £1 of free AI credit. The first subscription charge is taken when the trial ends unless you cancel.": "بعد الموافقة تبدأ تجربة لمدة 14 يومًا مع بطاقة مسجّلة. تشمل التجربة رصيد ذكاء اصطناعي مجاني بقيمة 1 جنيه إسترليني. تُخصم أول رسوم اشتراك عند انتهاء التجربة ما لم تُلغِ.",
+    "First paid month: {total}": "أول شهر مدفوع: {total}",
+    "First subscription year: {total}": "أول سنة اشتراك: {total}",
+    "Each paid month includes AI credit for the selected plan. Extra AI credit can be bought later if you need more than the included amount.": "كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي للخطة المختارة. يمكن شراء رصيد إضافي لاحقًا إذا احتجت أكثر من المشمول.",
+    "Your trial includes £1 of free AI credit. Paid replies pause when that credit runs out. Extra credit cannot be added during the trial.": "تشمل تجربتك رصيد ذكاء اصطناعي مجاني بقيمة 1 جنيه إسترليني. تتوقف الردود المدفوعة عند نفاد هذا الرصيد. لا يمكن إضافة رصيد إضافي أثناء التجربة.",
+    "Your current subscription keeps its existing billed price of {amount} per month.": "يحتفظ اشتراكك الحالي بسعر الفوترة الحالي البالغ {amount} شهريًا.",
+    "Start 14-day trial for {plan}": "بدء تجربة 14 يومًا لخطة {plan}",
+    "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "إذا احتجت أكثر من الرصيد الشهري المشمول، يمكنك إضافة 10 أو 25 أو 50 جنيهًا إسترلينيًا من الرصيد الإضافي كل شهر بسعر الباقة المدرج. تتوفر أيضًا عمليات شحن لمرة واحدة. الرصيد المشترى يُرحَّل.",
+    "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك. يمكن شراء رصيد إضافي إذا احتجت أكثر من المشمول.",
+    "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "تعتمد التكلفة على النموذج وكمية النص أو الصوت. كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك."
   }
 }

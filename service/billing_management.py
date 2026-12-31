@@ -13,7 +13,7 @@ import time
 from urllib.parse import urlencode
 
 from service import plan_catalog, subscriptions
-from service.plan_catalog import INTERVALS, PLANS, get_plan, price_pence
+from service.plan_catalog import INTERVALS, PLANS, accepted_price_pence, get_plan, price_pence
 
 PLAN_RANK = {plan_id: rank for rank, plan_id in enumerate(PLANS)}
 INTERVAL_RANK = {interval: rank for rank, interval in enumerate(INTERVALS)}
@@ -46,7 +46,7 @@ def _price(item):
 def _valid_price(price, plan, interval='month'):
     recurring = price.get('recurring') or {}
     return (price.get('currency') == 'gbp' and type(price.get('unit_amount')) is int
-            and price['unit_amount'] == price_pence(plan, interval)
+            and price['unit_amount'] in accepted_price_pence(plan, interval)
             and price.get('tax_behavior') == 'exclusive'
             and recurring.get('interval') == interval
             and recurring.get('interval_count', 1) == 1

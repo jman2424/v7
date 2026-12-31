@@ -45,6 +45,7 @@ SECURITY_TABLES = {
     'customer_message_limits', 'customer_message_counts',
     'usage_wallets', 'usage_wallet_payments', 'usage_wallet_reservations',
     'usage_wallet_entries', 'usage_checkout_requests',
+    'billing_included_credit', 'billing_included_grants',
     'ai_budget_settings','ai_budget_authorisations','ai_budget_recharges','ai_budget_work_tenants',
     'ai_budget_notifications','ai_budget_events','ai_budget_payment_costs',
     'ai_provider_funding_settings','ai_provider_health','ai_provider_cost_snapshots','ai_provider_limit_snapshots',

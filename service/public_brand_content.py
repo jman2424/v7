@@ -20,9 +20,9 @@ def _plan_prices() -> str:
 
 def _prepaid_processing() -> str:
     from service.plan_catalog import public_ai_credit_price_explanation
-    return ('AI processing credit is purchased separately. '
-            + public_ai_credit_price_explanation()
-            + ' No AI credit is included in the monthly subscription.')
+    from service.plan_catalog import public_included_credit_summary
+    return (public_included_credit_summary() + ' Extra AI processing credit can be purchased separately. '
+            + public_ai_credit_price_explanation())
 
 
 SETUP_GUIDE: Solution = {
@@ -93,10 +93,10 @@ ABOUT: Solution = {
         ]},
         {"heading": "How does it fit different business models?", "paragraphs": [
             "A retailer can configure product information and delivery policies. A service business can explain its services and collect enquiries. A multi-branch company can supply branch details and opening hours. Each business supplies its own facts and chooses customer actions that its team can fulfil.",
-            "Quotes, callbacks, consultation slots and other customer actions depend on configuration. Listing a service does not automatically connect a booking system, payment service or shop inventory. WhatsApp is included from Business and experimental phone calling is included in Scale. Both require a configured Meta or Twilio connection and your own business phone number; number rental and provider charges are separate.",
+            "Quotes, callbacks, consultation slots and other customer actions depend on configuration. Listing a service does not automatically connect a booking system, payment service or shop inventory. WhatsApp is included on every plan; email starts on Business; experimental phone calling is included in Scale. WhatsApp and phone require a configured Meta or Twilio connection and your own business phone number; number rental and provider charges are separate.",
         ]},
         {"heading": "What does the platform cost?", "paragraphs": [
-            _plan_prices() + ". Prices are in GBP, with final payable totals also displayed. Every plan includes the website agent; Business adds email and WhatsApp; Scale adds experimental phone calling. Messages are limited by prepaid AI credit rather than a fixed cap. " + _prepaid_processing() + " WhatsApp usage is measured by AI processing cost rather than a fixed number of messages. One-time assistance is an optional add-on, paid separately, and does not repeat with the monthly subscription.",
+            _plan_prices() + ". Prices are in GBP, with final payable totals also displayed. Every plan includes website chat and WhatsApp; Business adds email; Scale adds experimental phone calling. Messages are limited by available AI credit rather than a fixed cap. " + _prepaid_processing() + " WhatsApp usage is measured by AI processing cost rather than a fixed number of messages. One-time assistance is an optional add-on, paid separately, and does not repeat with the monthly subscription.",
             "Paid AI requests across website and WhatsApp pause when the available prepaid AI credit cannot safely cover a request or its cost is unknown; saved business knowledge remains available. Owners choose one-time prepaid top-ups; automatic recharge is off unless explicitly authorised and available on the platform; there are no automatic overage invoices. WhatsApp requires a configured provider connection. WhatsApp numbers are not included: number rental and WhatsApp provider charges are separate and are not covered by prepaid AI credit. Review the homepage comparison and final checkout totals before purchasing.",
         ]},
         {"heading": "What should a business test before launch?", "paragraphs": [

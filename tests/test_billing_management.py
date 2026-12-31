@@ -66,7 +66,7 @@ def test_active_change_is_reviewed_in_stripe_and_activated_only_after_paid_evide
     assert response.json['url'].startswith('https://billing.stripe.com/')
     calls = stripe.call_args_list
     price = next(call.args[2] for call in calls if call.args[1] == '/v1/prices')
-    assert price['unit_amount'] == 19900 and price['currency'] == 'gbp'
+    assert price['unit_amount'] == 17900 and price['currency'] == 'gbp'
     config = next(call.args[2] for call in calls if call.args[1] == '/v1/billing_portal/configurations')
     assert config['features[subscription_update][proration_behavior]'] == 'always_invoice'
     assert config['features[subscription_update][billing_cycle_anchor]'] == 'unchanged'

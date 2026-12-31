@@ -1,5 +1,5 @@
 """Public buying guidance grounded in V7's configured product and price catalogue."""
-from service.plan_catalog import SETUP_ASSISTANCE_PENCE, format_gbp, public_ai_credit_prices, public_plans
+from service.plan_catalog import SETUP_ASSISTANCE_PENCE, format_gbp, public_ai_credit_prices, public_included_credit_summary, public_plans
 from service.public_brand_content import _prepaid_processing
 from service.public_site_content import Solution
 
@@ -13,7 +13,7 @@ def _pricing_quick_answer() -> str:
     setup_gbp = SETUP_ASSISTANCE_PENCE // 100
     return (
         f"V7 Agents monthly plans are {plans}. "
-        f"No AI credit is included in the monthly subscription; prepaid AI top-ups start from {min_topup}, "
+        f"{public_included_credit_summary()} Extra prepaid AI top-ups start from {min_topup}, "
         f"and optional one-time setup assistance is £{setup_gbp}."
     )
 
@@ -24,9 +24,9 @@ def public_pricing() -> Solution:
         'description': 'Compare V7 Agents Starter, Business and Scale plans in GBP, optional one-time setup help, separate prepaid AI credit and WhatsApp provider costs.',
         'label': 'Pricing',
         'h1': 'V7 Agents pricing, with every cost explained',
-        'intro': 'Compare the platform subscription, optional one-time assistance and separate AI processing costs before choosing a plan. Every plan includes the website agent. Business adds email and WhatsApp. Scale adds experimental phone calling. The plans also differ in locations, team size and service level.',
+        'intro': 'Compare the platform subscription, included AI credit, optional one-time assistance and extra AI processing costs before choosing a plan. Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. The plans also differ in locations, team size and service level.',
         'quick_answer': _pricing_quick_answer(),
-        'audience': 'GBP pricing for businesses choosing an AI sales assistant. No AI credit is included in the subscription.',
+        'audience': 'GBP pricing for businesses choosing an AI sales assistant. Each plan includes monthly AI credit, and a 14-day trial includes £1 of free AI credit.',
         'sections': [
             {'heading': 'Which plan should you choose?', 'paragraphs': [
                 'Start with the comparison above: count the branches or service areas you need to configure and the staff who need workspace access, then check which customer channels are included. The business owner is separate from the staff allowance. A higher plan does not automatically connect a shop, booking system or other external service.',
@@ -38,7 +38,7 @@ def public_pricing() -> Solution:
                 'Your workspace shows available models, their prices, the usage ledger and the remaining balance. Paid model requests pause when credit cannot safely cover the next request or its cost is unknown. Saved business knowledge remains available. Purchased credit carries forward; automatic recharge is optional and requires explicit authorisation and platform availability; no automatic overage charge is made.',
             ]},
             {'heading': 'What is separate from the monthly plan?', 'paragraphs': [
-                'One-time assistance is an optional add-on shown separately from the monthly subscription. AI processing is funded separately with prepaid credit. WhatsApp needs a suitable business number and a configured provider connection; number rental and Meta or provider messaging fees are additional costs outside V7 credit.',
+                'One-time assistance is an optional add-on shown separately from the monthly subscription. Each paid month includes AI credit; extra processing credit can be bought separately. WhatsApp needs a suitable business number and a configured provider connection; number rental and Meta or provider messaging fees are additional costs outside V7 credit.',
                 'If you need access to customer orders, stock, a payment provider or an external booking system, discuss the specific integration and permissions before buying. Importing public website information does not connect private customer records or enable every business action.',
             ]},
             {'heading': 'Can you change or cancel a subscription?', 'paragraphs': [

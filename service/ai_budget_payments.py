@@ -214,6 +214,9 @@ def reserve_recharge(tenant):
     if not preview['recharge_enabled'] or preview['blocked_reason']:
         return None
     budget.require_eligible(tenant)
+    from service.included_credit import purchases_blocked
+    if purchases_blocked(tenant):
+        return None
     from service.ai_provider_funding import health
     if health(tenant)['status'] in {'funding_exhausted','usage_limit'}:
         return None

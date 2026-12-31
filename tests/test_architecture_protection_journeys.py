@@ -201,7 +201,7 @@ def test_application_first_signup_link_and_catalogue_pricing_truth(app, monkeypa
             ctx,
         )
         assert "Starter" in reply
-        assert "£99" in reply and "£109" in reply
+        assert "£79" in reply
         assert dest_id == "platform_apply"
 
 

@@ -22,7 +22,7 @@ and inspected catalogue values, not fixed strings in the routing logic.
 
 | Customer | Result |
 | --- | --- |
-| what are the meberhips | Starter £99, Business £199, Scale £349 per month. |
+| what are the meberhips | Starter £79, Business £179, Scale £329 per month. |
 | monthly subscriptions | The same three monthly prices, without setup or credits. |
 | what's included in each? | Starter has website chat, one location, two staff and basic analytics. Business adds email and WhatsApp with five locations, five staff and advanced analytics. Scale includes experimental phone with 15 locations, 15 staff and advanced analytics. |
 | where do I buy it? | Apply for free first. After approval, sign in and choose a plan in Subscription. [Apply for V7](https://vertex-seven.com/console/?apply=1) |

@@ -109,7 +109,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Channel expansion",
-                    "v7": f"Website chat on Starter (£{starter}/month), adding email, WhatsApp and staff chat takeover on Business (£{business}/month) and experimental phone with team-number or browser handover on Scale (£{scale}/month).",
+                    "v7": f"Website chat and WhatsApp on Starter (£{starter}/month), adding email and staff chat takeover on Business (£{business}/month) and experimental phone with team-number or browser handover on Scale (£{scale}/month).",
                     "alternative": "Many live chat tools focus on browser chat first and charge extra modules or seats for omnichannel queues.",
                 },
                 {
@@ -129,7 +129,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 {
                     "heading": "How the cost models compare",
                     "paragraphs": [
-                        f"V7 Agents uses transparent GBP tiers: Starter is £{starter}/month for website chat (1 location, 2 staff accounts), Business is £{business}/month adding email and WhatsApp (5 locations, 5 staff accounts), and Scale is £{scale}/month adding experimental phone calling (15 locations, 15 staff accounts). AI processing credit is purchased separately in prepaid packs from {min_topup}, and optional one-time setup assistance is £{setup_gbp}.",
+                        f"V7 Agents uses transparent GBP tiers: Starter is £{starter}/month for website chat (1 location, 2 staff accounts), Business is £{business}/month adding email and WhatsApp (5 locations, 5 staff accounts), and Scale is £{scale}/month adding experimental phone calling (15 locations, 15 staff accounts). Each paid month includes AI credit, a 14-day trial includes £1 of free AI credit, extra packs start from {min_topup}, and optional one-time setup assistance is £{setup_gbp}.",
                         "Traditional live chat software varies widely by vendor, so we do not quote competitor list prices here. The larger economic factor is usually seat count multiplied by operator hours: software licence fees sit alongside the staff time spent watching an open chat queue rather than fulfilling orders or speaking with confirmed leads.",
                     ],
                 },
@@ -220,7 +220,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Multi-channel readiness",
-                    "v7": f"Website chat on every plan, email, WhatsApp and staff chat takeover from Business (£{business}/month), and experimental phone with handover on Scale (£{scale}/month).",
+                    "v7": f"Website chat and WhatsApp on every plan, email and staff chat takeover from Business (£{business}/month), and experimental phone with handover on Scale (£{scale}/month).",
                     "alternative": "Commonly limited to a single web embed, requiring separate tools for email, WhatsApp, or voice.",
                 },
             ],
@@ -242,7 +242,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 {
                     "heading": "Visible token economics instead of hidden caps",
                     "paragraphs": [
-                        f"V7 separates the platform subscription ({plan_band}) from AI processing credit, which is purchased upfront in packs from {min_topup} with no AI credit silently rolled into the subscription fee. Your workspace displays available models, token rates, and usage history so you can see how conversation length and model choice affect spend.",
+                        f"V7 includes AI credit with each paid month of the platform subscription ({plan_band}): £10 on Starter and Business, £20 on Scale. Unused included credit does not roll over. Extra processing credit can be purchased in packs from {min_topup}. Your workspace displays available models, token rates, and usage history so you can see how conversation length and model choice affect spend.",
                         "If prepaid credit cannot cover the next paid request, paid model calls pause automatically while saved business knowledge remains available. Automatic recharge is off unless explicitly authorised, eliminating surprise end-of-month overage charges.",
                     ],
                 },

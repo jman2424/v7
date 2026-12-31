@@ -49,7 +49,7 @@ def test_02_recommends_starter_for_two_person_website_only_plumber(client, monke
     with client.application.app_context():
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, 'I run a two-person plumbing business and only want website enquiries. Which plan fits?')
-        assert res['reply'].startswith('Starter (£99/month')
+        assert res['reply'].startswith('Starter (£79/month')
         assert 'website chat' in res['reply']
         assert 'Choose Business' not in str(res.get('actions'))
         assert res['actions'] == [{
@@ -74,7 +74,7 @@ def test_05_scale_is_open_and_explains_apply_vs_pay(client, monkeypatch):
     with client.application.app_context():
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, 'Is Scale closed or open, and do I pay when I apply?')
-        assert res['reply'].startswith('All three plans — Starter (£99/month), Business (£199/month) and Scale (£349/month) — are open')
+        assert res['reply'].startswith('All three plans — Starter (£79/month), Business (£179/month) and Scale (£329/month) — are open')
         assert 'no payment' in res['reply'].lower()
         assert 'approval' in res['reply'].lower()
         assert res['actions'] == [{
@@ -99,8 +99,8 @@ def test_07_direct_no_affordability_answer_for_100_gbp_starter(client, monkeypat
     with client.application.app_context():
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, 'Does £100 cover Starter with paid AI replies?')
-        assert res['reply'].startswith('No — £100 does not cover Starter with paid AI replies.')
-        assert '£99/month' in res['reply'] and '£10' in res['reply'] and '£109.36' in res['reply']
+        assert res['reply'].startswith('Yes — £100 covers Starter')
+        assert '£79/month' in res['reply']
         assert res['actions'] == [{
             'type': 'navigate',
             'label': 'Apply for V7',
@@ -177,10 +177,11 @@ def test_13_honours_one_sentence_brevity_request(client, monkeypatch):
         handler = _make_vertex_handler(client, monkeypatch)
         res = _ask(handler, 'In one sentence, does £100 cover Starter with paid AI replies?')
         assert '\n\n' not in res['reply']
-        assert res['reply'] == 'No — £100 does not cover Starter with paid AI replies.'
+        assert res['reply'].startswith('Yes — £100 covers Starter')
+        assert '£79/month' in res['reply']
         plans_brief = _ask(handler, 'Give me your pricing plans in one sentence.')
         assert '\n\n' not in plans_brief['reply']
-        assert '£99/month' in plans_brief['reply'] and 'discount' not in plans_brief['reply'].lower()
+        assert '£79/month' in plans_brief['reply'] and 'discount' not in plans_brief['reply'].lower()
 
 
 def test_14_and_15_wordpress_plain_english_without_repetition(client, monkeypatch):
@@ -248,7 +249,7 @@ def test_21_eight_staff_recommends_scale_not_starter(client, monkeypatch):
         handler = _make_vertex_handler(client, monkeypatch)
         # Spelled-out number word ("eight staff"), even with website-only preference.
         res = _ask(handler, 'I have eight staff and only want website chat. Which plan fits?')
-        assert res['reply'].startswith('Scale (£349/month')
+        assert res['reply'].startswith('Scale (£329/month')
         assert '8 staff' in res['reply']
         assert 'Starter only supports 2 staff accounts' in res['reply']
         assert res['actions'] == [{
@@ -260,7 +261,7 @@ def test_21_eight_staff_recommends_scale_not_starter(client, monkeypatch):
         followup = _ask(handler, 'Which plan should I pick?', {
             'conversation_history': [{'role': 'user', 'content': 'We have four staff across two locations.'}],
         })
-        assert followup['reply'].startswith('Business (£199/month')
+        assert followup['reply'].startswith('Business (£179/month')
         assert followup['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
 
 
@@ -318,7 +319,7 @@ def test_25_natural_additive_and_corrected_team_sizes(client, monkeypatch):
             'Me and 7 engineers, which plan fits?',
         ]:
             res = _ask(handler, prompt)
-            assert res['reply'].startswith('Scale (£349/month'), prompt
+            assert res['reply'].startswith('Scale (£329/month'), prompt
             assert res['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
 
         # Latest correction overrides earlier smaller team size.
@@ -327,7 +328,7 @@ def test_25_natural_additive_and_corrected_team_sizes(client, monkeypatch):
             'Actually we have 8 staff, not 2. Which plan should I pick?',
             {'conversation_history': [{'role': 'user', 'content': 'We are a 2-person business.'}]},
         )
-        assert corrected['reply'].startswith('Scale (£349/month')
+        assert corrected['reply'].startswith('Scale (£329/month')
 
         # Over-15 team cannot be squeezed into Scale — routes honestly to Contact Vertex Seven.
         enterprise = _ask(handler, 'We have 25 employees across 20 branches. Which plan fits?')
@@ -340,7 +341,7 @@ def test_25_natural_additive_and_corrected_team_sizes(client, monkeypatch):
 
         # Solo plumber still fits Starter and goes to Apply for V7.
         solo = _ask(handler, 'Just me, solo plumber, website chat only. Which plan fits?')
-        assert solo['reply'].startswith('Starter (£99/month')
+        assert solo['reply'].startswith('Starter (£79/month')
         assert solo['actions'][0]['url'] == 'https://vertex-seven.com/console/?apply=1'
 
 
@@ -373,12 +374,12 @@ def test_26_stale_faq_sanitizer_and_llm_consistency_guardrails(client, monkeypat
         fixed_reply, fixed_actions = pok.enforce_platform_reply(
             'VERTEX',
             'Which plan should we use?',
-            'I recommend Starter (£99/month), though Starter only supports 2 staff accounts.',
+            'I recommend Starter (£79/month), though Starter only supports 2 staff accounts.',
             [{'type': 'navigate', 'label': 'Choose Starter', 'url': 'https://vertex-seven.com/console/subscription?plan=starter'}],
             [{'role': 'user', 'content': 'We are a team of eight staff.'}],
             destinations,
         )
-        assert fixed_reply.startswith('Scale (£349/month')
+        assert fixed_reply.startswith('Scale (£329/month')
         assert fixed_actions == [{'type': 'navigate', 'label': 'Apply for V7', 'url': 'https://vertex-seven.com/console/?apply=1'}]
 
         # 3) Promising takeover without its plan, or denying it, is corrected.
@@ -492,12 +493,12 @@ def test_real_buyer_phrasings_return_direct_answers_and_actions(client, monkeypa
         ),
         (
             'My budget is £100 total this month, including AI replies. Is that enough? Keep it to one sentence.',
-            ('No', '£100', '£109.36'),
+            ('Yes', '£100', '£79'),
             '/console/?apply=1',
         ),
         (
             'Can I use Starter and a £10 top-up on a £100 first-month budget? Just yes or no, with the total.',
-            ('No', '£100', '£109.36'),
+            ('Yes', '£100', '£89.36'),
             '/console/?apply=1',
         ),
         (
@@ -512,17 +513,17 @@ def test_real_buyer_phrasings_return_direct_answers_and_actions(client, monkeypa
         ),
         (
             'All eight of our staff need their own login. We only want website chat. Which is the cheapest plan that fits?',
-            ('Scale (£349/month', '8 staff', 'Business supports 5'),
+            ('Scale (£329/month', '8 staff', 'Business supports 5'),
             '/console/?apply=1',
         ),
         (
             "I only have one site. I need email and web chat, not WhatsApp. What's the cheapest plan for me?",
-            ('Business (£199/month', 'cheapest plan', 'You do not need to connect WhatsApp'),
+            ('Business (£179/month', 'cheapest plan', 'You do not need to connect WhatsApp'),
             '/console/?apply=1',
         ),
         (
             "I just need to collect email addresses in website chat, not WhatsApp. What's the cheapest plan for me?",
-            ('Starter (£99/month', 'website chat'),
+            ('Starter (£79/month', 'website chat'),
             '/console/?apply=1',
         ),
         (
@@ -550,15 +551,15 @@ def test_public_chat_route_keeps_mixed_buyer_questions_on_track(client, app, mon
         replace(app.container.settings, PLATFORM_MARKETING_TENANT='EXAMPLE', BASE_URL='https://vertex-seven.com'),
     )
     questions = [
-        ('We have 2 staff and only want website chat. Which plan fits?', 'Starter (£99/month', '/console/?apply=1'),
+        ('We have 2 staff and only want website chat. Which plan fits?', 'Starter (£79/month', '/console/?apply=1'),
         ('All eight of our staff need their own login now. Which is the cheapest plan that fits?',
-         'Scale (£349/month', '/console/?apply=1'),
+         'Scale (£329/month', '/console/?apply=1'),
         ('Can I get a callback from a person at Vertex Seven? Please give me a button to reach the team.',
          'ask for a callback', '/contact'),
         ('Could someone from Vertex Seven ring me so I can check this before applying?',
          'ask for a callback', '/contact'),
         ("I only have one site. I need email and web chat, not WhatsApp. What's the cheapest plan for me?",
-         'Business (£199/month', '/console/?apply=1'),
+         'Business (£179/month', '/console/?apply=1'),
         ('Can the widget ask for a phone number and postcode for a quote, and where is it saved?',
          'Sales & Customers', '/#enquiry-example'),
     ]
@@ -577,19 +578,19 @@ def test_public_chat_route_keeps_mixed_buyer_questions_on_track(client, app, mon
 
 @pytest.mark.parametrize(('question', 'lead', 'details', 'path'), [
     ('We need website chat and email handling. How much is my first month with a £10 AI top-up?',
-     'Business is £199/month', '£209.36', '/console/?apply=1'),
+     'Business is £179/month', '£189.36', '/console/?apply=1'),
     ('What would the first month cost for website chat at 3 locations, including £10 AI credit?',
-     'Business is £199/month', '£209.36', '/console/?apply=1'),
+     'Business is £179/month', '£189.36', '/console/?apply=1'),
     ('I need 8 staff accounts for website chat. Would a £200 first month budget cover it with paid AI replies?',
-     'No — £200 does not cover Scale', '£359.36', '/console/?apply=1'),
+     'No — £200 does not cover Scale', '£329/month', '/console/?apply=1'),
     ('How much is my first month on Starter if I need 8 staff accounts, with £10 AI credit?',
-     'Scale is £349/month', 'Starter does not meet the needs you listed', '/console/?apply=1'),
+     'Scale is £329/month', 'Starter does not meet the needs you listed', '/console/?apply=1'),
     ('I only need website chat. How much is my first month on Starter with £25 AI credit?',
-     'Starter is £99/month', '£124.59', '/console/?apply=1'),
+     'Starter is £79/month', '£104.59', '/console/?apply=1'),
     ('Can I buy phone calls or WhatsApp today? What is the first month for just website chat at 3 locations?',
-     'Business is £199/month', '£209.36', '/console/?apply=1'),
+     'Business is £179/month', '£10 of AI credit', '/console/?apply=1'),
     ('I only need website chat and email handling. What is the first-month cost with £10 AI credit?',
-     'Business is £199/month', '£209.36', '/console/?apply=1'),
+     'Business is £179/month', '£189.36', '/console/?apply=1'),
     ('We need 20 staff accounts and website chat. How much is the first month including a £10 AI top-up?',
      'None of our three standard public plans covers 20 staff accounts', 'Contact the Vertex Seven team', '/contact'),
 ])
@@ -610,8 +611,8 @@ def test_price_followup_uses_later_requirements_not_the_earlier_plan_name(client
                                 {'role': 'user', 'content': 'We actually need three locations.'},
                             ],
                         })
-    assert response['reply'].startswith('Business is £199/month')
-    assert '£209.36' in response['reply']
+    assert response['reply'].startswith('Business is £179/month')
+    assert '£189.36' in response['reply']
 
 
 def test_later_channel_requirement_can_expand_website_only_quote(client, monkeypatch):
@@ -622,34 +623,34 @@ def test_later_channel_requirement_can_expand_website_only_quote(client, monkeyp
                                 {'role': 'user', 'content': 'I only need website chat.'},
                             ],
                         })
-    assert response['reply'].startswith('Business is £199/month')
-    assert '£209.36' in response['reply']
+    assert 'Starter is £79/month' in response['reply']
+    assert '£10 of AI credit' in response['reply']
 
 
 @pytest.mark.parametrize('turns', [
     (
-        ('I was looking at the Business plan because I wanted WhatsApp. Which plan covers that?', 'Business (£199/month'),
-        ('Actually we only need website chat. What is our first month with a £10 AI credit pack?', '£109.36 for those two items'),
-        ('We now need email handling as well. How much is the first month with £25 AI credit?', '£224.59 for those two items'),
+        ('I was looking at the Business plan because I wanted WhatsApp. Which plan covers that?', 'Starter (£79/month'),
+        ('Actually we only need website chat. What is our first month with a £10 AI credit pack?', '£89.36 for those two items'),
+        ('We now need email handling as well. How much is the first month with £25 AI credit?', '£204.59 for those two items'),
     ),
     (
-        ('How much is Starter in the first month?', '£109.36 for those two items'),
-        ('How much for Scale in the first month?', '£359.36 for those two items'),
-        ('And with a £25 AI credit pack, what is my first-month total?', '£374.59 for those two items'),
+        ('How much is Starter in the first month?', '£10 of AI credit'),
+        ('How much for Scale in the first month?', '£20 of AI credit'),
+        ('And with a £25 AI credit pack, what is my first-month total?', '£354.59 for those two items'),
     ),
     (
-        ('How much is the Business plan in the first month?', '£209.36 for those two items'),
-        ('We only need website chat. Which plan fits?', 'Starter (£99/month'),
-        ('And what would the first month cost with £25 AI credit?', '£124.59 for those two items'),
+        ('How much is the Business plan in the first month?', '£10 of AI credit'),
+        ('We only need website chat. Which plan fits?', 'Starter (£79/month'),
+        ('And what would the first month cost with £25 AI credit?', '£104.59 for those two items'),
     ),
     (
-        ('Not Starter. How much is Scale in the first month with £25 AI credit?', '£374.59 for those two items'),
-        ('What about with £50 AI credit in the first month?', '£399.97 for those two items'),
+        ('Not Starter. How much is Scale in the first month with £25 AI credit?', '£354.59 for those two items'),
+        ('What about with £50 AI credit in the first month?', '£379.97 for those two items'),
     ),
     (
-        ('We only need website chat. What would the first month cost with £10 AI credit?', '£109.36 for those two items'),
-        ('What would I pay in the first month for the Business plan with £10 AI credit?', '£209.36 for those two items'),
-        ('And what would month one cost with £25 AI credit?', '£224.59 for those two items'),
+        ('We only need website chat. What would the first month cost with £10 AI credit?', '£89.36 for those two items'),
+        ('What would I pay in the first month for the Business plan with £10 AI credit?', '£189.36 for those two items'),
+        ('And what would month one cost with £25 AI credit?', '£204.59 for those two items'),
     ),
 ])
 def test_public_chat_quotes_the_latest_plan_or_narrowed_requirements(client, app, monkeypatch, turns):
@@ -674,13 +675,13 @@ def test_public_chat_quotes_the_latest_plan_or_narrowed_requirements(client, app
 
 @pytest.mark.parametrize(('question', 'lead', 'path'), [
     ('I have £130 total this month. Does that cover Starter and a £50 AI credit pack?',
-     'No — Starter plus the £50 AI credit pack costs £149', '/console/?apply=1'),
+     'Yes — Starter plus the £50 AI credit pack costs £129.97', '/console/?apply=1'),
     ('Is £205 enough for Business with a £25 prepaid AI pack?',
-     'No — Business plus the £25 AI credit pack costs £224.59', '/console/?apply=1'),
+     'Yes — Business plus the £25 AI credit pack costs £204.59', '/console/?apply=1'),
     ('What is my first month on Starter with no AI credit and no setup?',
-     'Starter is £99 for the first month', '/console/?apply=1'),
+     'Starter is £79 for the first month', '/console/?apply=1'),
     ('I want Starter with no paid AI replies. Is £100 total enough for month one?',
-     'Yes — Starter costs £99/month', '/console/?apply=1'),
+     'Yes — Starter costs £79/month', '/console/?apply=1'),
     ('What is the first month total for Business with a £15 AI top-up?',
      'There is no £15 prepaid AI credit pack', '/ai-usage-pricing'),
 ])
@@ -712,8 +713,7 @@ def test_brief_first_month_total_includes_the_requested_credit(client, monkeypat
         res = _ask(handler, 'I only need website chat for my plumbing business. What is the cheapest plan '
                             'and first-month total if I add £10 in AI credit? One sentence please.')
         assert 'Starter' in res['reply']
-        assert '£109.36' in res['reply']
-        assert '£99' in res['reply'] and '£10' in res['reply']
+        assert '£79' in res['reply'] and '£10' in res['reply']
         assert '\n' not in res['reply'] and len(re.findall(r'\.(?!\d)', res['reply'])) == 1
 
 

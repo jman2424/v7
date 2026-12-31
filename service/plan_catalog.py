@@ -100,21 +100,24 @@ def public_ai_credit_price_explanation():
 PLANS = {
     'starter': {
         'id': 'starter', 'name': 'Starter', 'audience': 'Small businesses',
-        'monthly_pence': 9900, 'annual_pence': 99000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
+        'monthly_pence': 7900, 'annual_pence': 79000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
         'message_usage_model': 'ai_cost', 'ai_credit_model': 'prepaid', 'usage_billing_mode': 'prepaid',
         'website_conversations': 300, 'whatsapp_messages': 500,
-        'ai_budget_pence': 0, 'locations': 1, 'staff': 2, 'staff_accounts': 2,
+        'ai_budget_pence': 0, 'included_ai_credit_pence': 1000,
+        'locations': 1, 'staff': 2, 'staff_accounts': 2,
         'analytics': 'Basic', 'api_access': 'Basic', 'onboarding': 'Self-service',
-        'staff_takeover': False, 'channels': ('web',), 'channel_summary': 'Website chat',
-        'requires_business_number': False,
-        'business_number_note': 'No business phone number required.',
+        'staff_takeover': False, 'channels': ('web', 'whatsapp'),
+        'channel_summary': 'Website chat and WhatsApp',
+        'requires_business_number': True,
+        'business_number_note': 'Requires your own business phone number for WhatsApp (not included).',
     },
     'business': {
         'id': 'business', 'name': 'Business', 'audience': 'Growing businesses',
-        'monthly_pence': 19900, 'annual_pence': 199000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
+        'monthly_pence': 17900, 'annual_pence': 179000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
         'message_usage_model': 'ai_cost', 'ai_credit_model': 'prepaid', 'usage_billing_mode': 'prepaid',
         'website_conversations': 1000, 'whatsapp_messages': 2000,
-        'ai_budget_pence': 0, 'locations': 5, 'staff': 5, 'staff_accounts': 5,
+        'ai_budget_pence': 0, 'included_ai_credit_pence': 1000,
+        'locations': 5, 'staff': 5, 'staff_accounts': 5,
         'analytics': 'Advanced', 'api_access': 'Standard', 'onboarding': 'Assisted',
         'staff_takeover': True,
         'channels': ('web', 'email', 'whatsapp'), 'channel_summary': 'Website chat, email and WhatsApp',
@@ -123,10 +126,11 @@ PLANS = {
     },
     'scale': {
         'purchasable': True, 'id': 'scale', 'name': 'Scale', 'audience': 'Busy businesses',
-        'monthly_pence': 34900, 'annual_pence': 349000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
+        'monthly_pence': 32900, 'annual_pence': 329000, 'setup_pence': SETUP_ASSISTANCE_PENCE,
         'message_usage_model': 'ai_cost', 'ai_credit_model': 'prepaid', 'usage_billing_mode': 'prepaid',
         'website_conversations': 3000, 'whatsapp_messages': 5000,
-        'ai_budget_pence': 0, 'locations': 15, 'staff': 15, 'staff_accounts': 15,
+        'ai_budget_pence': 0, 'included_ai_credit_pence': 2000,
+        'locations': 15, 'staff': 15, 'staff_accounts': 15,
         'analytics': 'Advanced', 'api_access': 'Standard', 'onboarding': 'Self-service',
         'staff_takeover': True, 'channels': ('web', 'email', 'whatsapp', 'phone'),
         'channel_summary': 'Website chat, email, WhatsApp and phone (experimental)',
@@ -139,14 +143,25 @@ PLANS = {
 def get_plan(plan_id):
     if not isinstance(plan_id, str) or plan_id not in PLANS:
         raise ValueError('invalid_subscription_plan')
-    return {**PLANS[plan_id], 'purchasable': PLANS[plan_id].get('purchasable', True), 'website_conversations_enforced': False,
-            'whatsapp_messages_enforced': False}
+    plan = PLANS[plan_id]
+    return {**plan, 'purchasable': plan.get('purchasable', True), 'website_conversations_enforced': False,
+            'whatsapp_messages_enforced': False, 'included_ai_credit_pence': included_ai_credit_pence(plan),
+            'trial_days': TRIAL_DAYS, 'trial_ai_credit_pence': TRIAL_AI_CREDIT_PENCE}
 
 
 def require_purchasable(plan):
     if not plan['purchasable']:
         raise ValueError('plan_coming_soon')
 
+
+# 14-day trial after business approval. Card is collected at Checkout; the first
+# charge happens when the trial ends unless the customer cancels.
+TRIAL_DAYS = 14
+TRIAL_AI_CREDIT_PENCE = 100
+# Checkout metadata version. Older open sessions are expired and replaced.
+CHECKOUT_BILLING_VERSION = 'tiered_v2'
+# Previous public monthly prices, kept so existing Stripe contracts still verify.
+HISTORICAL_MONTHLY_PENCE = {'starter': 9900, 'business': 19900, 'scale': 34900}
 
 # Stripe recurring intervals. Yearly is paid up front; allowances stay monthly.
 INTERVALS = ('month', 'year')
@@ -167,11 +182,48 @@ def price_pence(plan, interval):
     return plan['monthly_pence'] if interval == 'month' else plan['annual_pence']
 
 
+def accepted_price_pence(plan, interval):
+    """Current catalog prices plus the previous public prices for existing contracts."""
+    current = price_pence(plan, interval)
+    historical = HISTORICAL_MONTHLY_PENCE.get(plan.get('id'))
+    if historical is None:
+        return {current}
+    previous = historical if interval == 'month' else historical * 10
+    return {current, previous}
+
+
+def included_ai_credit_pence(plan):
+    """Monthly included AI credit for a paid plan period, in pence."""
+    if not isinstance(plan, dict):
+        return 0
+    value = plan.get('included_ai_credit_pence')
+    if type(value) is int and value > 0:
+        return value
+    stored = PLANS.get(plan.get('id'), {})
+    value = stored.get('included_ai_credit_pence', 0)
+    return value if type(value) is int and value > 0 else 0
+
+
 def includes_channel(plan, channel):
     """A business without a tiered plan keeps its existing channel access."""
     if not isinstance(plan, dict):
         return True
     return channel in plan.get('channels', PLANS.get(plan.get('id'), {}).get('channels', ()))
+
+
+def public_included_credit_summary():
+    """Public wording for included credit, trial credit and extra packs."""
+    starter = format_gbp(PLANS['starter']['included_ai_credit_pence'])
+    business = format_gbp(PLANS['business']['included_ai_credit_pence'])
+    scale = format_gbp(PLANS['scale']['included_ai_credit_pence'])
+    trial = format_gbp(TRIAL_AI_CREDIT_PENCE)
+    return (
+        f'Starter and Business include {starter} of AI credit each paid month; Scale includes {scale}. '
+        f'Included credit is used before purchased credit and unused included credit does not roll over. '
+        f'After business approval, a {TRIAL_DAYS}-day trial includes {trial} of free AI credit. '
+        'A card is required to start the trial. The first subscription charge is taken when the trial ends unless you cancel. '
+        'Further AI credit can be bought at the listed pack prices.'
+    )
 
 
 def public_plans():

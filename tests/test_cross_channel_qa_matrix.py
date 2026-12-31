@@ -650,7 +650,7 @@ def test_email_parity_probe_verified_facts_control(qa_env):
 
     platform_email = qa_env.email_probe("EXAMPLE", subject="Pricing", body="What are the subscription prices?")
     assert platform_email["state"] == "completed", platform_email
-    assert "Starter £99" in platform_email["sent_text"] and "Business £199" in platform_email["sent_text"]
+    assert "Starter £79" in platform_email["sent_text"] and "Business £179" in platform_email["sent_text"]
     assert EMAIL_NOTICE in platform_email["sent_text"]
 
 

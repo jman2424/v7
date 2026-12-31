@@ -59,8 +59,8 @@ def test_provider_metadata_cannot_upgrade_plan_or_activate_without_confirmation(
     metadata['plan_id']='starter'
     subscriptions.sync_subscription('sub_tier')
     assert subscriptions.plan_state('EXAMPLE')['active_plan']=='starter'
-    # WhatsApp & Calls is a Scale channel; a lower tier cannot switch it on.
-    assert not subscriptions.whatsapp_enabled('EXAMPLE')
+    # WhatsApp is included on Starter; a paused channel cannot switch it on.
+    assert subscriptions.whatsapp_enabled('EXAMPLE')
     with subscriptions.connection('EXAMPLE') as db:
         db.execute("UPDATE billing_plan_state SET active_plan='scale' WHERE tenant='EXAMPLE'")
     assert subscriptions.whatsapp_enabled('EXAMPLE')

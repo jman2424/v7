@@ -346,8 +346,9 @@ def _format_plan_summary_lines() -> list[str]:
         "You receive the credit amount and pay the listed pack price. Each listed price is higher than the credit received "
         "because it is the complete charge for that pack, including the cost of taking the payment. Every customer pays the same "
         "price whichever card they use, and nothing extra is added at checkout. "
-        "No AI credit is included in the monthly subscription; paid requests pause when balance cannot "
-        "cover the next call; automatic recharge is off unless explicitly authorised and available."
+        "Starter and Business include £10 of AI credit each paid month; Scale includes £20. "
+        "Unused included credit does not roll over. A 14-day trial includes £1 of free AI credit. "
+        "Paid requests pause when balance cannot cover the next call; automatic recharge is off unless explicitly authorised and available."
     )
     return lines
 
@@ -575,9 +576,9 @@ def _build_product_node(
                 f"{plan['name']} monthly subscription. Channels: {plan['channel_summary']}. "
                 f"Separate optional one-time assistance £{setup_pence / 100:.0f}{tax_description} "
                 "WhatsApp numbers and separate provider charges are not included. "
-                "AI processing credit is purchased separately and shared across website and WhatsApp; "
-                "paid AI pauses without available credit. Automatic recharge is off unless explicitly "
-                "authorised and available."
+                f"Includes £{int(plan.get('included_ai_credit_pence') or 0) / 100:.0f} of AI credit each paid month, "
+                "shared across website and WhatsApp; paid AI pauses without available credit. "
+                "Automatic recharge is off unless explicitly authorised and available."
             ),
             "priceSpecification": {
                 "@type": "UnitPriceSpecification",
@@ -601,10 +602,10 @@ def _build_product_node(
         "name": "V7 Agents monthly subscription plans",
         "description": (
             "Starter, Business and Scale monthly plans for a business-aware AI sales agent. "
-            "Website chat is in every plan; Business adds email and WhatsApp; Scale adds "
-            "experimental phone calling. Each plan has a separate optional one-time assistance fee. "
-            "AI processing credit is purchased separately; no AI credit is included in the "
-            "subscription, and messages are limited by that credit rather than a fixed cap. "
+            "Website chat and WhatsApp are in every plan; Business adds email; Scale adds "
+            "experimental phone calling. Each plan includes AI credit each paid month, and a "
+            "14-day trial after approval includes £1 of free AI credit. Each plan has a separate "
+            "optional one-time assistance fee. Messages are limited by available AI credit rather than a fixed cap. "
             + tax_summary
             + "WhatsApp requires a configured provider connection and your own business phone "
             "number (as does experimental phone calling). Phone numbers and separate provider "
