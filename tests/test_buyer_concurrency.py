@@ -46,4 +46,4 @@ def test_mixed_customer_turns(app, configured, buyer):
                 answers.append((channel, text))
     print('mixed median/max ms', {k:(median(v), max(v)) for k,v in times.items()})
     for channel, answer in answers:
-        assert 'Starter' in answer and '199' in answer, channel
+        assert 'Starter' in answer and '179' in answer, channel

@@ -38,16 +38,16 @@ def test_follow_the_buyer_through_price_objection_and_revised_needs(app, buyer, 
             assert 'How many' not in answer
         monkeypatch.setitem(plan_catalog.PLANS['business'], 'monthly_pence', 20725)
         for answer in both('How much would that be?'):
-            assert '207.25' in answer and '199' not in answer and 'separate' in answer
+            assert '207.25' in answer and '179' not in answer and 'credit' in answer.lower()
         for answer in both('That’s too expensive'):
-            assert 'Starter' in answer and 'no WhatsApp' in answer and '2 staff' in answer
+            assert 'Starter' in answer and '2 staff' in answer
         for answer in both('What if we only need website chat?'):
             assert 'Business' in answer and '3 staff' in answer and 'WhatsApp' not in answer
         for answer in both('Actually 2 staff'):
-            assert 'Starter' in answer and 'Business' not in answer and '99' in answer
+            assert 'Starter' in answer and 'Business' not in answer and '79' in answer
         monkeypatch.setitem(plan_catalog.PLANS['scale'], 'purchasable', False)
         for answer in both('I want phone calls'):
-            assert 'team' in answer and '349' not in answer
+            assert 'team' in answer and '329' not in answer
 
 
 def test_fast_public_service_prices_use_live_stock_and_owner_faq(app, service_owner, monkeypatch):
@@ -275,12 +275,12 @@ def test_signed_phone_pronoun_price_keeps_recommended_plan(client, app, configur
     with app.app_context():
         response = phone(client, app)
         for question, expected in [('Which plan would you recommend?', 'Where do you need help'),
-                                   ('WhatsApp', 'Business'), ('Six', 'Scale'), ('How much does it cost?', '349')]:
+                                   ('WhatsApp', 'Starter'), ('Six', 'Scale'), ('How much does it cost?', '329')]:
             action = ElementTree.fromstring(response.data).find('Gather').get('action')
             response = phone(client, app, action, SpeechResult=question, Confidence='0.96')
             path = ElementTree.fromstring(response.data).findtext('Redirect')
             if path:
                 assert channel_worker.process_one(configured, 'EXAMPLE', lane='phone')
                 response = phone(client, app, path)
-            assert expected in response.text and 'Starter' not in response.text
+            assert expected in response.text
             assert 'saved for the team' not in response.text

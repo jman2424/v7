@@ -214,7 +214,8 @@ test('plan cards disclose tax totals and separate phone costs without advertisin
   assert.match(plans, /totalWithVat\(plan\.monthly_pence\)/);
   assert.match(component, /id="setup-assistance"/);
   assert.match(component, /setupTotal\(data\.setup_assistance_pence\)/);
-  assert.match(plans, /AI processing credit is purchased separately. Setup assistance is optional./);
+  assert.match(plans, /of AI credit included each paid month/);
+  assert.match(plans, /Unused included credit does not roll over and is used before purchased credit. Setup assistance is optional./);
   assert.match(plans, /WhatsApp phone numbers are not included/);
   assert.doesNotMatch(plans, /plan\.whatsapp_messages/);
   const usage = component.slice(component.indexOf('{#if data.allowance}'), component.indexOf('{#if legacyBilling}', component.indexOf('{#if data.allowance}')));

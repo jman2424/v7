@@ -108,9 +108,9 @@ def test_llms_txt_and_llms_full_txt_reflect_live_catalog_without_stale_prices(ag
         assert "Cookie" not in resp.headers.get("Vary", "")
         assert resp.headers["Cache-Control"] == "public, max-age=3600, stale-while-revalidate=86400"
         assert resp.text.startswith("# Vertex Seven (V7 Agents)")
-        assert "£79/month" in resp.text
-        assert "£179/month" in resp.text
-        assert "£329/month" in resp.text
+        assert "£109" in resp.text
+        assert "£179" in resp.text
+        assert "£329" in resp.text
         for pack in PUBLIC_AI_TOPUP_PENCE:
             assert f"£{pack // 100}" in resp.text
 

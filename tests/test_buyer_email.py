@@ -60,7 +60,7 @@ def test_two_questions_and_thread_correction(client, app, configured, monkeypatc
         assert thread in sends[-1][0] and sends[-1][0].endswith(identifier+'/reply')
     first, second, third = [data for _, data in sends]
     assert '£100' in first['text'] and 'optional' in first['text']
-    assert '£99' in second['text'] and '£100' not in second['text']
+    assert '£79' in second['text'] and '£100' not in second['text']
     for kind in ('text','html'):
         assert '5 staff accounts' in third[kind] and APPLY in third[kind]
         assert 'approval' in third[kind].lower() and 'AI-assisted reply' in third[kind]
