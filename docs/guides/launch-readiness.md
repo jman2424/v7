@@ -12,10 +12,10 @@
    opening hours and the intended response style. Save changes before testing.
    To bring these in from a file or keep them in step with an online store, use
    My Business → Data Sources & Sync; see [business-imports.md](business-imports.md).
-4. Select an available model and review its token prices. Each paid month includes
-   AI credit for the plan. Extra prepaid packs can be bought after the trial if
-   more credit is needed. Lower token costs can stretch credit further; there is
-   no guaranteed or fixed message count.
+4. Select an available model and review its token prices. Each paid month
+   includes AI credit, a 14-day trial includes £1, and extra credit can be
+   bought after the trial if more is needed. Lower token costs can stretch
+   credit further; there is no guaranteed or fixed message count.
 5. Configure the website widget, approve the intended website origin, copy the
    embed code and test it on desktop and mobile. Check a known fact, an unknown
    question, a follow-up and a handoff to the business. If customers book on

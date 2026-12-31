@@ -36,7 +36,7 @@ controls that knowledge, the assistant's limits and its spending from one worksp
   and can try the live widget there before signing up.
 - The widget runs inside an iframe on third-party business websites, with each
   business's own name, logo and colours.
-- Pricing is in GBP: a monthly subscription plus separate prepaid AI usage.
+- Pricing is in GBP: a monthly subscription with included monthly AI credit, a 14-day trial with £1 of free AI credit, and extra credit that can be bought.
 
 ## Capabilities and Constraints
 

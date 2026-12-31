@@ -78,7 +78,7 @@
     <li>Verify the email code we send you.</li>
     <li>Sign in with your password and set up an authenticator app.</li>
     <li>Wait for approval. Eligible businesses can be approved automatically; others wait for a personal review.</li>
-    <li>If approved, choose a plan in your workspace. AI credit for paid replies is separate.</li>
+    <li>If approved, choose a plan in your workspace. Each plan includes monthly AI credit, the 14-day trial includes £1, and extra credit can be bought.</li>
   </ol>
   {#if error}<p role="alert" class="error">{error}</p>{#if loaded}<button disabled={busy} type="button" on:click={refresh}>Check request status</button>{/if}{/if}
   {#if !loaded}<p>Checking signup availability…</p><button disabled={busy} on:click={refresh}>Retry</button>
@@ -119,7 +119,7 @@
             <label>What does your business do? {website?'(optional)':''}<textarea disabled={busy} bind:value={description} maxlength="2000" required={!website} rows="3"></textarea></label>
             <label><span><input disabled={busy} type="checkbox" bind:checked={acceptedTerms} required/> I agree to the <a href="/acceptable-use" target="_blank" rel="noopener noreferrer">Acceptable Use Policy</a> and <a href="/terms" target="_blank" rel="noopener noreferrer">terms</a>.</span></label>
             {#if planInterest}<p>You came from the <strong>{planInterest}</strong> plan. Applying does not buy or commit you to it.</p>{/if}
-            <p>No payment now. After approval, choose a plan in your workspace. AI credit for paid replies is separate.</p>
+            <p>No payment now. After approval, choose a plan in your workspace. Each plan includes monthly AI credit, the 14-day trial includes £1, and extra credit can be bought.</p>
           {:else}<p>Your verified request goes to this business’s owner. Approval grants staff access only, with no billing permissions by default.</p>{/if}
           <button disabled={busy} type="submit">{busy?'Sending…':kind==='owner'?'Apply and verify email':'Send verification code'}</button>
         {/if}

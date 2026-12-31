@@ -716,12 +716,19 @@ def test_public_copy_uses_uk_catalogue_whatsapp_and_named_referral(seo_client):
 
 
 def test_desktop_marketing_navigation_matches_across_public_pages(seo_client):
-    home = seo_client.get('/').text
-    pricing = seo_client.get('/pricing').text
-    for label in ('Platform', 'Solutions', 'How it works', 'Pricing', 'FAQs'):
-        assert f'>{label}</a>' in home
-        assert f'>{label}</a>' in pricing
-    assert 'Buying guide' not in pricing.split('</header>', 1)[0]
+    paths = ('/', '/pricing', '/about', '/faqs', '/solutions', '/guides', '/compare',
+             '/guides/getting-started', '/integrations', '/compare/v7-vs-live-chat')
+    for path in paths:
+        header = seo_client.get(path).text.split('</header>', 1)[0]
+        for label in ('Solutions', 'Pricing', 'Guides', 'Compare', 'FAQs'):
+            assert f'>{label}</a>' in header, path
+        assert '>Platform</a>' not in header
+        assert 'How it works' not in header
+        assert 'Apply' in header
+        assert 'Buying guide' not in header
+    missing = seo_client.get('/this-page-does-not-exist').text.split('</header>', 1)[0]
+    for label in ('Solutions', 'Pricing', 'Guides', 'Compare', 'FAQs'):
+        assert f'>{label}</a>' in missing
 
 
 def test_pricing_page_includes_plan_offer_structured_data(seo_client):
