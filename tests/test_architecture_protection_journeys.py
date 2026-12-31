@@ -165,7 +165,7 @@ def test_internal_workspace_whatsapp_access_does_not_bypass_paid_plan_rules(clie
         WHATSAPP_META_TENANT_MAP={"11111": "EXAMPLE", "22222": "STARTERCO"},
     )
     # Grant complimentary Scale to the internal workspace (no Stripe contract),
-    # while STARTERCO has an active paid Starter plan (website-only, no WhatsApp).
+    # while STARTERCO has an active paid Starter plan with website chat and WhatsApp.
     subscriptions.grant_complimentary_scale("EXAMPLE")
     business_root = Path(app.container.storage.business_root)
     shutil.copytree(business_root / "EXAMPLE", business_root / "STARTERCO", dirs_exist_ok=True)
