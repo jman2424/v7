@@ -33,6 +33,12 @@ providers, it also checks the TLS mode and port. It cannot verify provider domai
 status until sending. It returns only the configured From address so applicants
 can identify the message in their inbox; it never returns credentials.
 
+A signed-in platform administrator can send one fixed test message from
+**Errors & health** with **Send test email**. The message goes only to that
+admin’s own account address. The action is CSRF-protected, limited to 3 sends
+per hour, and recorded in the audit log. It does not create a signup or
+application.
+
 Console signup reads and submissions have a 20-second deadline, including reading
 the response body. Leaving the signup form cancels pending requests. A timed-out
 submission is not retried automatically: use **Check request status** before

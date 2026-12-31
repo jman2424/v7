@@ -175,6 +175,7 @@ Business logic: conversation, accounts, security, billing, channels, analytics.
 | `service/platform_offer_knowledge.py` | Live public V7 terms for the configured internal marketing agent only. |
 | `service/platform_overview.py` | Read-only inventory of configured businesses and their recorded analytics. |
 | `service/platform_promotions.py` | Operator-owned switches for new platform offer claims; accepted terms persist. |
+| `service/platform_test_email.py` | Platform-admin test mail: one fixed message to the signed-in admin only. |
 | `service/postgres_business_documents.py` | Tenant-scoped PostgreSQL repository for V7 business documents. |
 | `service/postgres_pool.py` | Bounded per-worker connections; each borrower still validates role and RLS. |
 | `service/privacy_settings.py` | Validated business-provided privacy information; never a deletion schedule. |
