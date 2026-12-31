@@ -34,6 +34,9 @@ def reply(text, history, settings=None, facts=None, first_message=None):
     from service.grounded_conversation import history_rows
     history = history_rows(history, settings)
     normalized = text.strip().casefold().rstrip('?! .')
+    # "Hey how are you" and "thanks, bye" are still small talk.
+    normalized = re.sub(r"^(?:hi|hey|hello|hiya)[ ,!]+(?=how)", '', normalized)
+    normalized = re.sub(r"^(?:thanks|thank you|thx|cheers|ok|okay)[ ,!.]+(?=(?:bye|goodbye|see you|take care)$)", '', normalized)
     if re.fullmatch(r'(?:what was|what(?:\'s| is)|remind me(?: of)?) my (?:first|original) (?:message|mesage|question)', normalized):
         if isinstance(first_message, str) and (not settings or settings.get('enabled', True)):
             return 'Your first message was: “' + first_message + '”'

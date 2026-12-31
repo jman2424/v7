@@ -9,7 +9,7 @@ import time
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
-from handlers import plain_requests
+from handlers import backup_answers, plain_requests
 from handlers.brain_v7 import BrainV7
 from handlers.renderer_v7 import RendererV7
 from service.sales_playbook import load_sales_playbook, offering_terms
@@ -177,6 +177,9 @@ class MessageHandlerV7:
         re.I,
     )
     _PRICE_REQUEST = re.compile(r"\b(?:prices?|pricing|costs?|how much)\b", re.I)
+    _NAMED_ITEM_REQUEST = re.compile(
+        r"\b(?:prices?|pricing|costs?|how much|in stock|available|order)\b", re.I)
+    _PRICE_WORDS = frozenset("price prices pricing cost costs much stock order like take get one kilo kilos kg x".split())
     _SIGNUP_OFFER_REQUEST = re.compile(
         r"\b(?:sign(?:ing)?[ -]?up|register(?:ing|ed|ation)?|new (?:customers?|members?|accounts?)|newsletter|welcome)\b", re.I)
     _SELECTION_NUMBER = re.compile(r"^\s*(?:option\s*)?([1-9]|1[0-2])\s*[.)]?\s*$", re.I)
@@ -584,7 +587,8 @@ class MessageHandlerV7:
                         entities={'sku': sku}, items=[])
             selected = self._selected_product_from_session(user_text, sess)
             chosen_by_position = self._SELECTION_NUMBER.match(user_text) or plain_requests.ordinal(user_text) is not None
-            if chosen_by_position and selected and selected.get('in_stock') is not False:
+            if (chosen_by_position and not plain_requests.wants_detail(user_text) and selected
+                    and selected.get('in_stock') is not False):
                 return self._catalogue_price_reply(selected, session_snapshot, request_id=request_id, t0=t0)
 
             # A tenant can explicitly require an exact model before quoting a
@@ -716,7 +720,8 @@ class MessageHandlerV7:
                                             intent="faq", plan=plan, facts=facts, entities={}, items=[])
             if support_request or problem or self._requests_handoff(user_text):
                 plan = self._simple_plan("human_handoff", "HUMAN_HANDOFF", session_snapshot)
-                reply_text = self._handoff_reply()
+                reply_text = (backup_answers.unsure(self) if backup_answers.asks_policy(user_text)
+                              else backup_answers.apology(user_text) + self._handoff_reply())
                 return self._wrap_reply(
                     request_id=request_id,
                     t0=t0,
@@ -845,7 +850,7 @@ class MessageHandlerV7:
                 pc = extracted_pc or session_snapshot.get("postcode")
 
                 if not pc:
-                    reply_text = "Sure — what’s your postcode? (e.g. E7 9QS) I’ll tell you delivery + nearest branch."
+                    reply_text = "What’s your postcode? I’ll check delivery and your nearest branch."
                     plan = {
                         "intent": "check_delivery",
                         "action": "CHECK_DELIVERY",
@@ -981,6 +986,15 @@ class MessageHandlerV7:
                     reply=f"Which {singular} do you mean? Tell me its name and I'll check.",
                     intent='product_clarify', plan=None, facts={}, entities={}, items=[])
 
+            # Short conversational turns, after every saved answer has had its chance.
+            everyday = backup_answers.everyday(self, user_text, sess)
+            if everyday:
+                return self._wrap_reply(request_id=request_id, t0=t0, reply=everyday.text,
+                    intent=everyday.intent, plan=None, items=[],
+                    facts={} if everyday.item else {'source': 'backup_answer'},
+                    entities={'sku': everyday.item.get('sku'), 'product_name': everyday.item.get('name')}
+                    if everyday.item else {})
+
             if product_query:
                 plan = self._heuristic_plan(user_text, request_id=request_id)
                 plan_from_heuristic = bool(plan)
@@ -1025,14 +1039,17 @@ class MessageHandlerV7:
 
             # 6) Unknown but not product-ish
             focused_clarifier = bool(plan.get('needs_clarification') and
-                                     self.renderer._safe_clarification_question(plan.get('clarification_question')))
+                                     self.renderer._safe_clarification_question(plan.get('clarification_question'))
+                                     # The stock opening question says nothing about what was asked.
+                                     and plan.get('clarification_question') not in {
+                                         self._opening_question(), self.renderer._discovery_question()})
             missing = plain_requests.unlisted_product(user_text) if intent_norm == 'unknown' else ''
             if missing and self._catalog_categories() and not self._looks_like_product_query(user_text):
                 return self._wrap_reply(request_id=request_id, t0=t0,
                     reply=f"I couldn't find {missing} in our catalogue. {self._opening_question()}",
                     intent='product_not_found', plan=None, facts={}, entities={}, items=[])
             if intent_norm == "unknown" and not focused_clarifier and not self._looks_like_product_query(user_text):
-                reply_text = self._discovery_reply()
+                reply_text = backup_answers.fallback(self, user_text)
                 safe_plan = self._simple_plan("unknown", "DO_NOTHING", session_snapshot)
                 return self._wrap_reply(
                     request_id=request_id,
@@ -1040,7 +1057,7 @@ class MessageHandlerV7:
                     reply=reply_text,
                     intent="unknown",
                     plan=safe_plan,
-                    facts={},
+                    facts={"source": "backup_answer"},
                     entities=self._entities_from_plan(safe_plan),
                     items=[],
                 )
@@ -1065,6 +1082,11 @@ class MessageHandlerV7:
                     retry = self._retry_search_if_worth_it(plan, user_text=user_text, request_id=request_id)
                     if retry is not None:
                         facts["items"] = retry
+                    elif backup_answers.is_question(user_text) and not plain_requests.unlisted_product(user_text) and (
+                            plan.get('meta') or {}).get('max_price') is None:
+                        # "Do you price match?" is a question, not a missing product.
+                        return self._wrap_reply(request_id=request_id, t0=t0, reply=backup_answers.unsure(self),
+                            intent='unknown', plan=None, facts={'source': 'backup_answer'}, entities={}, items=[])
 
             if (plan_from_heuristic and not facts.get('items') and self.business_core
                     and self.business_core.public_context()['offerings']):
@@ -1554,6 +1576,8 @@ class MessageHandlerV7:
 
     def _discovery_reply(self) -> str:
         value = self._primary_value_proposition()
+        if not value and self._business_scope() in self._opening_question():
+            return self._opening_question()
         lead = f"I can help you explore {self._business_scope()}."
         if value:
             lead = f"{lead} {value}"
@@ -1832,6 +1856,7 @@ class MessageHandlerV7:
             r'\b(?:talk|speak|chat)\s+(?:to|with)\s+(?:a |the |your )?(?:human|person|someone|team|staff)|'
             r"\b(?:i\s+(?:need|want)|i['’]d\s+like|get me)\s+(?:a\s+)?(?:human|real person|person)\b(?!\s+resources?\b)|"
             r'\b(?:call me back|contact me|human agent|real person)\b|'
+            r'\b(?:can|could|will) (?:someone|somebody|anyone|you)(?: please)? (?:call|ring|phone) me\b|'
             r'\b(?:hablar|chatear|comunicarme)\s+con\s+(?:(?:una?|el|tu)\s+)?(?:persona|alguien|equipo|humano|agente)\b|'
             r'\b(?:parler|discuter)\s+(?:avec|à)\s+(?:(?:un|une|le|la|votre)\s+)?(?:personne|humain|équipe|conseiller)\b|'
             r'(?:التحدث مع|التكلم مع|أكلم|اكلم)\s+(?:شخص|إنسان|انسان|موظف|الفريق|أحد)', clauses,
@@ -2073,9 +2098,29 @@ class MessageHandlerV7:
         return max(matches, key=lambda pair: pair[0])[1] if matches else None
 
     def _price_product_in_text(self, user_text: str) -> Optional[Dict[str, Any]]:
-        if not self._PRICE_REQUEST.search(user_text or ""):
+        if self._PRICE_REQUEST.search(user_text or ""):
+            exact = self._exact_catalog_item_in_text(user_text)
+            if exact:
+                return exact
+        return self._only_item_described(user_text)
+
+    def _only_item_described(self, user_text: str) -> Optional[Dict[str, Any]]:
+        """The single product whose name contains every word the customer used to describe it."""
+        if not self.catalog or not self._NAMED_ITEM_REQUEST.search(user_text or ""):
             return None
-        return self._exact_catalog_item_in_text(user_text)
+        from retrieval.faq_store import _QUESTION_WORDS
+        ignored = _QUESTION_WORDS | self._SEARCH_STOP_WORDS | self._PRICE_WORDS
+        words = [word for word in plain_requests._plain(user_text).split() if word not in ignored]
+        amounts = [word for word in words if re.fullmatch(r"\d+(?:kg|g|l|ml|x)?", word)]
+        for wanted in (words, [word for word in words if word not in amounts]):
+            if not wanted or all(word.isdigit() for word in wanted):
+                continue
+            found = [item for item in self.catalog.list_all_items()
+                     if isinstance(item, dict) and item.get('active') is not False and item.get('public') is not False
+                     and set(wanted) <= set(plain_requests._plain(str(item.get('name') or '')).split())]
+            if len(found) == 1:
+                return found[0]
+        return None
 
     def _catalogue_price_reply(self, item, session, *, request_id, t0):
         sku = str(item.get('sku') or '').strip()
@@ -2252,7 +2297,7 @@ class MessageHandlerV7:
             matches = self.faq.best_match(
                 user_text,
                 hint_tags=self._token_tags(user_text),
-                min_sim=0.45,
+                min_sim=0.6,
             )
         except Exception as exc:
             self._exc(request_id, "V7.faq_lookup_failed", err=str(exc))
@@ -2506,6 +2551,8 @@ class MessageHandlerV7:
                 max_price = float(m.group(2))
             except Exception:
                 max_price = None
+        elif (budget := plain_requests.budget(text)) is not None:
+            max_price = budget
 
         return {"sort": sort, "max_price": max_price, "tags": []}
 
@@ -2539,6 +2586,8 @@ class MessageHandlerV7:
         mods = self._parse_modifiers(t)
         # The budget and anything the customer ruled out are not search terms.
         t = plain_requests.without_unwanted(plain_requests.without_price_limit(t))
+        if plain_requests.budget(user_text) is not None:
+            t = ' '.join(word for word in plain_requests.without_budget(t).split() if word not in {'get', 'spend', 'budget'})
         ranked = bool(mods.get('sort') or mods.get('max_price') is not None)
         if ranked:
             t = ' '.join(word for word in t.split() if word not in self._RANKED_FILLER)

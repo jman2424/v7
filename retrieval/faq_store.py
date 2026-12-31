@@ -31,6 +31,7 @@ _QUESTION_WORDS = {
     "or", "our", "please", "the", "this", "to", "we", "what", "when", "where",
     "which", "who", "will", "with", "would", "you", "your",
     "help", "some", "about", "tell", "know", "need", "want", "okay", "ok", "also", "they", "them",
+    "yes", "no", "whats", "what's", "wheres", "where's", "im", "i'm", "u", "ur", "today", "now",
 }
 
 
