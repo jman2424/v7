@@ -4,7 +4,7 @@
       <aside class="referral-offer" aria-labelledby="starter-total-title">
         <div><h3 id="starter-total-title">What would I pay in my first month?</h3>
         <p>After approval, a 14-day trial starts with a card on file. The trial includes <strong>£1 of free AI credit</strong>. Starter is then <strong>£{{ '%.2f' | format(starter.monthly_pence * tax_multiplier / 100) }} a month</strong> for website chat and WhatsApp, with £{{ '%.0f' | format(starter.included_ai_credit_pence / 100) }} of AI credit included each paid month{% if subscription_vat_percent %} before VAT{% endif %}, before any discounts or optional setup help. The first subscription charge is taken when the trial ends unless you cancel.</p>
-        <p>Apply first; you only pay after approval. Eligible businesses can be approved automatically; others wait for a personal review. Extra AI credit can be bought later at the listed pack prices if you need more than the included amount.</p></div>
+        <p>Apply first; you only pay after approval. Eligible businesses can be approved automatically when auto-screening is enabled; others wait for a personal review. Extra AI credit can be bought later at the listed pack prices if you need more than the included amount.</p></div>
       </aside>
       <div class="feature-grid pricing-plans">
         {% for plan in subscription_plans %}
