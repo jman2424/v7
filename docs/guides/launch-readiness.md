@@ -4,16 +4,18 @@
 
 1. Create the business workspace, verify the owner's email and complete account
    security setup. Use the assigned company key; do not share operator access.
-2. Choose Starter, Business or Scale in Subscription. Review the monthly and
-   optional one-time assistance prices before paying. Only confirmed Stripe payments
-   activate a managed company.
+2. After business approval, start the 14-day trial in Subscription. Stripe Checkout
+   collects a card. The trial includes £1 of free AI credit. The first subscription
+   charge is taken when the trial ends unless the customer cancels. A verified
+   trial start or a confirmed Stripe payment activates a managed company.
 3. Add current products or services, prices, FAQs, policies, contact paths,
    opening hours and the intended response style. Save changes before testing.
    To bring these in from a file or keep them in step with an online store, use
    My Business → Data Sources & Sync; see [business-imports.md](business-imports.md).
-4. Select an available model and review its token prices. Buy separate prepaid
-   AI credit if paid AI is needed. Lower token costs can stretch credit further;
-   there is no guaranteed or fixed message count per top-up.
+4. Select an available model and review its token prices. Each paid month includes
+   AI credit for the plan. Extra prepaid packs can be bought after the trial if
+   more credit is needed. Lower token costs can stretch credit further; there is
+   no guaranteed or fixed message count.
 5. Configure the website widget, approve the intended website origin, copy the
    embed code and test it on desktop and mobile. Check a known fact, an unknown
    question, a follow-up and a handoff to the business. If customers book on

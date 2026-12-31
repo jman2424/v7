@@ -91,6 +91,15 @@ def one_decision():
         _decision_cache.reset(token)
 
 
+def db_next_due(tenant):
+    from service.subscriptions import connection
+    with connection(tenant) as db:
+        row = db.execute(
+            "SELECT next_due FROM billing_contracts WHERE tenant=? AND kind='platform'", (tenant,),
+        ).fetchone()
+    return int(row['next_due']) if row and row['next_due'] else None
+
+
 def activation(tenant):
     from flask import g, has_request_context, request
     cache = _decision_cache.get()
@@ -142,7 +151,8 @@ def _compute_activation(tenant):
     # A verified trialing subscription with a collected payment method activates
     # the business. The first charge happens when the trial ends.
     if row and row['status'] == 'trialing' and row['subscription'] and (paid or trial_invoice):
-        return {'active': True, 'status': 'trialing'}
+        due = db_next_due(tenant)
+        return {'active': True, 'status': 'trialing', 'trial_ends': due, 'first_charge_at': due}
     # The one-time assistance fee is an optional add-on: a confirmed, paid
     # subscription alone activates the business.
     if row and paid and row['status'] == 'active':

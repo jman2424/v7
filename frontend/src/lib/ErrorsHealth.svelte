@@ -4,6 +4,7 @@
   import { onMount, onDestroy } from 'svelte';
   export let tenant: string;
   export let apiPrefix = '';
+  export let platform = false;
 
   type Group = { label: string; count: number };
   type FileCheck = { exists: boolean; valid: boolean | null };
@@ -19,6 +20,8 @@
   let checks: [string, FileCheck][] | null = null;
   let activityController: AbortController | undefined;
   let healthController: AbortController | undefined;
+  let schemaError = '';
+  let schemaReady: {backend:string;ready:boolean;missing:string[];migrations:{id:string;ready:boolean;objects:{kind:string;name:string;present:boolean|null;status?:string}[]}[]}|null = null;
 
   async function get(path: string, signal: AbortSignal): Promise<unknown> {
     const response = await fetch(apiPrefix + path, { credentials: 'same-origin', signal, headers: { Accept: 'application/json' } });
@@ -87,10 +90,24 @@
     }
   }
 
+  async function loadSchema() {
+    if (!platform) { schemaReady = null; schemaError = ''; return; }
+    schemaError = '';
+    try {
+      const payload = await get('/admin/api/schema-readiness', new AbortController().signal);
+      if (!payload || typeof payload !== 'object' || !('migrations' in payload) || !Array.isArray(payload.migrations)) throw new Error('Invalid schema response');
+      schemaReady = payload as typeof schemaReady;
+    } catch {
+      schemaReady = null;
+      schemaError = 'Schema readiness could not be loaded. Sign in again if your session has expired.';
+    }
+  }
+
   onMount(() => { mounted = true; });
   onDestroy(() => { activityController?.abort(); healthController?.abort(); activityController = undefined; healthController = undefined; });
   $: if (mounted && tenant) loadActivity(tenant, minutes);
   $: if (mounted && tenant) checkHealth(tenant);
+  $: if (mounted && platform) loadSchema();
 </script>
 
 <section class="health-workspace" aria-label="Errors and business health">
@@ -127,6 +144,19 @@
     {/if}
     <p class="note">These checks cover stored business data. They do not verify live WhatsApp delivery or external provider availability.</p>
   </article>
+  {#if platform}
+    <article class="panel" aria-labelledby="schema-readiness-title">
+      <div class="heading"><div><h3 id="schema-readiness-title">Later schema readiness</h3><p>Platform administrators only. Missing objects do not stop the service from starting.</p></div>
+        <button type="button" on:click={loadSchema}>Refresh schema check</button></div>
+      {#if schemaError}<p class="failure" role="alert">{schemaError}</p>{/if}
+      {#if schemaReady}
+        <p class="check-summary" role="status">{schemaReady.ready ? 'All later schema objects are present.' : schemaReady.missing.length + ' later schema objects are missing.'} Backend: {schemaReady.backend}.</p>
+        <div class="table-wrap" role="region" aria-label="Later migration objects" tabindex="0"><table><caption>Later migrations</caption><thead><tr><th scope="col">Migration</th><th scope="col">Object</th><th scope="col">Status</th></tr></thead>
+          <tbody>{#each schemaReady.migrations as migration}{#each migration.objects as object}<tr><th scope="row">{migration.id}</th><td>{object.kind}: {object.name}</td><td>{object.present === null ? 'Not applicable' : object.present ? 'Present' : 'Missing'}</td></tr>{/each}{/each}</tbody>
+        </table></div>
+      {/if}
+    </article>
+  {/if}
 </section>
 
 <style>

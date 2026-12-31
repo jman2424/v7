@@ -69,8 +69,8 @@ an authenticator at sign-in.
    unlock only after verified Stripe payment records.
 4. Verified join requests appear in the tenant owner's **Team access** section.
    Approval creates `business_staff` with no cost or subscription permissions.
-   Rejection creates no account. Applicants can refresh signup status to check the
-   decision; decision emails are not currently sent. Pending requests expire in 30 days.
+   Rejection creates no account. The applicant is emailed the decision when mail is
+   configured. Applicants can also refresh signup status. Pending requests expire in 30 days.
 5. Approved staff must also complete password and authenticator verification.
 
 New and reset managed-account passwords use scrypt, including all accepted password

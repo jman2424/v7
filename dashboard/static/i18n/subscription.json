@@ -959,9 +959,13 @@
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.",
     "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.",
-    "Trial billing is not available yet. Contact your platform administrator.": "Trial billing is not available yet. Contact your platform administrator.",
     "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.",
-    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available."
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.",
+    "The trial ends on {date}. The first subscription charge is taken then unless you cancel.": "The trial ends on {date}. The first subscription charge is taken then unless you cancel.",
+    "The first subscription charge is taken when the trial ends unless you cancel.": "The first subscription charge is taken when the trial ends unless you cancel.",
+    "Trial ends": "Trial ends",
+    "First charge": "First charge",
+    "The 14-day trial cannot start yet because trial billing is not ready on this service. No payment has been taken. Contact your platform administrator.": "The 14-day trial cannot start yet because trial billing is not ready on this service. No payment has been taken. Contact your platform administrator."
   },
   "es": {
     "Get help with setup": "Obtener ayuda con la configuración",
@@ -1923,9 +1927,13 @@
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "Si necesitas más que el crédito mensual incluido, puedes añadir £10, £25 o £50 de crédito extra cada mes al precio del paquete. También hay recargas únicas. El crédito comprado se acumula.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Cada mes pagado incluye crédito de IA de tu plan. Puedes comprar crédito extra si necesitas más de lo incluido.",
     "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "El coste depende del modelo y del texto o audio que procese. Cada mes pagado incluye crédito de IA de tu plan.",
-    "Trial billing is not available yet. Contact your platform administrator.": "La facturación de prueba aún no está disponible. Contacta con el administrador de la plataforma.",
     "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "La prueba incluye £1 de crédito de IA gratuito. No se puede añadir crédito extra durante la prueba.",
-    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Las respuestas de pago se pausan cuando se agota el crédito de prueba de £1. El conocimiento guardado del negocio sigue disponible."
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Las respuestas de pago se pausan cuando se agota el crédito de prueba de £1. El conocimiento guardado del negocio sigue disponible.",
+    "The trial ends on {date}. The first subscription charge is taken then unless you cancel.": "La prueba termina el {date}. El primer cargo de la suscripción se realiza entonces, salvo que canceles.",
+    "The first subscription charge is taken when the trial ends unless you cancel.": "El primer cargo de la suscripción se realiza cuando termina la prueba, salvo que canceles.",
+    "Trial ends": "La prueba termina",
+    "First charge": "Primer cargo",
+    "The 14-day trial cannot start yet because trial billing is not ready on this service. No payment has been taken. Contact your platform administrator.": "La prueba de 14 días aún no puede empezar porque la facturación de prueba no está lista en este servicio. No se ha cobrado ningún pago. Contacta con el administrador de la plataforma."
   },
   "fr": {
     "Get help with setup": "Obtenir de l’aide pour la configuration",
@@ -2887,9 +2895,13 @@
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "Si vous avez besoin de plus que le crédit mensuel inclus, vous pouvez ajouter 10 £, 25 £ ou 50 £ de crédit supplémentaire chaque mois au tarif du pack. Des recharges ponctuelles sont aussi disponibles. Le crédit acheté est reporté.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "Chaque mois payé inclut le crédit IA de votre forfait. Vous pouvez acheter du crédit supplémentaire si vous en avez besoin.",
     "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "Le coût dépend du modèle et du volume de texte ou d’audio traité. Chaque mois payé inclut le crédit IA de votre forfait.",
-    "Trial billing is not available yet. Contact your platform administrator.": "La facturation d’essai n’est pas encore disponible. Contactez l’administrateur de la plateforme.",
     "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "L’essai inclut 1 £ de crédit IA gratuit. Aucun crédit supplémentaire ne peut être ajouté pendant l’essai.",
-    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Les réponses payantes s’interrompent lorsque le crédit d’essai de 1 £ est épuisé. Les connaissances enregistrées restent disponibles."
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "Les réponses payantes s’interrompent lorsque le crédit d’essai de 1 £ est épuisé. Les connaissances enregistrées restent disponibles.",
+    "The trial ends on {date}. The first subscription charge is taken then unless you cancel.": "L’essai se termine le {date}. Le premier paiement de l’abonnement est alors prélevé, sauf si vous annulez.",
+    "The first subscription charge is taken when the trial ends unless you cancel.": "Le premier paiement de l’abonnement est prélevé à la fin de l’essai, sauf si vous annulez.",
+    "Trial ends": "Fin de l’essai",
+    "First charge": "Premier paiement",
+    "The 14-day trial cannot start yet because trial billing is not ready on this service. No payment has been taken. Contact your platform administrator.": "L’essai de 14 jours ne peut pas encore commencer, car la facturation d’essai n’est pas prête sur ce service. Aucun paiement n’a été prélevé. Contactez l’administrateur de la plateforme."
   },
   "ar": {
     "Get help with setup": "الحصول على مساعدة في الإعداد",
@@ -3851,8 +3863,12 @@
     "If you need more than the included monthly credit, you can add £10, £25 or £50 of extra credit each month at the listed pack price. One-off top-ups are also available. Purchased credit carries forward.": "إذا احتجت أكثر من الرصيد الشهري المشمول، يمكنك إضافة 10 أو 25 أو 50 جنيهًا إسترلينيًا من الرصيد الإضافي كل شهر بسعر الباقة المدرج. تتوفر أيضًا عمليات شحن لمرة واحدة. الرصيد المشترى يُرحَّل.",
     "Each paid month includes AI credit for your plan. Extra credit can be bought if you need more than the included amount.": "كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك. يمكن شراء رصيد إضافي إذا احتجت أكثر من المشمول.",
     "Cost depends on the model and how much text or audio it handles. Each paid month includes AI credit for your plan.": "تعتمد التكلفة على النموذج وكمية النص أو الصوت. كل شهر مدفوع يشمل رصيد الذكاء الاصطناعي لخطتك.",
-    "Trial billing is not available yet. Contact your platform administrator.": "فوترة التجربة غير متاحة بعد. تواصل مع مسؤول المنصة.",
     "The trial includes £1 of free AI credit. Extra credit cannot be added during the trial.": "تشمل التجربة رصيد ذكاء اصطناعي مجاني بقيمة 1 جنيه إسترليني. لا يمكن إضافة رصيد إضافي أثناء التجربة.",
-    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "تتوقف الردود المدفوعة عند نفاد رصيد التجربة البالغ 1 جنيه إسترليني. تظل معرفة النشاط المحفوظة متاحة."
+    "Paid replies pause when the £1 trial credit runs out. Saved business knowledge remains available.": "تتوقف الردود المدفوعة عند نفاد رصيد التجربة البالغ 1 جنيه إسترليني. تظل معرفة النشاط المحفوظة متاحة.",
+    "The trial ends on {date}. The first subscription charge is taken then unless you cancel.": "تنتهي الفترة التجريبية في {date}. يتم خصم أول رسوم اشتراك عندها ما لم تُلغِ الاشتراك.",
+    "The first subscription charge is taken when the trial ends unless you cancel.": "يتم خصم أول رسوم اشتراك عند انتهاء الفترة التجريبية ما لم تُلغِ الاشتراك.",
+    "Trial ends": "انتهاء الفترة التجريبية",
+    "First charge": "أول رسوم",
+    "The 14-day trial cannot start yet because trial billing is not ready on this service. No payment has been taken. Contact your platform administrator.": "لا يمكن بدء التجربة لمدة 14 يومًا بعد لأن فوترة التجربة غير جاهزة على هذه الخدمة. لم يتم خصم أي دفعة. تواصل مع مسؤول المنصة."
   }
 }

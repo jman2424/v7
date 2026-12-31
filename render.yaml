@@ -2,6 +2,9 @@
 # V7_AI_BUDGET_WORKER and V7_SYNC_WORKER default off. Enable them in the Render
 # dashboard only after the matching channel, mail, budget or store-sync setup is
 # verified. They run inside this web service; they are not a second paid worker.
+# Application decision and approval mail is also sent in the request that records
+# the decision, using the durable outbox, even when V7_APPLICATION_WORKER is off.
+# Keep the worker on for retries, research and retention.
 services:
   - type: web
     name: ai-sales-assistant

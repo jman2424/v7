@@ -236,6 +236,8 @@ def confirm(code):
             raise ValueError('The workspace could not be created. The company key may already be in use. Sign in if your account was created, or contact the operator.') from None
         with _database() as db:
             _execute(db, "UPDATE registration_requests SET status='approved',password_hash='' WHERE id=?", (request_id,))
+        from service.application_notifications import deliver_pending_mail
+        deliver_pending_mail(current_app.container)
     if invalid:
         raise ValueError('Code not accepted. Check your email and try again.')
     return status()
@@ -293,6 +295,9 @@ def _confirm_postgres(code):
                            "WHERE id=?", (request_id,))
     if invalid:
         raise ValueError('Code not accepted. Check your email and try again.')
+    if kind == 'owner':
+        from service.application_notifications import deliver_pending_mail
+        deliver_pending_mail(current_app.container)
     return status()
 
 
@@ -320,6 +325,33 @@ def _decision_database(tenant):
                 yield db
 
 
+def _notify_join_decision(tenant, email, approve):
+    """Email the applicant after a join decision. A mail failure never undoes the decision."""
+    from service import registration_mail
+    if not registration_mail.configured():
+        return
+    subject = ('Your request to join ' + tenant + ' was approved') if approve else (
+        'Your request to join ' + tenant + ' was declined')
+    body = (
+        'The business owner approved your request to join ' + tenant +
+        '. Sign in with your password and set up an authenticator. Staff access does not include billing.'
+        if approve else
+        'The business owner declined your request to join ' + tenant +
+        '. Contact the business owner if you think this is a mistake.'
+    )
+    url = current_app.container.settings.BASE_URL.rstrip('/') + '/console/'
+    text = body + '\n\nOpen the workspace: ' + url + '\n\nVertex Seven\n'
+    html = ('<!doctype html><html lang="en"><body><p>' + body + '</p><p><a href="' + url +
+            '">Open the workspace</a></p></body></html>')
+    try:
+        registration_mail.send_transactional(
+            email, subject, text, html,
+            idempotency_key='v7-join-' + tenant + '-' + email + '-' + ('approved' if approve else 'rejected'),
+        )
+    except Exception as exc:
+        current_app.logger.warning('Join decision mail could not be sent (%s)', type(exc).__name__)
+
+
 def decide(tenant, request_id, approve, actor):
     tenant = current_app.container.storage.canonical_tenant_key(tenant)
     with _decision_database(tenant) as db:
@@ -339,4 +371,6 @@ def decide(tenant, request_id, approve, actor):
             account = {'id':'signup:'+request_id,'email':row[0],'password_hash':row[1],
                        'roles':['business_staff'],'active':True,'permissions':[]}
             service.storage._write_json(tenant,ACCOUNT_FILE,[*accounts,account])
+        email = row[0]
         _execute(db, "UPDATE registration_requests SET status=?,password_hash='',code_hash='',decided_by=? WHERE id=?", ('approved' if approve else 'rejected',actor,request_id))
+    _notify_join_decision(tenant, email, approve)

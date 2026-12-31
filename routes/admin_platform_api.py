@@ -43,6 +43,15 @@ def register_platform_routes(
         AuditService().record(user=user["id"], role=user["roles"][0], ip=request.remote_addr or "", action=action,
                               target=target, extra={"source": "API", "result": "success", "reason": reason[:500], **details})
 
+    @bp.get("/schema-readiness")
+    def api_schema_readiness():
+        """Platform administrators only: later migration objects, present or missing."""
+        require_platform_operator()
+        from service.schema_readiness import inspect
+        response = jsonify(inspect())
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
     @bp.get("/platform")
     def api_platform():
         require_platform_operator()

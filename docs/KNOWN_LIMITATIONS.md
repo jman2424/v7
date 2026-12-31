@@ -25,7 +25,9 @@ Verified against the code in December 2026. Remove an entry when it is resolved.
   `V7_SYNC_WORKER`. Those loops run inside the existing web process; turning them
   on does not add a Render service, but they are left off until an operator
   enables them. Email, phone, application mail, AI-budget bookkeeping and
-  scheduled store checks need the matching worker. See
+  scheduled store checks need the matching worker. Application decision and
+  approval mail is sent in-request even when `V7_APPLICATION_WORKER` is off; the
+  worker is still needed for retries, research and retention. See
   [operations/operations.md](operations/operations.md).
 
 ## Product scope
