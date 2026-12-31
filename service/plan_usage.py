@@ -119,11 +119,11 @@ def reserve_ai(tenant: str, maximum_nano_usd: int | None) -> Reservation | None:
     plan = _plan(tenant)
     if plan is None:
         return None
-    from service.usage_currency import gbp_rate
+    from service.usage_currency import gbp_rate, rate_is_current
     reference = gbp_rate() if type(maximum_nano_usd) is int and maximum_nano_usd >= 0 else None
     rate = None
     try:
-        if reference and not reference.get("stale"):
+        if rate_is_current(reference):
             candidate = Decimal(str(reference["rate"]))
             if candidate.is_finite() and 0 < candidate < 10:
                 rate = candidate

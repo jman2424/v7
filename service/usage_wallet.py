@@ -341,7 +341,7 @@ def reserve_usage(tenant,ceiling_nano_usd,metadata=None):
     rate_data = usage_currency.gbp_rate() if type(ceiling_nano_usd) is int and 0<=ceiling_nano_usd<=_MAX_NANO else None
     rate = None
     try:
-        if rate_data and not rate_data.get("stale"):
+        if rate_data and usage_currency.rate_is_current(rate_data):
             candidate = Decimal(str(rate_data["rate"]))
             if candidate.is_finite() and 0<candidate<10:
                 rate = candidate
@@ -582,8 +582,12 @@ def report(tenant,include_costs=True,offset=0,limit=20):
             markup = str(markup_percent())
         except UsagePaused:
             markup = None
+        exchange = usage_currency.cached_gbp_rate()
+        if exchange is not None:
+            exchange = dict(exchange)
+            exchange["stale"] = not usage_currency.rate_is_current(exchange)
         result.update(transactions=transactions,total=total,offset=offset,limit=limit,has_next=offset+limit<total,
-                      markup_percent=markup,exchange_rate=usage_currency.cached_gbp_rate())
+                      markup_percent=markup,exchange_rate=exchange)
         try:
             from service.included_credit import catch_up_billing_credit, snapshot
             catch_up_billing_credit(tenant)

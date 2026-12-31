@@ -246,7 +246,7 @@ def test_money_based_whatsapp_keeps_saved_replies_after_old_message_cap_and_ai_p
     monkeypatch.setattr(subscriptions, "configured_plan", lambda tenant: {
         "website_conversations": 1, "whatsapp_messages": 1,
         "ai_budget_pence": 100, "message_usage_model": "ai_cost"})
-    monkeypatch.setattr(usage_currency, "gbp_rate", lambda: {"rate": 1, "stale": False})
+    monkeypatch.setattr(usage_currency, "gbp_rate", lambda: {"rate": 1, "date": date.today().isoformat(), "stale": False})
     monkeypatch.setattr(subscriptions, "whatsapp_enabled", lambda tenant: True)
     app.container.settings = replace(app.container.settings, WHATSAPP_APP_SECRET="configured-secret",
         WHATSAPP_TOKEN="test-token", WHATSAPP_PHONE_ID="phone-id")

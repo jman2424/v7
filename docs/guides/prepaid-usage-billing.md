@@ -131,10 +131,14 @@ model ID, with `input`, `cached`, `output`, optional `cache_write` and optional
 Invalid configuration fails closed.
 
 The existing ECB/Frankfurter USD/GBP reference is the default. An operator can
-set `V7_USAGE_USD_GBP_RATE` and `V7_USAGE_RATE_DATE`; invalid, future-dated or
-more-than-four-day-old references block paid work. FX and markup are frozen per
-reservation. Changes apply only to later requests. Review provider price changes
-against the official pricing documentation before updating production rates.
+set `V7_USAGE_USD_GBP_RATE` and `V7_USAGE_RATE_DATE`. A reference is current when
+it is the latest rate the ECB would have published by now on the TARGET calendar
+(weekends, 1 January, Good Friday, Easter Monday, 1 May, 25 and 26 December, and
+the hours before that day's publication around 16:00 Europe/Berlin), with one
+extra TARGET business day of grace. Missing, invalid, future-dated or genuinely
+outdated references block paid work. FX and markup are frozen per reservation.
+Changes apply only to later requests. Review provider price changes against the
+official pricing documentation before updating production rates.
 
 MCP and REST business-management tools currently make no central OpenAI call.
 Inference performed and billed independently by ChatGPT or another provider is

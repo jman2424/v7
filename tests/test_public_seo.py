@@ -2,6 +2,7 @@
 import json
 import re
 import struct
+from datetime import date
 from decimal import Decimal
 from html.parser import HTMLParser
 from xml.etree import ElementTree
@@ -676,10 +677,10 @@ def test_public_usage_rates_refresh_if_never_fetched_or_stale(seo_client, monkey
     from service import usage_currency
 
     monkeypatch.setattr(usage_currency, 'cached_gbp_rate', lambda: current)
-    monkeypatch.setattr(usage_currency, 'gbp_rate', lambda: {'rate': 0.8, 'date': '2026-12-02', 'stale': False})
+    monkeypatch.setattr(usage_currency, 'gbp_rate', lambda: {'rate': 0.8, 'date': date.today().isoformat(), 'stale': False})
     body = seo_client.get('/ai-usage-pricing').text
     assert 'Text processing' in body
-    assert '2026-12-02' in body
+    assert date.today().isoformat() in body
     assert 'temporarily unavailable' not in body
 
 
