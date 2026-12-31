@@ -1,5 +1,13 @@
 """Read-only checks before accepting writes through the PostgreSQL runtime."""
+import logging
+
 from service.session_store import postgres_connection
+
+logger = logging.getLogger(__name__)
+
+# Optional until every production database has applied the included-credit
+# migration. Missing tables must not block startup; checkout fails closed.
+_INCLUDED_CREDIT_TABLES = {'billing_included_credit', 'billing_included_grants'}
 
 
 _TABLES = {
@@ -115,3 +123,34 @@ def validate_postgres_storage(default_tenant):
         ).fetchall()
         if {row[0] for row in referral_columns} != {'referral_program','referral_claims'}:
             raise RuntimeError('PostgreSQL referral offer snapshots are incomplete')
+        _warn_if_included_credit_schema_missing(db)
+
+
+def _warn_if_included_credit_schema_missing(db):
+    """Log when trial tables are absent. Startup continues; checkout stays closed."""
+    db.execute('SAVEPOINT included_credit_schema')
+    try:
+        present = {
+            row[0] for row in db.execute(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                "WHERE n.nspname='v7_private' AND c.relkind='r' AND c.relname=ANY(%s)",
+                (sorted(_INCLUDED_CREDIT_TABLES),),
+            ).fetchall()
+        }
+        db.execute('RELEASE SAVEPOINT included_credit_schema')
+    except Exception:
+        db.execute('ROLLBACK TO SAVEPOINT included_credit_schema')
+        logger.error(
+            'Could not verify PostgreSQL included AI credit tables. Apply '
+            'supabase/migrations/20261231120000_included_ai_credit_and_trial.sql. '
+            'Platform checkout will fail closed with trial_billing_unavailable until they exist.'
+        )
+        return
+    missing = _INCLUDED_CREDIT_TABLES - present
+    if missing:
+        logger.error(
+            'PostgreSQL included AI credit tables are missing (%s). Apply '
+            'supabase/migrations/20261231120000_included_ai_credit_and_trial.sql. '
+            'Platform checkout will fail closed with trial_billing_unavailable until they exist.',
+            ', '.join(sorted(missing)),
+        )

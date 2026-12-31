@@ -440,4 +440,19 @@ def test_postgres_copy_verification_and_row_security(pg, mixed_source, monkeypat
         with pg.transaction():
             pg.execute('SET LOCAL ROLE v7_backend')
             pg.execute('DELETE FROM v7_private.audit_records')
+    for table in ('billing_included_credit', 'billing_included_grants'):
+        row = pg.execute(
+            "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
+            "WHERE relname=%s AND relnamespace='v7_private'::regnamespace",
+            (table,),
+        ).fetchone()
+        assert row == (True, True)
+        assert pg.execute(
+            'SELECT has_table_privilege(%s, %s, %s)',
+            ('anon', 'v7_private.' + table, 'SELECT'),
+        ).fetchone()[0] is False
+        assert pg.execute(
+            'SELECT has_table_privilege(%s, %s, %s)',
+            ('v7_backend', 'v7_private.' + table, 'SELECT'),
+        ).fetchone()[0] is True
     verify(pg,bundle)
