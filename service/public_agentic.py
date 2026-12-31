@@ -91,9 +91,9 @@ _STATIC_PUBLIC_REDIRECT_PATHS: tuple[str, ...] = (
 # Using explicit revision dates avoids container/checkout mtime resets emitting
 # deploy-day timestamps across every URL in /sitemap.xml.
 _SOURCE_FILE_LASTMOD: dict[str, str] = {
-    "dashboard/templates/home.html": "2026-12-30",
-    "dashboard/templates/ai_usage_pricing.html": "2026-12-30",
-    "dashboard/templates/hub_index.html": "2026-12-24",
+    "dashboard/templates/home.html": "2026-12-31",
+    "dashboard/templates/ai_usage_pricing.html": "2026-12-31",
+    "dashboard/templates/hub_index.html": "2026-12-31",
     "dashboard/templates/public_contact.html": "2026-12-24",
     "dashboard/templates/business_application_policy.html": "2026-12-30",
     "dashboard/templates/privacy.html": "2026-12-23",
@@ -102,12 +102,12 @@ _SOURCE_FILE_LASTMOD: dict[str, str] = {
     "service/plan_catalog.py": "2026-12-11",
     "service/ai_budget_rates.py": "2026-12-23",
     "service/business_applications.py": "2026-12-30",
-    "service/public_brand_content.py": "2026-12-30",
-    "service/public_faq_content.py": "2026-12-30",
-    "service/public_buying_content.py": "2026-12-23",
-    "service/public_site_content.py": "2026-12-30",
-    "service/public_resource_content.py": "2026-12-30",
-    "service/public_comparison_content.py": "2026-12-30",
+    "service/public_brand_content.py": "2026-12-31",
+    "service/public_faq_content.py": "2026-12-31",
+    "service/public_buying_content.py": "2026-12-31",
+    "service/public_site_content.py": "2026-12-31",
+    "service/public_resource_content.py": "2026-12-31",
+    "service/public_comparison_content.py": "2026-12-31",
     "routes/privacy_routes.py": "2026-12-23",
     "routes/public_seo_routes.py": "2026-12-24",
 }
@@ -116,9 +116,9 @@ _PATH_EXPLICIT_LASTMOD: dict[str, str] = {
     "/acceptable-use": "2026-12-30",
     "/terms": "2026-12-23",
     "/contact": "2026-12-24",
-    "/solutions": "2026-12-24",
-    "/guides": "2026-12-24",
-    "/compare": "2026-12-24",
+    "/solutions": "2026-12-31",
+    "/guides": "2026-12-31",
+    "/compare": "2026-12-31",
 }
 
 DEFAULT_CONTENT_LASTMOD = "2026-12-23"
@@ -365,7 +365,7 @@ def build_llms_txt(site_origin: str) -> str:
         "",
         (
             "> Vertex Seven provides V7 Agents, a configurable AI sales and customer-enquiry "
-            "assistant platform for UK businesses, offering website chat, email, Business WhatsApp, "
+            "assistant platform for UK businesses, offering website chat, WhatsApp, email, "
             f"and experimental phone calling. Official website: {origin}/"
         ),
         "",
@@ -578,7 +578,7 @@ def _build_product_node(
                 f"Separate optional one-time assistance £{setup_pence / 100:.0f}{tax_description} "
                 "WhatsApp numbers and separate provider charges are not included. "
                 f"Includes £{int(plan.get('included_ai_credit_pence') or 0) / 100:.0f} of AI credit each paid month, "
-                "shared across website and WhatsApp; paid AI pauses without available credit. "
+                "covering every channel the plan includes; paid AI pauses without available credit. "
                 "Automatic recharge is off unless explicitly authorised and available."
             ),
             "priceSpecification": {
@@ -603,8 +603,8 @@ def _build_product_node(
         "name": "V7 Agents monthly subscription plans",
         "description": (
             "Starter, Business and Scale monthly plans for a business-aware AI sales agent. "
-            "Website chat and WhatsApp are in every plan; Business adds email; Scale adds "
-            "experimental phone calling. Each plan includes AI credit each paid month, and a "
+            "WhatsApp on every plan; email from Business; experimental phone on Scale. "
+            "Each plan includes AI credit each paid month, and a "
             "14-day trial after approval includes £1 of free AI credit. Each plan has a separate "
             "optional one-time assistance fee. Messages are limited by available AI credit rather than a fixed cap. "
             + tax_summary

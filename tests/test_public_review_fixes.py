@@ -1,5 +1,68 @@
 """Public copy for AI credit prices, eligibility and newer plan features."""
 
+CHANNEL_SUMMARY = 'WhatsApp on every plan; email from Business; experimental phone on Scale.'
+STALE_WHATSAPP = (
+    'WhatsApp from Business',
+    'Business adds WhatsApp',
+    'website-only Starter',
+    'WhatsApp is included from the Business plan',
+    'email and WhatsApp from Business',
+    'WhatsApp (Business+)',
+)
+CREDIT_SHARED_ONLY_WEB_WHATSAPP = (
+    'shared across website and WhatsApp',
+    'Shared across website and WhatsApp',
+    'Website and WhatsApp share the credit balance',
+)
+
+
+def test_public_copy_uses_current_whatsapp_tier_and_included_credit(client):
+    paths = (
+        '/about',
+        '/solutions/conversational-ai-platform',
+        '/guides/getting-started',
+        '/ai-usage-pricing',
+        '/solutions/ai-chatbot-software',
+        '/integrations',
+        '/compare/v7-vs-live-chat',
+        '/llms-full.txt',
+        '/pricing',
+        '/',
+        '/faqs',
+    )
+    for path in paths:
+        text = client.get(path).get_data(as_text=True)
+        for stale in STALE_WHATSAPP:
+            assert stale not in text, (path, stale)
+        for stale in CREDIT_SHARED_ONLY_WEB_WHATSAPP:
+            assert stale not in text, (path, stale)
+    for path in (
+        '/about',
+        '/solutions/conversational-ai-platform',
+        '/guides/getting-started',
+        '/ai-usage-pricing',
+        '/solutions/ai-chatbot-software',
+        '/integrations',
+        '/compare/v7-vs-live-chat',
+        '/llms-full.txt',
+    ):
+        text = client.get(path).get_data(as_text=True)
+        assert CHANNEL_SUMMARY in text, path
+    about = client.get('/about').get_data(as_text=True)
+    pricing = client.get('/pricing').get_data(as_text=True)
+    usage = client.get('/ai-usage-pricing').get_data(as_text=True)
+    assert 'Each plan includes monthly AI credit' in about
+    assert '14-day trial includes £1' in about
+    assert 'extra credit can be bought' in about
+    assert 'covers every channel the plan includes' in pricing
+    assert 'covers every channel the plan includes' in usage
+    faqs = client.get('/faqs')
+    html = faqs.get_data(as_text=True)
+    description = html.split('name="description" content="', 1)[1].split('"', 1)[0]
+    assert len(description) <= 155
+    assert 'included AI credit' in description
+    assert '14-day trial' in description
+
 
 def test_public_pages_explain_the_all_in_credit_price(client):
     pricing = client.get('/pricing').get_data(as_text=True)
