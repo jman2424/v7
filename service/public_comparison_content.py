@@ -109,7 +109,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Channel expansion",
-                    "v7": f"Website chat and WhatsApp on Starter (£{starter}/month), adding email and staff chat takeover on Business (£{business}/month) and experimental phone with team-number or browser handover on Scale (£{scale}/month).",
+                    "v7": f"WhatsApp on every plan; email from Business; experimental phone on Scale. Starter is £{starter}/month, Business £{business}/month with staff chat takeover, and Scale £{scale}/month with team-number or browser handover.",
                     "alternative": "Many live chat tools focus on browser chat first and charge extra modules or seats for omnichannel queues.",
                 },
                 {
@@ -220,7 +220,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Multi-channel readiness",
-                    "v7": f"Website chat and WhatsApp on every plan, email and staff chat takeover from Business (£{business}/month), and experimental phone with handover on Scale (£{scale}/month).",
+                    "v7": f"WhatsApp on every plan; email from Business; experimental phone on Scale. Staff chat takeover starts on Business (£{business}/month). Scale is £{scale}/month.",
                     "alternative": "Commonly limited to a single web embed, requiring separate tools for email, WhatsApp, or voice.",
                 },
             ],

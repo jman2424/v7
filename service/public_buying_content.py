@@ -21,10 +21,10 @@ def _pricing_quick_answer() -> str:
 def public_pricing() -> Solution:
     return {
         'title': 'V7 Agents Pricing: Plans & Prepaid AI Credit | Vertex Seven',
-        'description': 'Compare V7 Agents Starter, Business and Scale plans in GBP, optional one-time setup help, separate prepaid AI credit and WhatsApp provider costs.',
+        'description': 'Compare V7 Agents Starter, Business and Scale plans in GBP, optional setup help, included monthly AI credit and WhatsApp provider costs.',
         'label': 'Pricing',
         'h1': 'V7 Agents pricing, with every cost explained',
-        'intro': 'Compare the platform subscription, included AI credit, optional one-time assistance and extra AI processing costs before choosing a plan. Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. The plans also differ in locations, team size and service level.',
+        'intro': 'Compare the platform subscription, included AI credit, optional one-time assistance and extra AI processing costs before choosing a plan. WhatsApp on every plan; email from Business; experimental phone on Scale. The plans also differ in locations, team size and service level.',
         'quick_answer': _pricing_quick_answer(),
         'audience': 'GBP pricing for businesses choosing an AI sales assistant. Each plan includes monthly AI credit, and a 14-day trial includes £1 of free AI credit.',
         'sections': [
@@ -82,7 +82,7 @@ BUYING_GUIDE: Solution = {
         ]},
         {'heading': '5. Compare the complete cost', 'paragraphs': [
             'Compare the subscription and any optional assistance separately from usage. Ask whether usage is billed by messages, conversations or model tokens, whether context counts, which model is used and whether one customer turn can trigger several paid calls. Ask for the exact behaviour when the budget runs out.',
-            'For V7, each paid month includes AI credit for the plan, and extra prepaid credit can be bought if needed. There is no fixed message cap. Automatic recharge requires explicit authorisation and platform availability. Website and WhatsApp share the credit balance. WhatsApp numbers and provider fees are separate. Compare real conversations of different lengths rather than assuming that every message costs the same.',
+            'For V7, each paid month includes AI credit for the plan, and extra prepaid credit can be bought if needed. There is no fixed message cap. Automatic recharge requires explicit authorisation and platform availability. The AI credit covers every channel the plan includes. WhatsApp numbers and provider fees are separate. Compare real conversations of different lengths rather than assuming that every message costs the same.',
         ]},
         {'heading': '6. Check the customer and team experience', 'paragraphs': [
             'Test the live widget on a phone and with a keyboard. Check that text remains readable, links have clear labels, buttons open the intended destination and error messages explain the next step. Verify that your team can update an answer without changing application code.',

@@ -9,7 +9,7 @@ RESOURCE_PAGES: dict[str, Solution] = {
         'label': 'Integrations',
         'h1': 'Connect V7 to your business workflows',
         'intro': 'Start with the channel your customers use and the task you want to finish. V7 provides website chat, configurable enquiry flows and authorised management access. Each connection has its own setup and permissions; adding a website address does not connect every system your business uses.',
-        'quick_answer': 'V7 Agents connects via an embeddable website chat widget, approved destination buttons, native quote, callback, and consultation forms, and optional Meta or Twilio setups for WhatsApp (Business+) or experimental phone (Scale). On Business and Scale, owners and chosen staff can take over website and WhatsApp chats. Owners can connect their own Twilio or Resend accounts within the limits below. It does not currently complete payments, refunds, order changes, or external calendar changes.',
+        'quick_answer': 'V7 Agents connects via an embeddable website chat widget, approved destination buttons, native quote, callback, and consultation forms, and optional Meta or Twilio setups for WhatsApp and experimental phone. WhatsApp on every plan; email from Business; experimental phone on Scale. On Business and Scale, owners and chosen staff can take over website and WhatsApp chats. Owners can connect their own Twilio or Resend accounts within the limits below. It does not currently complete payments, refunds, order changes, or external calendar changes.',
         'audience': 'For business owners checking integration requirements before setup or purchase.',
         'sections': [
             {'heading': 'Website chat and approved destinations', 'paragraphs': [
@@ -17,7 +17,7 @@ RESOURCE_PAGES: dict[str, Solution] = {
                 'Approved destinations let the assistant offer a button to a relevant product, checkout, booking or support page. A visitor clicking a button opens that destination; it does not prove that an order, payment or booking was completed there.',
             ]},
             {'heading': 'WhatsApp needs a provider connection', 'paragraphs': [
-                'Website chat and WhatsApp are included in every plan. Business adds email. Scale adds experimental phone calling. WhatsApp and phone also require an eligible business number and a configured Meta or Twilio provider connection. Number rental and provider messaging or calling charges are separate from the V7 subscription and AI credit.',
+                'WhatsApp on every plan; email from Business; experimental phone on Scale. WhatsApp and phone also require an eligible business number and a configured Meta or Twilio provider connection. Number rental and provider messaging or calling charges are separate from the V7 subscription and AI credit.',
                 'Confirm number eligibility and provider configuration during onboarding, then test inbound messages and replies. Website chat works independently of WhatsApp. A plan purchase alone does not finish provider setup. On Business and Scale, the owner and staff they allow can take over a website or WhatsApp chat, reply in that same chat and hand it back to the AI.',
             ]},
             {'heading': 'Connect your own Twilio or Resend account', 'paragraphs': [
