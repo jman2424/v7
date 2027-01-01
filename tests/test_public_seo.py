@@ -175,6 +175,12 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
         assert "Automatic recharge is off unless explicitly authorised and available" in offer["description"]
         assert offer["url"] == ORIGIN + "/#pricing"
         assert offer["seller"]["@id"] == ORIGIN + "/#organization"
+    assert "WhatsApp phone numbers are not included" in visible
+    assert 'href="/pricing">See everything in each plan' in response.text
+    # The full breakdown lives on the pricing page the short homepage links to.
+    breakdown = HomeStructuredData()
+    breakdown.feed(seo_client.get("/pricing").text)
+    visible = " ".join(" ".join(breakdown.visible_text).split())
     assert "Plan features and availability" in visible
     assert "Your AI Budget. Spending under your control." in visible
     assert "explicit saved-card authorisation" in visible
