@@ -481,8 +481,10 @@ class MessageHandlerV7:
                     # Keep the widget's full tariff breakdown for explicit comparisons.
                     plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history) or plan_answer
             else:
-                plan_answer = automatic_plan_answer(user_text, platform_terms, platform_history)
-                target_dest_id = 'platform_plans'
+                from service.public_faq_content import everyday_answer
+                plan_answer = everyday_answer(user_text) if platform_terms else None
+                target_dest_id = '' if plan_answer else 'platform_plans'
+                plan_answer = plan_answer or automatic_plan_answer(user_text, platform_terms, platform_history)
             if plan_answer:
                 if consultation:
                     sess['_advice_turns'] = min(depth + 1, 20)

@@ -3,6 +3,60 @@ from service.plan_catalog import public_plans
 from service.public_brand_content import _plan_prices, _prepaid_processing
 from service.public_site_content import Solution
 
+# Everyday questions about Vertex Seven itself. One copy feeds the FAQ page, the
+# assistant's saved facts and the replies used while paid AI is unavailable.
+# Keep them in step with /terms.
+EVERYDAY_FAQS = {
+    'payment_methods': (
+        'How do I pay?',
+        "Online by card, through Stripe's secure checkout. You apply first and pay nothing until your business is approved."),
+    'refunds': (
+        'Can I get a refund?',
+        'Cancelling stops the next renewal but does not automatically refund earlier payments. To ask for a refund or report a '
+        'wrong charge, email support@vertex-seven.com with your business name and payment reference. Unused AI credit is not '
+        'refunded at our discretion. Your statutory rights are not affected.'),
+    'invoices': (
+        'Where are my invoices and receipts?',
+        'Sign in, open Subscription and go to Payment history. Receipts for AI credit are in AI Spending.'),
+    'sign_up': (
+        'How do I sign up?',
+        'Apply on the website, verify your email, then sign in and set up an authenticator. Once your business is approved, '
+        'choose a plan and start the 14-day trial with a card.'),
+    'premises': (
+        'Do you have an office or parking?',
+        'No. Vertex Seven works online across the UK, so there is no office or shop to visit and no parking. '
+        'You can reach the team at info@vertex-seven.com.'),
+}
+
+# The FAQ page already carries a longer version of this one.
+SETUP_TIME = ('Allow 2 to 4 hours for a typical website, including testing. WhatsApp can take 1 to 3 weeks if the provider '
+              'has to approve your number.')
+
+
+def everyday_answer(question):
+    """Answer one short, whole question from EVERYDAY_FAQS; anything longer or mixed goes on as normal."""
+    import re
+
+    text = ' '.join(question.casefold().replace('\u2019', "'").split()).strip(' ?.!')
+    text = re.sub(r'^(?:hi|hey|hello|ok|okay)[,.!]? +|,? (?:please|thanks)$', '', text)
+    patterns = {
+        'payment_methods': r"(?:how (?:do|can|would) (?:i|we) pay(?: you| for (?:it|this|v7))?|(?:what|which) payment (?:methods?|types?|options?) "
+                           r"(?:do you (?:take|accept|offer)|are there)|(?:do|can) you (?:take|accept) (?:cash|cards?|card payments?|credit cards?|debit cards?)"
+                           r"|can (?:i|we) pay (?:by|with|in) (?:cash|card|credit card|debit card)|payment methods?)",
+        'refunds': r"(?:(?:can|could|do) (?:i|we) get (?:a refund|my money back)|(?:do|can) you (?:do|offer|give) refunds?"
+                   r"|how do (?:i|we) (?:get|ask for|request) a refund|(?:what(?:'s| is) your )?refunds?(?: policy)?)",
+        'invoices': r"(?:where (?:is|are|can i find|do i find) (?:my|the) (?:invoices?|receipts?)(?: (?:and|or) (?:invoices?|receipts?))?"
+                    r"|(?:can|how do|how can) i (?:get|download) (?:an?|my) (?:invoice|receipt)s?)",
+        'premises': r"(?:(?:is there|do you have|have you got) (?:any |a |an )?(?:parking|car park|office|shop)(?: (?:i can visit|nearby|there))?"
+                    r"|can (?:i|we) (?:visit|come to) (?:you|your (?:office|shop))|where(?:'s| is) your (?:office|shop)|where can (?:i|we) park)",
+    }
+    if re.fullmatch(r"how long (?:does|will) (?:the )?(?:set ?up|it) take(?: to set ?up)?|how long to set ?up", text):
+        return SETUP_TIME
+    for key, pattern in patterns.items():
+        if re.fullmatch(pattern, text):
+            return EVERYDAY_FAQS[key][1]
+    return None
+
 
 def public_faq() -> Solution:
     sections = [
@@ -24,6 +78,7 @@ def public_faq() -> Solution:
         ("Can the agent link to checkout or collect an enquiry?", "You can configure approved website destinations for product, checkout, booking and support pages. The agent can offer a relevant link for the visitor to open and review. Where enabled, website chat can also open a quote, callback or consultation request form. Opening a link or form does not submit an enquiry, take payment or confirm an appointment. The customer must complete the relevant website or form workflow; your team remains responsible for follow-up."),
         ("Will the assistant book appointments or take payments automatically?", "Knowledge configuration alone does not connect booking, checkout, stock or payment systems. Those actions need the relevant working integration. A consultation enquiry is not a confirmed booking. Configure a contact path your team monitors for human follow-up."),
         ("Are AI replies always accurate, and is 24/7 uptime guaranteed?", "AI replies can be incorrect. Maintain current business facts and test known, missing and out-of-scope questions. Replies depend on provider configuration, available credit and service availability; this website does not promise uninterrupted uptime or guaranteed sales results."),
+        *EVERYDAY_FAQS.values(),
     ]
     plan_summary = ", ".join(
         f"{plan['name']} £{plan['monthly_pence'] // 100}/month"

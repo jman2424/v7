@@ -91,7 +91,7 @@ _STATIC_PUBLIC_REDIRECT_PATHS: tuple[str, ...] = (
 # Using explicit revision dates avoids container/checkout mtime resets emitting
 # deploy-day timestamps across every URL in /sitemap.xml.
 _SOURCE_FILE_LASTMOD: dict[str, str] = {
-    "dashboard/templates/home.html": "2026-12-31",
+    "dashboard/templates/home.html": "2027-01-01",
     "dashboard/templates/ai_usage_pricing.html": "2026-12-31",
     "dashboard/templates/hub_index.html": "2026-12-31",
     "dashboard/templates/public_contact.html": "2026-12-24",
@@ -103,7 +103,7 @@ _SOURCE_FILE_LASTMOD: dict[str, str] = {
     "service/ai_budget_rates.py": "2026-12-23",
     "service/business_applications.py": "2026-12-30",
     "service/public_brand_content.py": "2026-12-31",
-    "service/public_faq_content.py": "2026-12-31",
+    "service/public_faq_content.py": "2027-01-01",
     "service/public_buying_content.py": "2026-12-31",
     "service/public_site_content.py": "2026-12-31",
     "service/public_resource_content.py": "2026-12-31",

@@ -149,15 +149,15 @@ def test_cancelled_checkout_releases_reward(client,stripe,monkeypatch):
     assert referrals.reserve('EXAMPLE','platform','new_generation') is not None
 
 
-def test_home_offer_follows_toggle_without_losing_rewards(client,monkeypatch):
+def test_pricing_offer_follows_toggle_without_losing_rewards(client,monkeypatch):
     welcome(monkeypatch)
-    page=client.get('/').get_data(as_text=True)
+    page=client.get('/pricing').get_data(as_text=True)
     assert 'referral-offer-title' in page and 'Get your referral link' in page
     assert 'href="/console/account"' in page
     assert "the referred business's first successful subscription payment" in page
     assert 'any unpaid setup assistance' not in page
     referrals.set_program('EXAMPLE',False,'')
-    assert 'referral-offer-title' not in client.get('/').get_data(as_text=True)
+    assert 'referral-offer-title' not in client.get('/pricing').get_data(as_text=True)
     assert len(referrals.report('EXAMPLE','new@example.test','https://example.test')['rewards'])==2
 
 

@@ -62,7 +62,8 @@ def test_homepage_uses_the_real_floating_widget_and_no_scripted_conversation(wid
     # The product itself, not an in-page copy: one embed script, no inline chat frame.
     assert '<iframe' not in response.text and 'class="live-widget-panel"' not in response.text
     assert response.text.count('/widget.js?tenant=EXAMPLE') == 1
-    assert response.text.count('data-open-assistant') == 2  # "See it in action" and the demo button
+    # The question box and its three suggestions all open the real widget.
+    assert response.text.count('data-open-assistant') == 4 and 'data-ask-form' in response.text
     assert 'data-language-picker' not in response.text
     assert 'sample-question' not in response.text and 'FICTIONAL STORE' not in response.text
     assert 'data-example=' not in response.text
