@@ -603,7 +603,7 @@ def _build_product_node(
         "name": "V7 Agents monthly subscription plans",
         "description": (
             "Starter, Business and Scale monthly plans for a business-aware AI sales agent. "
-            "WhatsApp on every plan; email from Business; experimental phone on Scale. "
+            "Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. "
             "Each plan includes AI credit each paid month, and a "
             "14-day trial after approval includes £1 of free AI credit. Each plan has a separate "
             "optional one-time assistance fee. Messages are limited by available AI credit rather than a fixed cap. "

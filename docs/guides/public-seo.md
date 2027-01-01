@@ -38,7 +38,7 @@ calculation. With the current unregistered configuration, no VAT is added and
 the displayed GBP price is the final price. If registration is enabled, the
 catalogue's VAT rate and inclusive totals are displayed; final checkout remains
 authoritative. Product and offer descriptions follow the same configuration.
-WhatsApp on every plan; email from Business; experimental phone on Scale. Messages are limited by available AI credit rather than a fixed cap. WhatsApp phone
+Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. Messages are limited by available AI credit rather than a fixed cap. WhatsApp phone
 numbers, number rental and provider messaging charges are not included.
 Each paid month includes AI credit: £10 on Starter and Business, £20 on Scale.
 A 14-day trial after approval includes £1 of free AI credit.

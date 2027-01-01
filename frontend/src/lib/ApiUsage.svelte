@@ -103,7 +103,7 @@
       <p>Some answers use saved business information directly and need no API call. Actual response models appear below.</p>
       {#if scope==='company' && data.configuration.can_change_model}
         <h3>Change this business’s AI model</h3>
-        <p>This changes both planning and reply rewriting. It can affect response wording, accuracy, speed and token usage. API costs can increase or decrease and are billed separately from your platform subscription.</p>
+        <p>This changes both planning and reply rewriting. It can affect response wording, accuracy, speed and token usage. API costs can increase or decrease. On current paid plans, paid AI processing uses the included monthly AI credit, then any extra credit. Complimentary access still uses a separate AI credit balance. Older approved API charges keep their existing billing.</p>
         <label>AI model<select bind:value={selectedModel} disabled={step>0||changeBusy}>
           {#if !data.configuration.model_options.some(option=>option.id===selectedModel)}<option value={selectedModel} disabled>{selectedModel} (current server configuration)</option>{/if}
           {#each data.configuration.model_options as option}<option value={option.id}>{option.id}</option>{/each}

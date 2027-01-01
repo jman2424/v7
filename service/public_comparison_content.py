@@ -109,7 +109,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Channel expansion",
-                    "v7": f"WhatsApp on every plan; email from Business; experimental phone on Scale. Starter is £{starter}/month, Business £{business}/month with staff chat takeover, and Scale £{scale}/month with team-number or browser handover.",
+                    "v7": f"Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. Starter is £{starter}/month, Business £{business}/month with staff chat takeover, and Scale £{scale}/month with team-number or browser handover.",
                     "alternative": "Many live chat tools focus on browser chat first and charge extra modules or seats for omnichannel queues.",
                 },
                 {
@@ -129,7 +129,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 {
                     "heading": "How the cost models compare",
                     "paragraphs": [
-                        f"V7 Agents uses transparent GBP tiers: Starter is £{starter}/month for website chat (1 location, 2 staff accounts), Business is £{business}/month adding email and WhatsApp (5 locations, 5 staff accounts), and Scale is £{scale}/month adding experimental phone calling (15 locations, 15 staff accounts). Each paid month includes AI credit, a 14-day trial includes £1 of free AI credit, extra packs start from {min_topup}, and optional one-time setup assistance is £{setup_gbp}.",
+                        f"V7 Agents uses transparent GBP tiers: Starter is £{starter}/month for website chat and WhatsApp (1 location, 2 staff accounts), Business is £{business}/month adding email (5 locations, 5 staff accounts), and Scale is £{scale}/month adding experimental phone calling (15 locations, 15 staff accounts). Each paid month includes AI credit, a 14-day trial includes £1 of free AI credit, extra packs start from {min_topup}, and optional one-time setup assistance is £{setup_gbp}.",
                         "Traditional live chat software varies widely by vendor, so we do not quote competitor list prices here. The larger economic factor is usually seat count multiplied by operator hours: software licence fees sit alongside the staff time spent watching an open chat queue rather than fulfilling orders or speaking with confirmed leads.",
                     ],
                 },
@@ -220,7 +220,7 @@ def public_comparisons() -> dict[str, ComparisonPage]:
                 },
                 {
                     "dimension": "Multi-channel readiness",
-                    "v7": f"WhatsApp on every plan; email from Business; experimental phone on Scale. Staff chat takeover starts on Business (£{business}/month). Scale is £{scale}/month.",
+                    "v7": f"Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. Staff chat takeover starts on Business (£{business}/month). Scale is £{scale}/month.",
                     "alternative": "Commonly limited to a single web embed, requiring separate tools for email, WhatsApp, or voice.",
                 },
             ],

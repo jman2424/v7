@@ -577,7 +577,7 @@ def review(tenant, data):
             reason = _text(message, 2000, required=True)
             message = f'{reason}\n\nYou may correct your details or request reconsideration from your application page.'
         elif target == 'APPROVED':
-            message = 'Your business has been approved. Continue to Subscription to complete secure checkout.'
+            message = 'Your business has been approved. Continue to Subscription to choose a plan. Each paid month includes AI credit for the plan. Extra credit can be bought if you need more than the included amount.'
         revision = row['revision'] + 1
         _execute(db, 'UPDATE business_applications SET status=?,revision=?,updated=?,public_message=? WHERE tenant=?',
                  (target, revision, time.time(), message, tenant))
