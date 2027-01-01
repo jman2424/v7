@@ -455,6 +455,8 @@ def test_legal_pages_are_findable_and_show_the_current_application_terms(seo_cli
     assert APPLICATION_TERMS_VERSION in terms.text
     assert '£100.00 optional one-time assistance' in terms.text
     assert 'separate opt-in and payment authorisation' in terms.text
+    cookies = seo_client.get('/cookies')
+    assert 'Last updated: 25 December 2026' in cookies.text
 
 
 def test_buyers_can_find_payment_terms_refund_help_and_receipts(seo_client):
