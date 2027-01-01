@@ -18,8 +18,7 @@ Values live in `dashboard/static/css/tokens.css`; this file explains how to use 
   featured plan, closing panel), not as small accents on white.
 - Amber (`--v7-signal`) appears only on a green field and only for the one thing to
   act on: the primary button.
-- Pool mint (`--v7-mint`) is the highlight: the headline's second line, markers and
-  rules on the site, tags and text selection. In the console it marks "you are here"
+- Pool mint (`--v7-mint`) is the highlight: links, markers and rules on green, tags and text selection. In the console it marks "you are here"
   and "this has focus": the current sidebar item is solid mint, the current tab and
   status notices use `--v7-mint-soft`, and field focus rings are mint. It is never a
   large field and never a button colour.
@@ -76,7 +75,11 @@ Values live in `dashboard/static/css/tokens.css`; this file explains how to use 
 - **Console shell:** green sidebar with drawn icons only (no text glyphs); underline
   tabs under the page title; flat ruled panels without card shadows.
 - **Public assistant:** the real floating customer widget (`/widget.js`) on every
-  public page. The homepage's "See it in action" and demo buttons open it.
+  public page. The homepage question box opens it and asks the typed question there.
+- **Homepage:** short on purpose. One device carries it, the shop price list: item and
+  answer joined by a dotted leader (`.price-list`), for both customer questions and plans.
+  No cards, tags, numbered badges or arrows. Detail belongs on `/pricing`, `/faqs` and the
+  guides; a test caps the word count.
 
 ## Chat widget
 
@@ -96,7 +99,7 @@ business's colours, so it does not load `tokens.css` or the brand fonts.
 
 ## Motion
 
-One authored moment: the hero headline and assistant panel settle in on load. Other
+One authored moment: the homepage question box opens out on load. Other
 motion is limited to short hover and press feedback on transform and colour. All of
 it is disabled under `prefers-reduced-motion`.
 

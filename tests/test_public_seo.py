@@ -175,6 +175,12 @@ def test_home_plan_schema_matches_visible_monthly_pricing_and_allowances(seo_cli
         assert "Automatic recharge is off unless explicitly authorised and available" in offer["description"]
         assert offer["url"] == ORIGIN + "/#pricing"
         assert offer["seller"]["@id"] == ORIGIN + "/#organization"
+    assert "WhatsApp phone numbers are not included" in visible
+    assert 'href="/pricing">See everything in each plan' in response.text
+    # The full breakdown lives on the pricing page the short homepage links to.
+    breakdown = HomeStructuredData()
+    breakdown.feed(seo_client.get("/pricing").text)
+    visible = " ".join(" ".join(breakdown.visible_text).split())
     assert "Plan features and availability" in visible
     assert "Your AI Budget. Spending under your control." in visible
     assert "explicit saved-card authorisation" in visible
@@ -235,7 +241,7 @@ def test_unregistered_home_prices_do_not_add_or_advertise_vat(seo_client,monkeyp
     visible=' '.join(' '.join(page.visible_text).split())
     assert '£79 / month' in visible
     assert 'Optional setup assistance — £100 once' in visible
-    assert visible.count('VAT')==2
+    assert visible.count('VAT')==1
     assert 'Prices shown are final GBP amounts. VAT is not currently charged.' in visible
 
 
@@ -366,7 +372,7 @@ def test_dedicated_pricing_uses_current_catalogue_and_separates_usage(seo_client
             assert '£130.80 / month including 20% VAT' in visible
         else:
             assert '£109 / month' in visible
-            assert visible.count('VAT') == 2
+            assert visible.count('VAT') == (2 if path == '/pricing' else 1)
             assert 'Prices shown are final GBP amounts. VAT is not currently charged.' in visible
             assert 'before VAT' not in visible
         assert 'of AI credit included each paid month' in visible
@@ -662,7 +668,7 @@ def test_public_plans_open_scale_with_experimental_phone_and_business_whatsapp(s
 
 
 @pytest.mark.parametrize(('vat_on', 'first_month'), [('false', '£79.00'), ('true', '£94.80')])
-@pytest.mark.parametrize('path', ['/', '/pricing'])
+@pytest.mark.parametrize('path', ['/pricing'])
 def test_starter_first_month_example_includes_smallest_ai_pack(seo_client, monkeypatch, vat_on, first_month, path):
     monkeypatch.setenv('V7_VAT_REGISTERED', vat_on)
     body = seo_client.get(path).text
@@ -711,9 +717,9 @@ def test_public_copy_uses_uk_catalogue_whatsapp_and_named_referral(seo_client):
     assert 'whatsapp' not in quick
     assert 'phone (experimental)' not in quick
     assert 'experimental phone calling' in quick
-    home = pages['/']
-    assert "the referred business's first successful subscription payment" in home
-    assert 'after its first successful subscription payment' not in home
+    # The referral offer lives with the full price breakdown, not on the short homepage.
+    assert "the referred business's first successful subscription payment" in pricing
+    assert 'after its first successful subscription payment' not in pricing
 
 
 def test_desktop_marketing_navigation_matches_across_public_pages(seo_client):

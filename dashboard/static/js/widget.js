@@ -1080,7 +1080,16 @@
   });
   window.addEventListener("message", event => {
     if (!closeChat || window.parent === window || event.source !== window.parent || !event.data
-        || !["V7_WIDGET_HIDE", "V7_WIDGET_SHOW"].includes(event.data.type)) return;
+        || !["V7_WIDGET_HIDE", "V7_WIDGET_SHOW", "V7_WIDGET_ASK"].includes(event.data.type)) return;
+    if (event.data.type === "V7_WIDGET_ASK") {
+      // The public homepage hands over a question its visitor just typed. Only a parent
+      // page on this same origin may do so, never a business's own website.
+      const question = typeof event.data.text === "string" ? event.data.text.trim().slice(0, 500) : "";
+      if (event.origin !== window.location.origin || config.preview || busy || !question) return;
+      input.value = question;
+      form.requestSubmit();
+      return;
+    }
     const approvedOrigins = Array.isArray(config.parentOrigins) ? config.parentOrigins : [];
     if (event.origin !== window.location.origin && !approvedOrigins.includes(event.origin)) return;
     hostHidden = event.data.type === "V7_WIDGET_HIDE";

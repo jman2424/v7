@@ -243,6 +243,7 @@ def public_plan_context(tenant):
     if not tenant or not subscriptions.internal_business(tenant):
         return None
     from service.ai_budget import customer_pack_options
+    from service.public_faq_content import EVERYDAY_FAQS
     from service.usage_policy import platform_policy
     plans = public_plans()
     return {
@@ -270,6 +271,7 @@ def public_plan_context(tenant):
         'cancellation_and_unused_credit': 'Cancel renewal anytime in Subscription via Stripe controls; your plan and chat widget keep working until the end of the current paid billing period unless suspended earlier for a policy breach or disputed charge. Unused included AI credit does not roll over and expires when the paid period or subscription ends. Unused purchased AI credit carries forward while active, is non-transferable and is not refunded at discretion on cancellation (statutory rights and billing-error corrections remain unaffected).',
         'free_demo': 'After business approval, a 14-day trial includes £1 of free AI credit. A card is required to start the trial, and the first subscription charge is taken when the trial ends unless you cancel. Visitors can also try the live V7 assistant on the homepage for free. Applying takes no payment until approved.',
         'implementation_support': setup_support(),
+        'everyday_questions': {key: answer for key, (_, answer) in EVERYDAY_FAQS.items()},
         'vat_percent': vat_percent(),
     }
 
