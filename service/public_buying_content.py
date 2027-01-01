@@ -24,7 +24,7 @@ def public_pricing() -> Solution:
         'description': 'Compare V7 Agents Starter, Business and Scale plans in GBP, optional setup help, included monthly AI credit and WhatsApp provider costs.',
         'label': 'Pricing',
         'h1': 'V7 Agents pricing, with every cost explained',
-        'intro': 'Compare the platform subscription, included AI credit, optional one-time assistance and extra AI processing costs before choosing a plan. WhatsApp on every plan; email from Business; experimental phone on Scale. The plans also differ in locations, team size and service level.',
+        'intro': 'Compare the platform subscription, included AI credit, optional one-time assistance and extra AI processing costs before choosing a plan. Every plan includes website chat and WhatsApp. Business adds email. Scale adds experimental phone calling. The plans also differ in locations, team size and service level.',
         'quick_answer': _pricing_quick_answer(),
         'audience': 'GBP pricing for businesses choosing an AI sales assistant. Each plan includes monthly AI credit, and a 14-day trial includes £1 of free AI credit.',
         'sections': [
